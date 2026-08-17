@@ -47,6 +47,12 @@ def generate_ledger(
         output_path = Path("output") / f"{group_name}_장부_자동작성_{stamp}{group.ledger_path.suffix}"
 
     result = apply_plan(group, plan, output_path)
+    result["total_income"] = sum(t.income for t in transactions)
+    result["total_expense"] = sum(t.expense for t in transactions)
+    result["month"] = max(t.traded_at for t in transactions).month if transactions else None
+    result["group_name"] = group.name
+    result["personal_written"] = plan.personal_written
+    result["transaction_written"] = plan.transaction_written
 
     msg = balance_message(result["bank_balance"], result["ledger_balance"])
 

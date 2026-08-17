@@ -4,7 +4,7 @@ import argparse
 import sys
 
 from app import generate_ledger
-from kakao_send import send_group
+from kakao_send import send_group, summary_message
 from SageLedger.config import load_room
 
 
@@ -46,13 +46,23 @@ def main() -> None:
     # 1) 장부 자동 작성 (Excel)
     result = generate_ledger(args.group, groups_path=args.groups)
 
-    # 2) 잔액 게이트: 장부 계산 잔액 == 카카오뱅크 최종 잔액 (불일치 시 전송 안 함)
+    # 2) 새로 반영된 게 없으면 전송할 것도 없다 (거래내역이 지난달 파일인 경우 등).
+    if result["personal_written"] == 0 and result["transaction_written"] == 0:
+        print("[중단] 장부에 새로 반영된 내역이 없습니다. "
+              "거래내역 파일이 최신인지 확인하세요. 카카오톡 전송을 진행하지 않습니다.")
+        sys.exit(1)
+
+    # 3) 잔액 게이트: 장부 계산 잔액 == 카카오뱅크 최종 잔액 (불일치 시 전송 안 함)
     verify_balance(result["bank_balance"], result["ledger_balance"])
 
-    # 3) 카카오톡 전송 (헤더 → 캡처 이미지 → 엑셀 → 소요시간)
+    # 4) 카카오톡 전송 (캡처 이미지 → 엑셀 → 요약 문구)
     room = load_room(args.group, args.groups)
+    summary = summary_message(
+        result["group_name"], result["month"], result["total_income"],
+        result["total_expense"], result["ledger_balance"],
+    )
     elapsed = send_group(
-        args.group, room, result["output"], not args.no_capture, args.groups
+        args.group, room, result["output"], not args.no_capture, args.groups, summary
     )
 
     print(f"\n✅ {args.group.upper()} 장부 전송 완료 "

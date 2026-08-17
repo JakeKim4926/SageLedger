@@ -85,7 +85,8 @@ class WritePlan:
     personal_written: int = 0
     transaction_written: int = 0
     notes: list[str] = field(default_factory=list)
-    # 검증용: 입출금 내역의 마지막 데이터 행과 합계 열(계산은 xlwings 가 수행).
+    # 검증용: 입출금 내역의 시트명·마지막 데이터 행과 합계 열(계산은 xlwings 가 수행).
+    transaction_sheet: Optional[str] = None
     last_transaction_row: Optional[int] = None
     balance_col: Optional[int] = None
     bank_final_balance: Optional[int] = None

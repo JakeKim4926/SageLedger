@@ -311,5 +311,6 @@ def _plan_transactions(wb, mapping, transactions, category_rules,
             if new_f != f:
                 plan.cells.append(CellWrite(name, crow, 30, new_f, formula=True))
 
+    plan.transaction_sheet = name
     plan.last_transaction_row = last_new_row
     plan.balance_col = cols["balance"]

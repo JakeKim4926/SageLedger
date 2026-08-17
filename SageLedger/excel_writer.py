@@ -67,8 +67,8 @@ def apply_plan(group: GroupConfig, plan: WritePlan, output_path: str | Path) -> 
 
         book.app.calculate()
 
-        if plan.last_transaction_row and plan.balance_col:
-            val = book.sheets[_tx_sheet_name(book, plan)].range(
+        if plan.transaction_sheet and plan.last_transaction_row and plan.balance_col:
+            val = book.sheets[plan.transaction_sheet].range(
                 (plan.last_transaction_row, plan.balance_col)).value
             ledger_balance = (int(round(val))
                               if isinstance(val, Number) and not isinstance(val, bool)
@@ -81,15 +81,6 @@ def apply_plan(group: GroupConfig, plan: WritePlan, output_path: str | Path) -> 
 
     return {"output": output, "ledger_balance": ledger_balance,
             "bank_balance": plan.bank_final_balance}
-
-
-def _tx_sheet_name(book, plan: WritePlan) -> str:
-    # 입출금 셀 쓰기는 모두 같은 시트명을 쓰므로 첫 입출금 셀에서 시트명을 가져온다.
-    for cw in plan.cells:
-        if cw.col == plan.balance_col and cw.formula:
-            return cw.sheet
-    # 안전망: 회비/지출이 하나도 없으면 잔액은 확인하지 않는다.
-    return book.sheets[0].name
 
 
 def _write_review_sheet(xw, book, plan: WritePlan) -> None:

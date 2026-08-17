@@ -57,14 +57,17 @@ def latest_excel_for(group: str) -> Path | None:
     return max(files, key=lambda p: p.stat().st_mtime, default=None)
 
 
-def elapsed_message(seconds: float) -> str:
-    """마지막에 보낼 카카오톡 전송 소요시간 문구."""
-    if seconds >= 60:
-        m, s = divmod(int(round(seconds)), 60)
-        body = f"{m}분 {s}초"
-    else:
-        body = f"{seconds:.1f}초"
-    return f"SageLedger 자동화 소요시간: {body}"
+def summary_message(
+    group_name: str, month: int, total_income: int, total_expense: int, balance: int
+) -> str:
+    """엑셀과 함께 보낼 요약 문구 (수입·지출은 거래명세서, 잔액은 장부 기준)."""
+    return (
+        f"📢 {group_name} {month}월 장부 정리 완료됐어요!\n\n"
+        f"💰 수입   {total_income:,}원\n"
+        f"💸 지출   {total_expense:,}원\n"
+        f"🏦 잔액   {balance:,}원\n\n"
+        f"{month}월 한 달도 고생 많으셨습니다 🙌"
+    )
 
 
 def send_group(
@@ -73,8 +76,9 @@ def send_group(
     file_path: Path,
     capture: bool,
     groups_path: str,
+    summary: str | None = None,
 ) -> float:
-    """한 모임의 단톡방으로 (캡처 이미지) → 엑셀 → 소요시간 순으로 보낸다.
+    """한 모임의 단톡방으로 (캡처 이미지) → 엑셀 → (요약 문구) 순으로 보낸다.
 
     캡처(Excel)는 카카오 포커스 다툼을 피하려 전송 시작 전에 끝낸다.
     돌려주는 값은 카카오톡 전송에 걸린 시간(초).
@@ -91,7 +95,8 @@ def send_group(
     kakao_sender.send_file(room_hwnd, file_path)
     elapsed = time.time() - start
 
-    kakao_sender.send_text(room_hwnd, elapsed_message(elapsed))
+    if summary:
+        kakao_sender.send_text(room_hwnd, summary)
     return elapsed
 
 

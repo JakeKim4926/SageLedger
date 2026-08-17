@@ -39,8 +39,9 @@ cp .env.example .env                             # 엑셀 비밀번호 채우기
 uv run python pipeline.py scm        # scm 자리에 fit 도 가능
 
 # 나눠서 쓰고 싶을 때
-uv run python app.py scm             # 장부만 작성 (output 에 저장)
-uv run python kakao_send.py --all    # output 의 장부를 모임별 단톡방으로 전송
+uv run python app.py scm                # 장부만 작성 (output 에 저장)
+uv run python kakao_send.py --all       # output 의 장부를 모임별 단톡방으로 전송
+uv run python kakao_send.py scm --dry-run   # 방 열기까지만 (전송 X, 단톡방 연결 테스트용)
 ```
 
 정리된 장부는 `output/` 폴더에 새로 생기고, 단톡방에는 **안내 문구 → 개인입금 캡처 이미지 → 장부 파일** 순으로 전송됩니다.
