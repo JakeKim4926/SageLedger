@@ -37,6 +37,17 @@ def apply_plan(group: GroupConfig, plan: WritePlan, output_path: str | Path) -> 
             update_links=False,
         )
 
+        # 새 행에 기존 행의 서식(배경·테두리·글꼴·정렬·표시형식)을 입힌다.
+        for fc in plan.formats:
+            sheet = book.sheets[fc.sheet]
+            height = sheet.api.Rows(fc.dst_row).RowHeight  # 서식 붙여넣기가 행 높이까지 바꾼다
+            sheet.range((fc.src_row, fc.col_start), (fc.src_row, fc.col_end)).api.Copy()
+            sheet.range((fc.dst_row, fc.col_start),
+                        (fc.dst_row, fc.col_end)).api.PasteSpecial(Paste=-4122)  # xlPasteFormats
+            sheet.api.Rows(fc.dst_row).RowHeight = height
+        if plan.formats:
+            app.api.CutCopyMode = False
+
         # 새 행은 기존 행과 같은 셀 병합을 입힌다. 이미 병합돼 있으면 건너뛴다
         # (값을 좌상단 셀에 쓰기 전에 병합해야 한다).
         for mg in plan.merges:

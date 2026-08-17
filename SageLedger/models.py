@@ -58,6 +58,16 @@ class MergeRange:
     col_end: int
 
 
+@dataclass(frozen=True)
+class FormatCopy:
+    """새 행에 입힐 서식. src_row 의 col_start..col_end 서식을 dst_row 에 복사한다."""
+    sheet: str
+    src_row: int
+    dst_row: int
+    col_start: int
+    col_end: int
+
+
 @dataclass
 class ReviewItem:
     when: Optional[datetime]
@@ -70,6 +80,7 @@ class ReviewItem:
 class WritePlan:
     cells: list[CellWrite] = field(default_factory=list)
     merges: list[MergeRange] = field(default_factory=list)
+    formats: list[FormatCopy] = field(default_factory=list)
     reviews: list[ReviewItem] = field(default_factory=list)
     personal_written: int = 0
     transaction_written: int = 0

@@ -12,7 +12,8 @@ from openpyxl.utils import get_column_letter
 
 from .config import GroupConfig
 from .decryptor import ensure_readable_excel
-from .models import CellWrite, KakaoTransaction, MergeRange, ReviewItem, WritePlan
+from .models import (CellWrite, FormatCopy, KakaoTransaction, MergeRange, ReviewItem,
+                     WritePlan)
 from .name_matcher import match_member_deposits
 
 _OPS = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.Div: op.truediv,
@@ -290,6 +291,10 @@ def _plan_transactions(wb, mapping, transactions, category_rules,
                           formula=True))
         for c0, c1 in merge_ranges:
             plan.merges.append(MergeRange(name, row, c0, c1))
+        # 줄무늬(짝수행 회색/홀수행 흰색)가 이어지도록 같은 홀짝의 기존 행에서 서식을 복사.
+        src_row = last if (row - last) % 2 == 0 else last - 1
+        if src_row >= start:
+            plan.formats.append(FormatCopy(name, src_row, row, cols["seq"], last_col))
         plan.transaction_written += 1
 
     last_new_row = row
