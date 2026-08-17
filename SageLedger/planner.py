@@ -294,12 +294,15 @@ def _plan_transactions(wb, mapping, transactions, category_rules,
 
     last_new_row = row
 
-    # 수입/지출 합계 SUMIF 고정범위 확장 (필요 시)
+    # 수입/지출 합계 SUMIF 고정범위 확장 (범위 끝이 마지막 데이터 행보다 짧을 때만)
+    def _bump_end(mm):
+        end = int(mm.group(2))
+        return mm.group(1) + (str(last_new_row) if end < last_new_row else mm.group(2))
+
     for crow in (15, 16):
         f = ws.cell(crow, 30).value  # AD열
-        if isinstance(f, str) and f.startswith("=") and last_new_row > 215:
-            new_f = re.sub(r"(\$[A-Z]+\$17:\$[A-Z]+\$)\d+",
-                           lambda mm: mm.group(1) + str(last_new_row), f)
+        if isinstance(f, str) and f.startswith("="):
+            new_f = re.sub(r"(\$[A-Z]+\$17:\$[A-Z]+\$)(\d+)", _bump_end, f)
             if new_f != f:
                 plan.cells.append(CellWrite(name, crow, 30, new_f, formula=True))
 
