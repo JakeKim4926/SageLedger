@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import math
 import operator as op
 import re
 from collections import defaultdict
@@ -13,8 +14,10 @@ from openpyxl.utils import get_column_letter
 from .config import GroupConfig
 from .decryptor import ensure_readable_excel
 from .models import (CellWrite, FormatCopy, KakaoTransaction, MergeRange, ReviewItem,
-                     WritePlan)
+                     RowInsert, WritePlan)
 from .name_matcher import match_member_deposits
+
+_MONTH_LABEL_RE = re.compile(r"(\d{4})\s*년\s*(\d{1,2})\s*월")
 
 _OPS = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.Div: op.truediv,
         ast.USub: op.neg, ast.UAdd: op.pos}
@@ -140,6 +143,7 @@ def _plan_personal(wb, mapping, deposits_by_member, due_by_member,
             boundary = r
             break
 
+    pending: list[tuple] = []  # (회원, 입금일 열, 입금액 열, 쓸 [(날짜,금액)], 빈 행들)
     for member_name, txs in deposits_by_member.items():
         cols = member_cols.get(member_name)
         if not cols:
@@ -181,7 +185,14 @@ def _plan_personal(wb, mapping, deposits_by_member, due_by_member,
 
         # 이미 장부에 있는 (날짜,금액) 은 건너뜀.
         to_write = [(d, a) for (d, a) in chunks if (d, a) not in existing]
+        pending.append((member_name, date_col, amt_col, to_write, empty_rows))
 
+    # 월 행이 모자라면 다음 해 1년치 행을 추가하고 그 행들을 모든 회원의 빈칸 뒤에 잇는다.
+    new_rows = _plan_year_rollover(ws, name, start_row, month_col, boundary,
+                                   member_cols, pending, plan)
+
+    for member_name, date_col, amt_col, to_write, empty_rows in pending:
+        empty_rows = empty_rows + new_rows
         if len(to_write) > len(empty_rows):
             plan.notes.append(
                 f"{member_name}: 빈칸 부족 (필요 {len(to_write)}칸 / 남은 {len(empty_rows)}칸). "
@@ -200,6 +211,63 @@ def _plan_personal(wb, mapping, deposits_by_member, due_by_member,
             bucket = monthly_written.setdefault(ym, [0, dt])
             bucket[0] += a
             bucket[1] = max(bucket[1], dt)
+
+
+def _plan_year_rollover(ws, name, start_row, month_col, boundary, member_cols,
+                        pending, plan: WritePlan) -> list[int]:
+    """월 행이 모자라면 총계 행 위에 다음 1년치(12행)씩 추가할 계획을 세우고 새 행 번호를 돌려준다.
+
+    추가 조건: 새로 쓸 입금일이 마지막 월 행을 넘어섰거나, 어떤 회원이든 빈칸이 모자랄 때.
+    서식은 직전 1년치 12행을 그대로 복사하고, 원래 마지막 행(총계 바로 위)과 중간 연도의
+    마지막 행은 그 12행 위 행의 서식을 받아 연도 구분선이 이어지게 한다.
+    """
+    last = boundary - 1
+    m = _MONTH_LABEL_RE.search(str(ws.cell(last, month_col).value or ""))
+    # 총계 행·월 라벨이 없거나 서식 원본으로 쓸 13개월치 행이 없으면 손대지 않는다.
+    if boundary > ws.max_row or not m or last - 12 < start_row:
+        return []
+    last_ym = int(m.group(1)) * 12 + int(m.group(2)) - 1
+
+    latest = max((d for _, _, _, tw, _ in pending for d, _ in tw), default=None)
+    over_months = (latest.year * 12 + latest.month - 1 - last_ym) if latest else 0
+    short = max((len(tw) - len(er) for _, _, _, tw, er in pending), default=0)
+    years = max(math.ceil(over_months / 12), math.ceil(short / 12), 0)
+    if not years:
+        return []
+
+    new_rows = list(range(boundary, boundary + 12 * years))
+    for k in range(years):
+        plan.row_inserts.append(RowInsert(name, boundary + 12 * k, boundary - 12, 12))
+        plan.formats.append(FormatCopy(name, last - 12, last + 12 * k, 1, ws.max_column,
+                                       whole_row=True))
+
+    # 월 라벨 + 회원 열이 아닌 열(합계 등)의 행 수식을 같은 달 원본 행에서 행 번호만 바꿔 쓴다.
+    member_data_cols = {c for cols in member_cols.values() for c in cols}
+    for i, r in enumerate(new_rows):
+        y, m0 = divmod(last_ym + 1 + i, 12)
+        plan.cells.append(CellWrite(name, r, month_col, f"{y}년 {m0 + 1}월"))
+        src = boundary - 12 + i % 12
+        for c in range(month_col + 1, ws.max_column + 1):
+            f = ws.cell(src, c).value
+            if c not in member_data_cols and isinstance(f, str) and f.startswith("="):
+                plan.cells.append(CellWrite(
+                    name, r, c, re.sub(rf"(\$?[A-Z]+\$?){src}(?!\d)", rf"\g<1>{r}", f),
+                    formula=True))
+
+    # 총계 행은 아래로 밀린다. 끝이 원래 마지막 월 행인 범위(SUM(D17:D97))는 엑셀이
+    # 늘려주지 않으므로 새 마지막 월 행까지 확장한다.
+    end = last + 12 * years
+    for c in range(1, ws.max_column + 1):
+        f = ws.cell(boundary, c).value
+        if isinstance(f, str) and f.startswith("="):
+            new_f = re.sub(rf"(\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?){last}(?!\d)", rf"\g<1>{end}", f)
+            if new_f != f:
+                plan.cells.append(CellWrite(name, end + 1, c, new_f, formula=True))
+
+    first_label = f"{(last_ym + 1) // 12}년 {(last_ym + 1) % 12 + 1}월"
+    plan.notes.append(f"개인 입금 내역: {first_label} ~ {y}년 {m0 + 1}월 행 {len(new_rows)}개 추가 "
+                      f"(총계 {boundary}행 → {end + 1}행)")
+    return new_rows
 
 
 def _plan_transactions(wb, mapping, transactions, category_rules,

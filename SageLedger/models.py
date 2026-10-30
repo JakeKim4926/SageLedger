@@ -60,12 +60,25 @@ class MergeRange:
 
 @dataclass(frozen=True)
 class FormatCopy:
-    """새 행에 입힐 서식. src_row 의 col_start..col_end 서식을 dst_row 에 복사한다."""
+    """새 행에 입힐 서식. src_row 의 col_start..col_end 서식을 dst_row 에 복사한다.
+
+    whole_row=True 면 열 범위 대신 행 전체 서식을 행 높이까지 그대로 복사한다.
+    """
     sheet: str
     src_row: int
     dst_row: int
     col_start: int
     col_end: int
+    whole_row: bool = False
+
+
+@dataclass(frozen=True)
+class RowInsert:
+    """at_row 위에 count 개 행을 끼워 넣고, src_row 부터 count 개 행의 서식(행 높이 포함)을 입힌다."""
+    sheet: str
+    at_row: int
+    src_row: int
+    count: int
 
 
 @dataclass
@@ -79,6 +92,7 @@ class ReviewItem:
 @dataclass
 class WritePlan:
     cells: list[CellWrite] = field(default_factory=list)
+    row_inserts: list[RowInsert] = field(default_factory=list)
     merges: list[MergeRange] = field(default_factory=list)
     formats: list[FormatCopy] = field(default_factory=list)
     reviews: list[ReviewItem] = field(default_factory=list)

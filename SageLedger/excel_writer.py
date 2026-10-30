@@ -37,9 +37,24 @@ def apply_plan(group: GroupConfig, plan: WritePlan, output_path: str | Path) -> 
             update_links=False,
         )
 
+        # 행 삽입이 먼저다: 이후 서식/셀 계획의 행 번호는 삽입 후 기준.
+        # 행 전체를 서식 붙여넣기 하면 행 높이까지 원본과 같아진다.
+        for ri in plan.row_inserts:
+            sheet = book.sheets[ri.sheet]
+            sheet.api.Rows(f"{ri.at_row}:{ri.at_row + ri.count - 1}").Insert()
+            sheet.api.Rows(f"{ri.src_row}:{ri.src_row + ri.count - 1}").Copy()
+            sheet.api.Rows(f"{ri.at_row}:{ri.at_row + ri.count - 1}").PasteSpecial(
+                Paste=-4122)  # xlPasteFormats
+        if plan.row_inserts:
+            app.api.CutCopyMode = False
+
         # 새 행에 기존 행의 서식(배경·테두리·글꼴·정렬·표시형식)을 입힌다.
         for fc in plan.formats:
             sheet = book.sheets[fc.sheet]
+            if fc.whole_row:
+                sheet.api.Rows(fc.src_row).Copy()
+                sheet.api.Rows(fc.dst_row).PasteSpecial(Paste=-4122)  # xlPasteFormats
+                continue
             height = sheet.api.Rows(fc.dst_row).RowHeight  # 서식 붙여넣기가 행 높이까지 바꾼다
             sheet.range((fc.src_row, fc.col_start), (fc.src_row, fc.col_end)).api.Copy()
             sheet.range((fc.dst_row, fc.col_start),
