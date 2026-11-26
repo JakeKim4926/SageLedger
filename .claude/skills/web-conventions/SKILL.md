@@ -38,6 +38,10 @@ web/
         api.ts           #   모든 API 호출
       styles/tokens.css  #   디자인 토큰 (CSS 변수)
   test/                  # Vitest (@cloudflare/vitest-plugin, 실제 Workers 런타임)
+  public/                # 그대로 복사되는 정적 파일 (파비콘·앱 아이콘만, 데이터 금지)
+  scripts/               # Node 로 돌리는 도구 (비밀값 생성, 로컬 데이터, qa)
+  index.html             # Vite 진입 HTML
+  vite.config.ts
   wrangler.jsonc
 ```
 
@@ -114,13 +118,54 @@ server:  routes → services → storage → shared
 - 시안의 색·글꼴·간격은 먼저 `styles/tokens.css` 와 Tailwind theme 로 옮기고, 컴포넌트는 그 토큰만 쓴다.
 - 시안의 인라인 스타일을 그대로 복사하지 않는다. 같은 모양이 두 번 나오면 `components/ui` 부품으로 만든다.
 - 시안에 있는 가짜 데이터는 테스트 fixture 로만 쓰고 화면 코드에 넣지 않는다.
+- 시안의 `copy.ts`(문구 모음)는 옮기지 않는다. 문구는 컴포넌트 안에 쓴다 (위 클라이언트 규칙).
+- 시안의 `src/lib/*` 는 이름 그대로 옮기지 않는다. 표시 규칙은 `features/<기능>/<기능>.ts`, 공용 포맷은 `shared/`, API 는 `client/lib/api.ts`. (루트 `.gitignore` 의 Python `lib/` 규칙은 `web/src/client/lib/` 만 예외로 풀어 두었다.)
+- 시안의 확정안(`data-direction="c"`)만 옮긴다. A·B 값과 디자인 목록용(`data-catalog`, `data-force`) 장치는 옮기지 않는다.
+
+### 화면 한 조각마다 도는 루프
+
+0. 계획 승인: 조각을 시작하기 전에 만들 것과 **시안에 없는 상태**(로딩·오류·빈 데이터·세션 만료 401 → S1, 묶음 없는 그룹, 시안에 없는 공유 상태 등)를 어떻게 할지 사용자에게 보여 주고 승인받는다 (CLAUDE.md §1).
+1. 읽기: `docs/spec.md` 해당 절 + 시안 화면(`design/mockup/src/screens/`) + 시안 검수(`design/mockup/scripts/qa.mjs`)의 그 화면 항목
+2. 구현: 표시 규칙 순수 함수와 Vitest → `components/ui` → `features` → `pages`
+3. 자동 검사: `npm run check` → 개발 서버를 띄운 상태에서 `npm run qa -- --login=<그룹ID|admin> <화면 경로…>` (경로는 앞의 / 없이, 예: `deposits`). 검사 항목은 `scripts/qa.mjs` 머리말이 기준이다.
+   - **화면 값 = 묶음 값** 대조를 그 화면 조각에서 `qa.mjs` 에 추가한다 (시안 qa 의 같은 화면 항목을 옮긴다. 예: S3 미납 칸 수 = `unpaid[].months`, S2 잔액 = 마지막 `cashbook` 잔액).
+   - S9 캡처는 고정 1200px 화면이라 폭별 검사 대신 캡처 검사(준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음)를 S9 조각에서 `qa.mjs` 에 추가한다. `/capture` 는 로그인 없이 열리는 정적 화면이다 (spec 7.2).
+   - W8 엑셀: 만든 파일을 다시 읽어 두 시트의 행 수·합계가 묶음과 같은지 Vitest 로 확인하고, 사용자가 엑셀로 한 번 열어 본다. ExcelJS 는 동적 import (첫 화면 용량).
+4. 눈으로: 같은 가짜 데이터로 시안과 실제 화면을 390·1440 에서 나란히 본다 (픽셀 일치는 기준이 아님)
+5. 검토: `reviewer` 에이전트에 **이 조각 변경만**(5·6절과 개인정보) 보게 한다 → 커밋 (커밋 훅이 `npm run check` 를 다시 돈다)
+
+### develop 에 합치기 전 (조각 몇 개마다)
+
+1. `reviewer` 전체 체크리스트로 `develop...HEAD` 검토
+2. `npm run qa -- --webkit ...` (WebKit + iPhone 에뮬레이션) 한 번
+3. 사용자에게 합칠 내용과 화면을 보여 주고 확인받은 뒤 합친다. 배포는 `deploy` 스킬 (main 에 push 하는 것도 배포 승인을 받은 뒤에만).
+
+공유 버튼 4상태처럼 서버 시각으로 정해지는 상태는 Vitest(`test/shareState.test.ts`)로 확인하고, 화면은 그 시각의 상태 하나만 본다.
+
+### 로컬 개발
+
+- `npm run dev:secrets` (처음 한 번): 개발용 가짜 비밀값으로 `.dev.vars` 를 만든다. 값은 `scripts/dev-constants.mjs`.
+- `npm run dev`: Vite + `@cloudflare/vite-plugin` — 화면과 Worker API 가 한 서버(`http://localhost:5173`)에서 돈다.
+- `npm run dev:seed` (서버가 떠 있을 때): 가짜 묶음(`contracts/examples`, `design/mockup` fixture)을 PC 업로드 API 로 올리고 그룹 비밀번호를 등록한다. 아바타(`has_avatar` 회원)와 캡처는 자리용 그림(앱 아이콘)을 올린다. 로컬 KV 는 `.wrangler/state` 에 남는다.
+- 포트는 5173 고정(`strictPort`). 시안 개발 서버(`design/mockup`)를 같이 띄우면 시안 쪽이 다른 포트로 뜬다.
 
 ## 강제 (설정됨)
 
 - `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`, `noUnused*`
-- `eslint.config.js`: 위 의존 방향(shared·routes/middleware·services·storage·client 각각)을 `no-restricted-imports` 로 막고, `export default` 를 금지한다 (Worker 진입점 `src/server/index.ts` 만 예외). 규칙을 바꾸면 이 스킬도 같이 고친다.
+- `eslint.config.js`: 의존 방향 일부를 `no-restricted-imports` 로 막는다 — shared, routes/middleware → storage, services → routes, storage → services, client → server, `components/ui` → `features`. `lib/api.ts` 밖의 `fetch` 도 막는다. `export default` 를 금지한다 (Worker 진입점 `src/server/index.ts` 만 예외). **`features` 끼리의 import 는 ESLint 가 못 막으므로 reviewer 가 본다.** 규칙을 바꾸면 이 스킬도 같이 고친다.
+- API 응답 타입은 `shared/` 에 둔다 (client 가 server 를 import 할 수 없으므로). 지금 server 에 있는 응답 타입(`DashboardRow`, `ShareState` 등)은 그 화면(S7·S8) 조각에서 `shared/` 로 옮긴다.
 - `npm run check` = tsc + ESLint + Vitest. 커밋 훅이 `web/`·`contracts/` 가 바뀐 커밋에서 돌린다.
 - 테스트 비밀값은 `test/constants.ts`(가짜 값)와 `vitest.config.ts` 의 Miniflare 바인딩. 시각에 따라 달라지는 테스트는 `vi.setSystemTime` 으로 고정한다.
-- 화면을 만들 때(4단계) 접근성 린트(jsx-a11y)를 추가한다. Prettier 는 쓰지 않는다 (ESLint 로 충분).
+- 접근성은 `npm run qa` 의 axe 검사로 막는다. 접근성 린트(jsx-a11y)는 ESLint 10 을 지원하지 않아 넣지 않았다 (지원되면 추가). Prettier 는 쓰지 않는다 (ESLint 로 충분).
+- 타입 검사는 둘로 나뉜다: `tsconfig.json`(Worker·테스트, Workers 타입) + `tsconfig.client.json`(화면, DOM 타입). `npm run typecheck` 가 둘 다 돈다.
 
-라우터 등 아직 정하지 않은 라이브러리는 뼈대 단계에서 정하고 이 스킬에 적는다. 정하지 않은 라이브러리를 임의로 추가하지 않는다.
+## 정한 라이브러리 (4단계 뼈대)
+
+| 용도 | 라이브러리 |
+|---|---|
+| 빌드·개발 서버 | Vite + `@cloudflare/vite-plugin` (Worker 와 화면을 한 서버로), `@vitejs/plugin-react` |
+| 화면 | React, React Router (선언형 `BrowserRouter` 방식) |
+| 스타일 | Tailwind CSS v4 (`@tailwindcss/vite`), 글꼴 Pretendard (npm `pretendard`, 가변 분할 woff2) |
+| 화면 검수 | Playwright(설치된 Edge, `channel: "msedge"`. `--webkit` 은 WebKit + iPhone 13 에뮬레이션) + axe-core — `scripts/qa.mjs` |
+
+나머지(Recharts, ExcelJS, marked + DOMPurify)는 그 화면을 만들 때 spec 7.1 대로 추가한다. 여기 없는 라이브러리를 임의로 추가하지 않는다.

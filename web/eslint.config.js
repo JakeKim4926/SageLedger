@@ -19,7 +19,13 @@ export default tseslint.config(
   { files: ["src/server/index.ts"], rules: { "no-restricted-syntax": "off" } },
   {
     files: ["scripts/**"], // Node 로 실행하는 도구 스크립트
-    languageOptions: { globals: { console: "readonly", process: "readonly", Buffer: "readonly" } },
+    languageOptions: {
+      // fetch: dev-seed. window·document·getComputedStyle·SVGElement: qa 의 page.evaluate 안 (브라우저에서 실행)
+      globals: {
+        console: "readonly", process: "readonly", Buffer: "readonly", fetch: "readonly",
+        window: "readonly", document: "readonly", getComputedStyle: "readonly", SVGElement: "readonly",
+      },
+    },
   },
   {
     files: ["src/shared/**"],
@@ -62,5 +68,21 @@ export default tseslint.config(
         patterns: [{ group: ["**/server/**", "**/durable-objects/**"], message: "client 는 server 를 import 하지 않는다." }],
       }],
     },
+  },
+  {
+    files: ["src/client/components/ui/**"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [
+          { group: ["**/server/**", "**/durable-objects/**"], message: "client 는 server 를 import 하지 않는다." },
+          { group: ["**/features/**"], message: "components/ui 는 features 를 모른다 (도메인 단어가 든 부품은 ui 가 아니다)." },
+        ],
+      }],
+    },
+  },
+  {
+    files: ["src/client/**"],
+    ignores: ["src/client/lib/api.ts"],
+    rules: { "no-restricted-globals": ["error", { name: "fetch", message: "API 호출은 lib/api.ts 에서만." }] },
   },
 );
