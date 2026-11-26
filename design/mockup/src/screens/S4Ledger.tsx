@@ -50,7 +50,7 @@ export function S4Ledger({ data }: { data: MockData }) {
       <div className="mx-auto flex max-w-(--sl-content-max) flex-col gap-(--sl-gap-block) px-(--sl-pad-page) pt-(--sl-gap-block) pb-(--sl-gap-section)">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-title">{c.ledger.title}</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {month !== ALL && <MonthStepper months={months} value={month} onChange={setMonth} onStep={step} />}
             <FilterChip selected={month === ALL} onClick={() => setMonth(month === ALL ? latest : ALL)}>
               {c.ledger.all}
@@ -87,7 +87,7 @@ export function S4Ledger({ data }: { data: MockData }) {
 function MonthStepper({ months, value, onChange, onStep }: { months: string[]; value: string; onChange: (v: string) => void; onStep: (d: number) => void }) {
   const c = useCopy()
   const idx = months.indexOf(value)
-  const btn = 'inline-flex size-(--sl-touch) items-center justify-center rounded-md text-fg hover:bg-transparent hover:text-ink-hover disabled:text-fg-subtle lg:size-10'
+  const btn = 'inline-flex size-(--sl-touch) shrink-0 items-center justify-center rounded-md text-fg hover:bg-transparent hover:text-ink-hover disabled:text-fg-subtle lg:size-10'
   return (
     <div className="flex items-center rounded-pill border border-line-strong">
       <button type="button" className={btn} aria-label={c.ledger.prev} disabled={idx === 0} onClick={() => onStep(-1)}>

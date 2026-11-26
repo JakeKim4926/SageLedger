@@ -45,7 +45,7 @@ export function MemberPicker({ members, avatars, value, onChange, defaultOpen = 
       {members.map((m) => {
         const selected = m.id === value
         return (
-          <li key={m.id}>
+          <li key={m.id} role="none">
             <button
               type="button"
               role="option"
@@ -62,7 +62,7 @@ export function MemberPicker({ members, avatars, value, onChange, defaultOpen = 
           </li>
         )
       })}
-      <li className="border-t border-line">
+      <li role="none" className="border-t border-line">
         <button
           type="button"
           role="option"

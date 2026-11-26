@@ -36,7 +36,7 @@ export function S9Capture({ data }: { data: MockData }) {
   const t = useTraits()
   const [fontsReady, setFontsReady] = useState(false)
   const [ready, setReady] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLElement>(null)
   useEffect(() => {
     let alive = true
     document.fonts.ready.then(() => alive && setFontsReady(true))
@@ -63,7 +63,7 @@ export function S9Capture({ data }: { data: MockData }) {
     return f === null ? '–' : manwon(f)
   }
   const line = t.colLines ? 'border-r border-r-line' : ''
-  const totalTop = t.doubleTotal ? 'border-t-[3px] border-double border-t-ink' : 'border-t-2 border-t-ink'
+  const totalTop = t.doubleTotal ? 'border-t-(length:--sl-line-double) border-double border-t-ink' : 'border-t-2 border-t-ink'
 
   const summary = [
     { label: c.income, value: `+${num(s?.income ?? 0)}`, tone: 'text-gold' },
@@ -72,7 +72,7 @@ export function S9Capture({ data }: { data: MockData }) {
   ]
 
   return (
-    <div
+    <main
       ref={root}
       data-capture-ready={ready ? 'true' : 'false'}
       data-capture-month={target}
@@ -82,7 +82,7 @@ export function S9Capture({ data }: { data: MockData }) {
         <div className="flex items-center gap-4">
           <LogoMark size={56} />
           <div>
-            <p className="text-cap-title font-bold">{b.group.name}</p>
+            <h1 className="text-cap-title font-bold">{b.group.name}</h1>
           </div>
         </div>
         <p className="text-cap-title font-semibold">{c.capture.settle(yearMonth(target))}</p>
@@ -208,6 +208,6 @@ export function S9Capture({ data }: { data: MockData }) {
           <Wordmark className="text-fg" />
         </span>
       </footer>
-    </div>
+    </main>
   )
 }

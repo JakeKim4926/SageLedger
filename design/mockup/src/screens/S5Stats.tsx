@@ -171,7 +171,7 @@ function BalanceChart({ rows }: { rows: MonthlyStat[] }) {
       title={c.stats.t2[0]}
       description={c.stats.t2[1]}
       footer={<GoLink screen="ledger" extra={{ month: sel }}>{c.stats.seeMonth(yearMonth(sel))}</GoLink>}
-      table={{ cols: ['달', c.stats.balance], rows: rows.map((r) => [yearMonth(r.month), won(r.balance_end)]), numeric: [1] }}
+      table={{ cols: [c.stats.cols.month, c.stats.balance], rows: rows.map((r) => [yearMonth(r.month), won(r.balance_end)]), numeric: [1] }}
     >
       <div className="cursor-pointer" onClick={(e) => pick(rows[indexAt(e, rows.length, false) ?? -1]?.month)}>
         <ResponsiveContainer width="100%" height={CHART_H}>
@@ -229,7 +229,7 @@ function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
       description={c.stats.t3[1]}
       footer={<GoLink screen="ledger" extra={{ month: sel }}>{c.stats.seeMonth(yearMonth(sel))}</GoLink>}
       table={{
-        cols: ['달', c.income, c.expense, c.stats.net],
+        cols: [c.stats.cols.month, c.income, c.expense, c.stats.net],
         rows: data.map((r) => [yearMonth(r.month), num(r.income), num(r.expense), (r.net < 0 ? '−' : '') + num(Math.abs(r.net))]),
         numeric: [1, 2, 3],
       }}
@@ -265,7 +265,7 @@ function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
               )
             }}
           />
-          <Bar dataKey="income" fill={col.bg} stroke={col.gold} maxBarSize={14} shape={OutlineBar} isAnimationActive={false} />
+          <Bar dataKey="income" fill={col.bg} stroke={col.gold} maxBarSize={14} shape={(p: unknown) => <OutlineBar {...(p as object)} sw={col.markStroke} />} isAnimationActive={false} />
           <Bar dataKey="expense" fill={col.ink} maxBarSize={14} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           <Line dataKey="net" stroke={col.gray} strokeWidth={2} dot={{ r: 4, fill: col.gray, stroke: col.bg, strokeWidth: 2 }} activeDot={false} isAnimationActive={false} />
         </ComposedChart>
@@ -293,7 +293,7 @@ function BarRow({ href, onGo, lead, name, ratio, value, sub }: { href: string; o
         </span>
         <span className="flex items-center gap-2">
           <span className="h-3 flex-1">
-            <span className="block h-full rounded-r-[4px] bg-ink group-hover:bg-ink-hover" style={{ width: `${Math.max(ratio * 100, 1)}%` }} />
+            <span className="block h-full rounded-r-mark bg-ink group-hover:bg-ink-hover" style={{ width: `${Math.max(ratio * 100, 1)}%` }} />
           </span>
           <span className="shrink-0 text-right text-table font-semibold lg:hidden">{value}</span>
         </span>
@@ -313,7 +313,7 @@ function CategoryBars({ rows }: { rows: MonthlyStat[] }) {
     <ChartCard
       title={c.stats.t4[0]}
       description={c.stats.t4[1]}
-      table={{ cols: ['분류', c.expense, c.stats.share], rows: cats.map((x) => [x.name || c.stats.folded(x.folded!.length), num(x.amount), pct(x.share)]), numeric: [1, 2] }}
+      table={{ cols: [c.stats.cols.category, c.expense, c.stats.share], rows: cats.map((x) => [x.name || c.stats.folded(x.folded!.length), num(x.amount), pct(x.share)]), numeric: [1, 2] }}
     >
       {cats.length === 0 ? (
         <EmptyState icon="chart" title={c.stats.emptyExpense} />
@@ -357,7 +357,7 @@ function PayRateChart({ rows, today }: { rows: MonthlyStat[]; today: string }) {
       description={c.stats.t5[1]}
       footer={<GoLink screen="deposits" extra={{ year: sel.slice(0, 4), view: 'table', month: sel }}>{c.stats.seeDeposits(yearMonth(sel))}</GoLink>}
       table={{
-        cols: ['달', '낸 회원', '내야 할 회원', '납부율'],
+        cols: [c.stats.cols.month, c.stats.cols.paid, c.stats.cols.due, c.stats.cols.rate],
         rows: rows.map((r) => [yearMonth(r.month) + (r.month === cur ? ' *' : ''), r.members_paid, r.members_due, rate(r) === null ? '–' : pct(rate(r)!)]),
         numeric: [1, 2, 3],
       }}
@@ -440,7 +440,7 @@ function MemberBars({ data, className }: { data: MockData; className?: string })
               sub={
                 <>
                   {won(s.total_paid)}
-                  {s.unpaid_months > 0 && <span className="font-semibold text-warn"> · 미납 {s.unpaid_months}개월</span>}
+                  {s.unpaid_months > 0 && <span className="font-semibold text-warn"> · {c.unpaidMonths(s.unpaid_months)}</span>}
                 </>
               }
             />
@@ -469,7 +469,7 @@ function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
       description={c.stats.t7[1]}
       footer={any ? <GoLink screen="ledger" extra={{ month: target }}>{c.stats.seeMonth(yearMonth(target))}</GoLink> : undefined}
       table={{
-        cols: ['월', `${year}년`, `${year - 1}년`],
+        cols: [c.stats.cols.monthNum, `${year}년`, `${year - 1}년`],
         rows: data.map((d) => [`${d.m}월`, d.thisYear === null ? '–' : num(d.thisYear), d.lastYear === null ? '–' : num(d.lastYear)]),
         numeric: [1, 2],
       }}
@@ -498,7 +498,7 @@ function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
                   const d = payload[0].payload as (typeof data)[number]
                   return (
                     <Tip
-                      title={`${d.m}월 지출`}
+                      title={c.stats.monthExpense(d.m)}
                       rows={[
                         { name: String(year), value: d.thisYear === null ? '–' : won(d.thisYear), color: col.ink },
                         { name: String(year - 1), value: d.lastYear === null ? '–' : won(d.lastYear), color: col.gray },
@@ -572,7 +572,7 @@ function MemberCountChart({ b, rows, className }: { b: Bundle; rows: MonthlyStat
       title={c.stats.t9[0]}
       description={c.stats.t9[1]}
       table={{
-        cols: ['달', '회원 수', c.stats.joined, c.stats.left],
+        cols: [c.stats.cols.month, c.stats.cols.count, c.stats.joined, c.stats.left],
         rows: data.map((d) => [yearMonth(d.month), d.n, d.joined.join(', ') || '–', d.left.join(', ') || '–']),
         numeric: [1],
       }}

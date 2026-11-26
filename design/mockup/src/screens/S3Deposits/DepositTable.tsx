@@ -59,7 +59,7 @@ export function DepositTable({ data, year, meId, focusMonth = null }: Props) {
   }
 
   const meBorder = 'border-x border-x-gold-line'
-  const totalTop = t.doubleTotal ? 'border-t-[3px] border-double border-t-ink' : 'border-t border-t-ink'
+  const totalTop = t.doubleTotal ? 'border-t-(length:--sl-line-double) border-double border-t-ink' : 'border-t border-t-ink'
 
   return (
     <div

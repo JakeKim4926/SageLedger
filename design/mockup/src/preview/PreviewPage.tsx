@@ -85,6 +85,7 @@ export function PreviewPage() {
     <DirectionContext.Provider value="c">
       <div className="min-h-dvh font-sans">
         <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line bg-bg px-6 py-3">
+          <h1 className="sr-only">SageLedger 디자인 시안 프리뷰</h1>
           <div className="flex items-center gap-2">
             <LogoMark size={28} />
             <Wordmark className="text-card" />

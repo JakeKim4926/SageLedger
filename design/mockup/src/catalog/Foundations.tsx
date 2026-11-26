@@ -43,9 +43,9 @@ function Swatch({ token, name, role }: { token: string; name: string; role: stri
 
 type Row = { what: string; sample: ReactNode; bg: string; fg: string; border: string; icon?: string }
 
-function ColorTable({ rows }: { rows: Row[] }) {
+function ColorTable({ rows, label }: { rows: Row[]; label: string }) {
   return (
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="상황별 색">
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
       <table className="w-full min-w-[720px] border-separate border-spacing-0 text-table">
         <thead>
           <tr className="text-left">
@@ -178,13 +178,13 @@ export function Foundations() {
 
       <Group id="situations" title="상황별 색" note="01-color.md 2장 지정표를 실제 토큰으로. 버튼·입력·탐색·공유 버튼의 모든 상태는 컴포넌트 페이지에 있어요.">
         <Specimen label="기본·금액">
-          <ColorTable rows={BASE_ROWS} />
+          <ColorTable rows={BASE_ROWS} label="기본 색" />
         </Specimen>
         <Specimen label="개인 입금 표 칸" note="표 안 바탕색은 미납·내 이름 강조 두 가지뿐">
-          <ColorTable rows={TABLE_ROWS} />
+          <ColorTable rows={TABLE_ROWS} label="표 안의 색" />
         </Specimen>
         <Specimen label="상태 안내">
-          <ColorTable rows={STATUS_ROWS} />
+          <ColorTable rows={STATUS_ROWS} label="상태 안내 색" />
         </Specimen>
         <Specimen label="차트 계열" note="1~3은 바탕 대비 3:1 이상, 4는 직접 라벨과 함께만. 골드(chart-1)는 선·점과 막대 테두리에만 (막대를 채우지 않아요). 지출은 차콜(chart-2), 수입 막대는 흰 바탕 + 골드 테두리, 차이·비교 계열은 회색(chart-3)">
           <ul className="flex flex-wrap gap-4">

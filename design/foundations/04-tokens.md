@@ -61,3 +61,15 @@ Phase 2 시안에서 이 구조를 그대로 CSS 변수 + Tailwind theme 으로 
 S3 표 가로 폭 계산(PC 1440): 월 열 68 + 회원 12 × 96 + 합계 열 108 = 1328px ≤ 콘텐츠 안쪽 1336px(1400 − 좌우 32) → 스크롤 없음. Windows 스크롤바(약 17px)가 있어도 1423 ≥ 1400 이라 같아요. 1280에서는 안쪽 폭이 약 1200px 이라 표 영역 안에서만 가로 스크롤(의뢰서 허용 범위).
 
 실제 값은 `design/mockup/src/styles/tokens.css` 가 기준이에요. 이 문서와 다르면 tokens.css 를 따라요.
+
+## Phase 5 에서 더한 토큰
+
+컴포넌트에 남아 있던 고정 값을 토큰으로 옮겼어요 (`design/mockup/src/styles/tokens.css`).
+
+| 토큰 | 값 | 쓰는 곳 |
+|---|---|---|
+| `--radius-mark` | 4px | 차트 막대 끝 (방향과 상관없이 같음) |
+| `--radius-key` | 3px | 범례·툴팁의 작은 색 표시 |
+| `--tracking-label` | 0.06em | B 방향의 작은 라벨 |
+| `--sl-line-double` | 3px | 총계 이중선, B 로고 밑줄 (`border-double` 은 3px 이상이어야 두 줄) |
+| `--sl-mark-stroke` | 1.5px | 차트 수입 막대의 골드 테두리 (01-color 2.9) |

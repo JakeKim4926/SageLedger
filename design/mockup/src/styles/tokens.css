@@ -64,6 +64,9 @@
   --font-sans: "Wanted Sans Variable", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
   /* ── 글자 단계 (A, 모바일) — PC·B 값은 아래에서 덮어씀 ── */
+  --tracking-*: initial;
+  --tracking-label: 0.06em; /* B 방향의 작은 대문자식 라벨 */
+
   --text-*: initial;
   --text-display: 2.125rem;
   --text-display--line-height: 2.5rem;
@@ -114,6 +117,8 @@
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-pill: 999px;
+  --radius-mark: 4px;    /* 차트 막대 끝 (dataviz 규칙, 방향과 상관없이 같음) */
+  --radius-key: 3px;     /* 범례·툴팁의 작은 색 표시 */
   --radius-full: 9999px;
 
   /* ── 그림자: 떠 있는 요소(시트·드롭다운·툴팁)만 ── */
@@ -157,6 +162,8 @@
   --sl-avatar-head: 32px;
   --sl-avatar-list: 40px;
   --sl-icon-stroke: 1.8;
+  --sl-line-double: 3px;   /* 총계 이중선 (border-double 은 3px 이 있어야 두 줄로 보여요) */
+  --sl-mark-stroke: 1.5px; /* 차트 수입 막대 골드 테두리 */
   --sl-capture-w: 1200px;
   --sl-capture-max-h: 1440px;
   --sl-cap-pad: 48px;

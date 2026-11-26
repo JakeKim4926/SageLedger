@@ -18,6 +18,8 @@ export function chartColors() {
     axis: v('--color-chart-axis'),
     label: v('--color-chart-label'),
     bg: v('--color-bg'),
+    /** 수입 막대 테두리 굵기 (px) */
+    markStroke: parseFloat(v('--sl-mark-stroke')) || 1.5,
   }
 }
 
@@ -94,11 +96,11 @@ export function Tip({ title, rows, note }: { title: string; rows: TipRow[]; note
 export type Mark = 'line' | 'bar' | 'outline'
 
 export function Key({ color, mark }: { color: string; mark: Mark }) {
-  if (mark === 'outline') return <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-[3px] border-[1.5px] bg-bg" style={{ borderColor: color }} />
+  if (mark === 'outline') return <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-key border-(length:--sl-mark-stroke) bg-bg" style={{ borderColor: color }} />
   return mark === 'line' ? (
     <span aria-hidden="true" className="inline-block h-0.5 w-3 shrink-0 rounded-full" style={{ background: color }} />
   ) : (
-    <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
+    <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-key" style={{ background: color }} />
   )
 }
 
@@ -125,15 +127,14 @@ export function SelLine({ x, color, show }: { x: string | number; color: string;
  * 수입 막대: 흰 바탕 + 골드 테두리만 (01-color 2.9 "막대 계열의 골드는 테두리만").
  * 선이 막대 안쪽에 들어오게 반 굵기만큼 줄여서, 위 모서리만 4px 둥글게 그려요.
  */
-export function OutlineBar(props: unknown) {
-  const { x, y, width, height, stroke, fill } = props as { x: number; y: number; width: number; height: number; stroke: string; fill: string }
+export function OutlineBar(props: { sw?: number } & Record<string, unknown>) {
+  const { x, y, width, height, stroke, fill, sw = 1.5 } = props as unknown as { x: number; y: number; width: number; height: number; stroke: string; fill: string; sw?: number }
   if (!height || height <= 0 || !width) return <g />
-  const sw = 1.5
   const l = x + sw / 2
   const t = y + sw / 2
   const w = Math.max(width - sw, 0)
   const h = Math.max(height - sw / 2, 0)
-  const r = Math.min(4, w / 2, h)
+  const r = Math.min(4, w / 2, h) // --radius-mark
   const d = `M${l},${t + h} L${l},${t + r} Q${l},${t} ${l + r},${t} L${l + w - r},${t} Q${l + w},${t} ${l + w},${t + r} L${l + w},${t + h} Z`
   return <path d={d} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
 }

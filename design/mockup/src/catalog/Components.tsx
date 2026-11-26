@@ -235,7 +235,7 @@ export function Components() {
             </div>
           </Specimen>
           <Specimen label="스켈레톤 (홈 불러오는 중)" className="w-80">
-            <div className="flex flex-col gap-3 rounded-lg border border-line p-(--sl-pad-card)" aria-busy="true" aria-label="불러오는 중">
+            <div className="flex flex-col gap-3 rounded-lg border border-line p-(--sl-pad-card)" role="status" aria-busy="true" aria-label="불러오는 중">
               <Skeleton className="h-4 w-24" />
               <Skeleton className="h-10 w-48" />
               <Skeleton className="h-4 w-56" />

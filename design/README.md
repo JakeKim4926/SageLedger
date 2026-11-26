@@ -7,8 +7,8 @@
 | 무엇 | 어디 | 상태 |
 |---|---|---|
 | 디자인 기초 (방향, 색, 글꼴, 로고, 토큰 초안) | `design/foundations/` | Phase 1 — A·B 두 방향 초안 |
-| 동작하는 시안 (React + TypeScript + Tailwind) | `design/mockup/` | Phase 2 — S3·S2·S9, A·B 전환 ([실행 방법](mockup/README.md)) |
-| 비교용 캔버스 | Claude Design 캔버스 (탐색·비교 전용, 기준 아님) | A·B 기초 비교 보드 |
+| 동작하는 시안 (React + TypeScript + Tailwind) | `design/mockup/` | S1~S9 확정안 + 기초·컴포넌트 페이지 ([실행 방법](mockup/README.md)) |
+| 비교용 캔버스 | Claude Design 캔버스 (탐색·비교 전용, 기준 아님) | 첫 페이지 "최종 (Phase 5)" 이 최신 |
 
 최종 기준은 `design/mockup/` 의 React 컴포넌트와 디자인 토큰이에요. 캔버스는 A·B를 나란히 보는 용도로만 써요.
 
@@ -28,7 +28,7 @@
 | — | **A·B 선택 / 섞기 결정** | 사용자 |
 | 3 | 기초·컴포넌트 페이지 (상황별 색 견본, 모든 상태) | 완료 ([보고](phase3-report.md)) |
 | 4 | 나머지 화면 — ① S1·S4·S6 → ② S5 통계 → ③ S7·S8·아이콘 | ①·② 확인 완료, ③ 완료 ([보고](phase4-report.md)) |
-| 5 | 디자인 QA | 확정안만 |
+| 5 | 디자인 QA | 완료 ([보고](phase5-report.md)) |
 
 ## 문서
 
@@ -40,3 +40,4 @@
 - [Phase 2 결과 보고](phase2-report.md)
 - [Phase 3 결과 보고](phase3-report.md)
 - [Phase 4 결과 보고](phase4-report.md)
+- [Phase 5 결과 보고 — 디자인 QA](phase5-report.md)

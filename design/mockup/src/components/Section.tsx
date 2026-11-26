@@ -20,7 +20,7 @@ export function Section({ title, action, children, className = '', srTitle = fal
     cards ? (
       <h2 className={srTitle ? 'sr-only' : 'text-card'}>{title}</h2>
     ) : (
-      <h2 className={srTitle ? 'sr-only' : 'text-caption font-semibold tracking-[0.06em] text-fg-muted'}>{title}</h2>
+      <h2 className={srTitle ? 'sr-only' : 'text-caption font-semibold tracking-label text-fg-muted'}>{title}</h2>
     )
   return (
     <section

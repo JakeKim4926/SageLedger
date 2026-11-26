@@ -33,10 +33,11 @@ export function S2Home({ data }: { data: MockData }) {
 
   return (
     <AppShell data={data} active="home">
+      <h1 className="sr-only">{c.nav.home}</h1>
       <div className="mx-auto grid max-w-(--sl-content-max) grid-cols-1 gap-(--sl-gap-section) px-(--sl-pad-page) pt-(--sl-gap-block) pb-(--sl-gap-section) lg:grid-cols-12 lg:pt-(--sl-gap-section)">
         {/* W1 잔액 */}
         <section aria-labelledby="balance-label" className="flex flex-col gap-3 lg:col-span-7">
-          <p id="balance-label" className={cards ? 'text-body font-semibold text-fg-muted' : 'text-caption font-semibold tracking-[0.06em] text-fg-muted'}>
+          <p id="balance-label" className={cards ? 'text-body font-semibold text-fg-muted' : 'text-caption font-semibold tracking-label text-fg-muted'}>
             {c.balance}
           </p>
           <p className="text-display">

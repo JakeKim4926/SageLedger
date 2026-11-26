@@ -47,7 +47,7 @@ export function Wordmark({ className = '' }: { className?: string }) {
   if (logo === 'leaf') return <span className={`font-extrabold tracking-[-0.02em] ${className}`}>SageLedger</span>
   return (
     <span className={`font-semibold tracking-[-0.01em] ${className}`}>
-      Sage<span className="border-b-[3px] border-double border-gold-line">Ledger</span>
+      Sage<span className="border-b-(length:--sl-line-double) border-double border-gold-line">Ledger</span>
     </span>
   )
 }

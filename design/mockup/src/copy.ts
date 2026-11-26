@@ -58,7 +58,6 @@ export interface Copy {
     reviewCount: (n: number) => string
     noBundle: string
     noBundleBody: string
-    openLedger: string
     toDashboard: string
   }
   shareFlow: {
@@ -143,14 +142,12 @@ export interface Copy {
     joined: string
     left: string
     seeMonth: (m: string) => string
-    seeCategory: (c: string) => string
-    seeAllLedger: string
     seeDeposits: (m: string) => string
-    seeMember: (name: string) => string
-    tapHint: string
     table: string
     empty: string
     emptyExpense: string
+    cols: { month: string; monthNum: string; category: string; paid: string; due: string; rate: string; count: string }
+    monthExpense: (m: number) => string
   }
   capture: { settle: (ym: string) => string; unpaidTitle: (n: number) => string; none: string; footer: (date: string) => string; table: (year: string) => string; targetMark: (month: string) => string }
 }
@@ -217,7 +214,6 @@ const a: Copy = {
     reviewCount: (n) => `${n}건`,
     noBundle: '아직 올린 장부가 없어요',
     noBundleBody: 'PC에서 이 모임 장부를 처음 올리면 여기에 보여요.',
-    openLedger: '장부 보기',
     toDashboard: '관리자 대시보드',
   },
   shareFlow: {
@@ -302,14 +298,12 @@ const a: Copy = {
     joined: '가입',
     left: '탈퇴',
     seeMonth: (m) => `${m} 입출금 보기`,
-    seeCategory: (cat) => `${cat} 입출금 보기`,
-    seeAllLedger: '입출금 전체 보기',
     seeDeposits: (m) => `${m} 입금 표 보기`,
-    seeMember: (n) => `${n} 입금 보기`,
-    tapHint: '차트를 누르면 아래 링크가 그 달로 바뀌어요',
     table: '표로 보기',
     empty: '이 기간에는 기록이 없어요',
     emptyExpense: '이 기간에는 지출이 없어요',
+    cols: { month: '달', monthNum: '월', category: '분류', paid: '낸 회원', due: '내야 할 회원', rate: '납부율', count: '회원 수' },
+    monthExpense: (m) => `${m}월 지출`,
   },
   capture: {
     settle: (ym) => `${ym} 정산`,
@@ -349,7 +343,6 @@ const b: Copy = {
     t3: ['월별 수입·지출', '막대 = 수입·지출, 선 = 순증감'],
     t6: ['회원별 납부', '누적 · 납부 개월'],
     net: '순증감',
-    tapHint: '차트를 누르면 아래 링크가 바뀌어요',
     empty: '기간 내 기록 없음',
     emptyExpense: '기간 내 지출 없음',
   },

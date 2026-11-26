@@ -8,7 +8,7 @@
  *   npm run qa -- --all-dirs        # 확정안 + A·B 비교안까지
  *
  * 확인 항목 (실패하면 종료 코드 1):
- *   1) 6개 폭(360·390·430·768·1280·1440)과 폰 가로 화면에서 페이지 가로 넘침 없음
+ *   1) 7개 폭(320·360·390·430·768·1280·1440)과 폰 가로 화면에서 페이지 가로 넘침 없음 (320 = WCAG 리플로)
  *   2) 768 미만 폭에서 누르는 요소 44px 이상
  *   3) PC 1440에서 입금 표 가로 스크롤 없음
  *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
@@ -20,6 +20,8 @@
  *      납부율 → 입금 표 그 달 행에 골드 선
  *   9) S7·S8: 모임 카드 수·잔액 = 묶음 값, 보낼 문구 = summary.text, [보냈어요]는 복사·저장·공유 전엔 비활성이고 누르면 완료 상태
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
+ *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
+ *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -74,7 +76,7 @@ const CATALOG = [
   ['기초', 'screen=foundations'],
   ['컴포넌트', 'screen=components'],
 ]
-const WIDTHS = [360, 390, 430, 768, 1280, 1440]
+const WIDTHS = [320, 360, 390, 430, 768, 1280, 1440]
 const LANDSCAPE = [
   [844, 390],
   [667, 375],
@@ -127,6 +129,38 @@ async function contrastViolations(page) {
     const res = await window.axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } })
     return res.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')} — ${(n.any[0]?.message || '').slice(0, 90)}`))
   })
+}
+
+/** 전체 규칙. 목록 페이지는 같은 메뉴 견본이 여러 번 나와서 landmark-unique 만 빼요 */
+async function a11yViolations(page, catalog) {
+  await page.addScriptTag({ content: axeSource })
+  return page.evaluate(async (catalog) => {
+    const res = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+      rules: catalog ? { 'landmark-unique': { enabled: false } } : {},
+    })
+    return res.violations.map((v) => `${v.id}(${v.nodes.length}) ${v.nodes[0]?.target.join(' ').slice(0, 60)}`)
+  }, catalog)
+}
+
+/** Tab 으로 끝까지 돌며 포커스 표시(outline 또는 box-shadow)가 없는 요소 */
+async function focusGaps(page) {
+  const bad = []
+  for (let i = 0; i < 200; i++) {
+    await page.keyboard.press('Tab')
+    const r = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el || el === document.body) return null
+      const again = el.hasAttribute('data-qa-seen')
+      el.setAttribute('data-qa-seen', '')
+      const st = getComputedStyle(el)
+      const vis = (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== 'none')
+      return { again, vis, id: `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 12)}"` }
+    })
+    if (!r || r.again) break
+    if (!r.vis) bad.push(r.id)
+  }
+  return bad
 }
 
 /** 엄격 대비: 글자 크기와 상관없이 4.5:1. 글자가 직접 들어 있는 보이는 요소를 모두 봐요 (비활성 요소 제외). */
@@ -226,6 +260,14 @@ async function run(engineName, browser, mobileDevice) {
         check(v.length === 0, `[${engineName} ${dir} ${w}] ${name}: 대비 부족 ${v.length}곳 — ${v.slice(0, 3).join(' | ')}`)
         const sv = await strictContrast(page)
         check(sv.length === 0, `[${engineName} ${dir} ${w}] ${name}: 4.5:1 미만 글자 ${sv.length}곳 — ${sv.slice(0, 4).join(' | ')}`)
+        const av = await a11yViolations(page, q.startsWith('screen=foundations') || q.startsWith('screen=components'))
+        check(av.length === 0, `[${engineName} ${dir} ${w}] ${name}: 접근성 규칙 위반 — ${av.slice(0, 3).join(' | ')}`)
+        if (dir === 'c' && !q.startsWith('screen=foundations') && !q.startsWith('screen=components')) {
+          await page.reload()
+          await page.evaluate(() => document.fonts.ready)
+          const fg = await focusGaps(page)
+          check(fg.length === 0, `[${engineName} ${dir} ${w}] ${name}: 포커스 표시 없음 ${fg.slice(0, 4).join(' | ')}`)
+        }
         await page.close()
       }
     }
