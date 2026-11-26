@@ -14,7 +14,9 @@
  *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
  *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
  *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
- *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액)
+ *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액,
+ *      S5 요약 = 올해 stats.monthly 합, 큰 지출 1위 = 올해 cashbook 지출 최댓값)
+ *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -48,11 +50,17 @@ const SCREENS = [
   ['S4 분류·거래', 'screen=ledger&month=2026-07&cat=여행비&seq=71'],
   ['S4 검수용', 'screen=ledger&month=2025-12&fixture=stress'],
   ['S4 규격 예시', 'screen=ledger&month=all&fixture=example'],
+  ['S5', 'screen=stats'],
+  ['S5 작년', 'screen=stats&period=last'],
+  ['S5 직접 지정', 'screen=stats&period=custom&from=2025-06&to=2025-09'],
+  ['S5 검수용', 'screen=stats&period=all&fixture=stress'],
+  ['S5 규격 예시', 'screen=stats&fixture=example'],
+  ['S5 빈 기간', 'screen=stats&period=last&fixture=example'],
   ['S6', 'screen=rules'],
   ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
 /** 폰 가로 화면에서도 볼 화면 */
-const LANDSCAPE_SCREENS = ['S3 표', 'S3 회원별', 'S2', 'S1', 'S4', 'S6']
+const LANDSCAPE_SCREENS = ['S3 표', 'S3 회원별', 'S2', 'S1', 'S4', 'S5', 'S6']
 const CATALOG = [
   ['기초', 'screen=foundations'],
   ['컴포넌트', 'screen=components'],
@@ -97,7 +105,7 @@ const overflowX = (page) => page.evaluate(() => document.documentElement.scrollW
 
 const smallTargets = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('a[href], button, [role="option"], input, select')]
+    [...document.querySelectorAll('a[href], button, [role="option"], input, select, summary')]
       .filter((el) => !el.closest('[data-catalog]'))
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
@@ -151,7 +159,9 @@ const strictContrast = (page) =>
       const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
       if (!hasText || hidden(el)) continue
       if (el.closest(':disabled, [aria-disabled="true"]')) continue
-      const fg = rgba(getComputedStyle(el).color)
+      // 차트 글자(SVG)는 color 가 아니라 fill 로 칠해져요
+      const fg = rgba(el instanceof SVGElement ? getComputedStyle(el).fill : getComputedStyle(el).color)
+      if (!fg) continue
       const bg = bgOf(el)
       const f = over(fg, bg)
       const [hi, lo] = [lum(f), lum(bg)].sort((a, b) => b - a)
@@ -266,10 +276,56 @@ async function run(engineName, browser, mobileDevice) {
       }
       await lp.close()
     }
+    // S5: 올해 요약과 큰 지출 1위
+    const year = (fx === 'base' ? '2026-11-26' : fx === 'example' ? '2026-11-26' : '2026-11-30').slice(0, 4)
+    const yr = b.stats.monthly.filter((m) => m.month.startsWith(year))
+    if (yr.length) {
+      const sp = await open(browser, `screen=stats&fixture=${fx}`, { width: 1440, height: 900 })
+      const tiles = await sp.locator('main dl').first().innerText()
+      const inc = yr.reduce((s, m) => s + m.income, 0).toLocaleString('ko-KR')
+      const exp = yr.reduce((s, m) => s + m.expense, 0).toLocaleString('ko-KR')
+      check(tiles.includes(inc) && tiles.includes(exp), `[${engineName}] S5 ${fx}: 요약 ${inc}/${exp} 이 화면에 없음`)
+      const exps = b.cashbook.filter((r) => r.kind === '지출' && r.date?.startsWith(year)).map((r) => r.amount)
+      if (exps.length) {
+        const top = Math.max(...exps).toLocaleString('ko-KR')
+        const first = await sp.locator('figure', { hasText: '큰 지출' }).locator('ol li').first().innerText()
+        check(first.includes(top), `[${engineName}] S5 ${fx}: 큰 지출 1위 ${top} 아님`)
+      }
+      await sp.close()
+    }
     const home = await open(browser, `screen=home&me=none&fixture=${fx}`, { width: 1440, height: 900 })
     const bal = b.cashbook.at(-1).balance.toLocaleString('ko-KR')
     check((await home.locator('main').innerText()).includes(bal), `[${engineName}] S2 ${fx}: 잔액 ${bal} 이 화면에 없음`)
     await home.close()
+  }
+
+  // 8: S5 누르기
+  {
+    const mp = await open(browser, 'screen=stats', { width: 1440, height: 900 })
+    const svg = mp.locator('figure', { hasText: '잔액 추이' }).locator('svg.recharts-surface').first()
+    const bx = await svg.boundingBox()
+    await mp.mouse.click(bx.x + bx.width * 0.6, bx.y + bx.height / 2)
+    await mp.waitForTimeout(200)
+    const q = new URL(mp.url()).searchParams
+    check(q.get('screen') === 'ledger' && /^\d{4}-\d{2}$/.test(q.get('month') ?? ''), `[${engineName}] S5 마우스 클릭이 입출금 달로 가지 않음 (${mp.url()})`)
+    await mp.close()
+    const tctx = await browser.newContext({ ...(mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) })
+    const tp = await tctx.newPage()
+    await tp.goto(`${BASE}?screen=stats`)
+    await tp.evaluate(() => document.fonts.ready)
+    const fig = tp.locator('figure', { hasText: '잔액 추이' })
+    const s2 = fig.locator('svg.recharts-surface').first()
+    await s2.scrollIntoViewIfNeeded()
+    const before = await fig.locator('a').first().innerText()
+    const tb = await s2.boundingBox()
+    await tp.touchscreen.tap(tb.x + tb.width * 0.3, tb.y + tb.height / 2)
+    await tp.waitForTimeout(250)
+    const after = await fig.locator('a').first().innerText()
+    check(new URL(tp.url()).searchParams.get('screen') === 'stats' && before !== after, `[${engineName}] S5 터치: 이동하지 않고 링크만 바뀌어야 함 (${before} → ${after})`)
+    await tp.locator('figure', { hasText: '회원별 납부' }).locator('a', { hasText: '회원3' }).click()
+    await tp.waitForTimeout(300)
+    check((await tp.locator('[data-member][aria-current]').getAttribute('data-member').catch(() => null)) === 'm03', `[${engineName}] S5 회원별 납부 → 입금 회원별 보기에서 회원3 표시 안 됨`)
+    await tctx.close()
   }
 
   // 7: iOS 위험 지점 (폰 에뮬레이션)

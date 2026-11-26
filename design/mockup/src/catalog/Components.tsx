@@ -44,7 +44,7 @@ function inThreeDays() {
 }
 
 function MiniLine() {
-  // 차트 카드 안 자리 표시용 작은 선 (실제 차트는 Phase 4 Recharts)
+  // 차트 카드 견본용 작은 선 (실제 차트는 S5 통계 화면)
   const pts = [2.1, 2.3, 2.2, 2.4, 2.6, 2.45, 2.47]
   const w = 280
   const h = 96
@@ -329,7 +329,7 @@ export function Components() {
         <Legend view="members" />
       </Group>
 
-      <Group id="chart" title="차트 카드 (S5)" note="제목 + 한 줄 설명 + 차트. 직접 라벨 우선. 실제 차트는 Phase 4에서 Recharts로.">
+      <Group id="chart" title="차트 카드 (S5)" note="제목 + 한 줄 설명 + 차트 + (이동 링크 · 표로 보기). 직접 라벨 우선. Recharts 로 그린 실제 차트 9개는 통계 화면(?screen=stats)에 있어요.">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <ChartCard title="잔액 추이" description="월말 잔액 · 누르면 그 달 입출금으로" footer={<Button variant="text">11월 입출금 보기</Button>}>
             <MiniLine />

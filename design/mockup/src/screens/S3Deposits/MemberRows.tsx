@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
 import type { MockData } from '../../fixtures/types'
@@ -28,8 +29,12 @@ function Mark({ cell }: { cell: Cell }) {
  * 회원별 보기: 한 사람당 한 줄 (아바타 + 이름 + 12개월 상태).
  * 모바일 세로 화면에서 가로 스크롤 없이 한눈에.
  */
-export function MemberRows({ data, year, meId }: { data: MockData; year: number; meId: string | null }) {
+export function MemberRows({ data, year, meId, focusId = null }: { data: MockData; year: number; meId: string | null; focusId?: string | null }) {
   const c = useCopy()
+  // 통계(T6)에서 고른 회원: 그 줄을 화면 가운데로 (내 이름 선택은 바꾸지 않아요)
+  useEffect(() => {
+    if (focusId) document.querySelector(`[data-member="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center' })
+  }, [focusId])
   const b = data.bundle
   const g = yearGrid(b, year, { today: data.today })
   const cur = currentMonth(data.today)
@@ -54,9 +59,11 @@ export function MemberRows({ data, year, meId }: { data: MockData; year: number;
           return (
             <li
               key={m.id}
+              data-member={m.id}
+              aria-current={m.id === focusId || undefined}
               className={`flex flex-col gap-2 border-b border-b-line px-(--sl-pad-card) py-3 lg:flex-row lg:items-center lg:gap-4 ${
                 isMe ? 'border-x border-x-gold-line bg-gold-tint' : ''
-              }`}
+              } ${m.id === focusId ? 'shadow-[inset_0_0_0_1px_var(--color-gold-line)]' : ''}`}
             >
               <div className="flex min-w-0 items-center gap-3 lg:w-64 lg:shrink-0">
                 <Avatar member={m} src={data.avatars[m.id]} />

@@ -43,8 +43,6 @@ export interface Copy {
   cell: { unpaid: string; waiting: string }
   memberViewHint: string
   currentBadge: string
-  laterTitle: string
-  laterBody: string
   field: { show: string; hide: string }
   share: { lockedUntil: (m: string) => string; needsImport: (m: string) => string; ready: (m: string) => string; done: (at: string) => string; resend: string }
   admin: string
@@ -75,6 +73,46 @@ export interface Copy {
     emptyCat: (cat: string) => string
   }
   rules: { title: string; empty: string; emptyBody: string }
+  stats: {
+    title: string
+    period: string
+    periods: { this: string; last: string; all: string; custom: string }
+    from: string
+    to: string
+    tiles: { income: string; expense: string; net: string; netDown: string; avgExpense: string; payRate: string }
+    monthsCount: (n: number) => string
+    payRateNote: string
+    t2: [string, string]
+    t3: [string, string]
+    t4: [string, string]
+    t5: [string, string]
+    t6: [string, string]
+    t7: [string, string]
+    t8: [string, string]
+    t9: [string, string]
+    net: string
+    balance: string
+    thisYear: string
+    lastYear: string
+    members: string
+    paidMonths: string
+    totalPaid: string
+    unpaidMonths: string
+    share: string
+    folded: (n: number) => string
+    inProgress: string
+    joined: string
+    left: string
+    seeMonth: (m: string) => string
+    seeCategory: (c: string) => string
+    seeAllLedger: string
+    seeDeposits: (m: string) => string
+    seeMember: (name: string) => string
+    tapHint: string
+    table: string
+    empty: string
+    emptyExpense: string
+  }
   capture: { settle: (ym: string) => string; unpaidTitle: (n: number) => string; none: string; footer: (date: string) => string; table: (year: string) => string; targetMark: (month: string) => string }
 }
 
@@ -119,8 +157,6 @@ const a: Copy = {
   cell: { unpaid: '미납', waiting: '대기' },
   memberViewHint: '한 줄에 한 사람씩, 1월부터 12월까지',
   currentBadge: '이번 달',
-  laterTitle: '이 화면은 다음 단계에서 만들어요',
-  laterBody: '통계 화면은 다음 묶음에서 만들어요.',
   field: { show: '비밀번호 보기', hide: '비밀번호 숨기기' },
   share: {
     lockedUntil: (m) => `${m} 정산까지`,
@@ -157,6 +193,46 @@ const a: Copy = {
     emptyCat: (cat) => `이 기간에는 ${cat} 내역이 없어요`,
   },
   rules: { title: '회칙·공지', empty: '아직 회칙이 없어요', emptyBody: '총무가 PC에서 회칙을 올리면 여기에 보여요.' },
+  stats: {
+    title: '통계',
+    period: '기간',
+    periods: { this: '올해', last: '작년', all: '전체', custom: '직접 지정' },
+    from: '시작 달',
+    to: '끝 달',
+    tiles: { income: '들어온 돈', expense: '나간 돈', net: '늘어난 돈', netDown: '줄어든 돈', avgExpense: '한 달 평균 지출', payRate: '평균 납부율' },
+    monthsCount: (n) => `${n}개월`,
+    payRateNote: '지난달까지',
+    t2: ['잔액 추이', '달 끝 잔액'],
+    t3: ['월별 수입·지출', '막대는 들어온 돈·나간 돈, 선은 그 차이'],
+    t4: ['지출 분류', '분류별 합계와 비중'],
+    t5: ['납부율 추이', '낸 회원 ÷ 내야 할 회원'],
+    t6: ['회원별 납부', '처음부터 지금까지 · 낸 달 수'],
+    t7: ['연도 비교', '올해와 작년의 월별 지출 · 기간 선택과 상관없어요'],
+    t8: ['큰 지출 TOP 5', '기간 안에서 금액이 큰 지출'],
+    t9: ['회원 수 추이', '달마다 회비를 내야 하는 회원'],
+    net: '차이',
+    balance: '잔액',
+    thisYear: '올해',
+    lastYear: '작년',
+    members: '회원',
+    paidMonths: '낸 달',
+    totalPaid: '낸 금액',
+    unpaidMonths: '미납',
+    share: '비중',
+    folded: (n) => `그 밖 ${n}개`,
+    inProgress: '이번 달, 아직 내는 중',
+    joined: '가입',
+    left: '탈퇴',
+    seeMonth: (m) => `${m} 입출금 보기`,
+    seeCategory: (cat) => `${cat} 입출금 보기`,
+    seeAllLedger: '입출금 전체 보기',
+    seeDeposits: (m) => `${m} 입금 표 보기`,
+    seeMember: (n) => `${n} 입금 보기`,
+    tapHint: '차트를 누르면 아래 링크가 그 달로 바뀌어요',
+    table: '표로 보기',
+    empty: '이 기간에는 기록이 없어요',
+    emptyExpense: '이 기간에는 지출이 없어요',
+  },
   capture: {
     settle: (ym) => `${ym} 정산`,
     unpaidTitle: (n) => `미납 ${n}명`,
@@ -186,11 +262,19 @@ const b: Copy = {
   paidSum: (w) => `누적 ${w}`,
   legend: { unpaid: '미납', na: '가입 전·탈퇴 후', diff: '회비와 다른 금액', waiting: '이번 달 (미납 아님)', me: '내 이름', paid: '입금일', paidMark: '입금' },
   memberViewHint: '회원별 12개월',
-  laterTitle: '다음 단계에서 만들어요',
-  laterBody: '통계는 다음 묶음에서 제공해요.',
   login: { ...a.login, lead: '그룹 비밀번호', wrong: '비밀번호가 틀려요.', blockedTitle: '입력 제한 중', blockedBody: (t) => `${t} 후 다시 시도할 수 있어요.` },
   ledger: { ...a.ledger, monthEnd: '월말 잔액', empty: '해당 월 내역 없음', emptyCat: (cat) => `${cat} 내역 없음` },
   rules: { ...a.rules, emptyBody: 'PC에서 회칙을 올리면 표시돼요.' },
+  stats: {
+    ...a.stats,
+    tiles: { income: '수입', expense: '지출', net: '순증감', netDown: '순증감', avgExpense: '월평균 지출', payRate: '평균 납부율' },
+    t3: ['월별 수입·지출', '막대 = 수입·지출, 선 = 순증감'],
+    t6: ['회원별 납부', '누적 · 납부 개월'],
+    net: '순증감',
+    tapHint: '차트를 누르면 아래 링크가 바뀌어요',
+    empty: '기간 내 기록 없음',
+    emptyExpense: '기간 내 지출 없음',
+  },
   capture: { ...a.capture, none: '미납 없음', targetMark: (m) => `${m} 정산 월` },
 }
 

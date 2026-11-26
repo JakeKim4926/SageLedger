@@ -18,6 +18,9 @@ const SCREENS = [
   { id: 's4', label: 'S4 입출금 · 한 달', q: 'screen=ledger' },
   { id: 's4-all', label: 'S4 · 전체 기간', q: 'screen=ledger&month=all' },
   { id: 's4-cat', label: 'S4 · 분류 + 거래 표시', q: 'screen=ledger&month=2026-07&cat=여행비&seq=71' },
+  { id: 's5', label: 'S5 통계 · 올해', q: 'screen=stats' },
+  { id: 's5-all', label: 'S5 · 전체 기간', q: 'screen=stats&period=all' },
+  { id: 's5-custom', label: 'S5 · 직접 지정', q: 'screen=stats&period=custom&from=2025-06&to=2025-09' },
   { id: 's6', label: 'S6 회칙', q: 'screen=rules' },
   { id: 's6-empty', label: 'S6 · 빈 회칙', q: 'screen=rules&state=empty' },
   { id: 's9', label: 'S9 캡처', q: 'screen=capture' },
@@ -29,6 +32,9 @@ const SCREENS = [
   { id: 'example-s9', label: '규격 예시 S9', q: 'screen=capture&fixture=example' },
   { id: 'stress-s4', label: '검수 · 긴 내역·큰 금액 S4', q: 'screen=ledger&month=2025-12&fixture=stress' },
   { id: 'example-s4', label: '규격 예시 S4', q: 'screen=ledger&month=all&fixture=example' },
+  { id: 'stress-s5', label: '검수 · 큰 금액 S5', q: 'screen=stats&period=all&fixture=stress' },
+  { id: 'example-s5', label: '규격 예시 S5 (3개월)', q: 'screen=stats&fixture=example' },
+  { id: 'example-s5-empty', label: '규격 예시 S5 · 빈 기간', q: 'screen=stats&period=last&fixture=example' },
 ] as const
 
 const WIDTHS = [360, 390, 430, 768, 1280, 1440] as const

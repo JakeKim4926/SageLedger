@@ -11,3 +11,12 @@ export const yearMonth = (ym: string) => `${ym.slice(0, 4)}년 ${Number(ym.slice
 export const manwon = (n: number) => `${n / 10000}만원`
 export const manShort = (n: number) => `${n / 10000}만`
 export const ymOf = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
+/** 차트 축: 0 / 50만 / 120만 / 2.5만 (만 원 단위로 짧게) */
+export const manTick = (n: number) => {
+  if (n === 0) return '0'
+  const v = Math.abs(n) / 10000
+  return `${n < 0 ? '\u2212' : ''}${Number.isInteger(v) ? v : Number(v.toFixed(1))}만`
+}
+export const pct = (r: number) => `${Math.round(r * 100)}%`
+/** 차트 가로축 달: 1월만 연도를 붙여요 ("26년 1월") */
+export const monthTick = (ym: string) => (ym.endsWith('-01') ? `${ym.slice(2, 4)}년 1월` : `${Number(ym.slice(5, 7))}월`)

@@ -352,6 +352,11 @@
   button {
     cursor: pointer;
   }
+  /* 차트(Recharts)는 손가락·마우스로 눌러도 포커스를 받아요. 키보드로 왔을 때만 테두리 */
+  .recharts-surface:focus:not(:focus-visible),
+  .recharts-wrapper:focus:not(:focus-visible) {
+    outline: none;
+  }
   button:disabled,
   [aria-disabled="true"] {
     cursor: not-allowed;

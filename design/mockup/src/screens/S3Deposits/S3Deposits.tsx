@@ -20,6 +20,7 @@ export function S3Deposits({ data }: { data: MockData }) {
   const [yearParam, setYear] = useParam('year', data.today.slice(0, 4))
   const [viewParam, setView] = useParam('view', 'table')
   const [meId, setMe] = useMe(b.group.id)
+  const [focusId] = useParam('member', '')
   const year = years.includes(Number(yearParam)) ? Number(yearParam) : years[years.length - 1]
   const view: View = viewParam === 'members' ? 'members' : 'table'
 
@@ -51,7 +52,7 @@ export function S3Deposits({ data }: { data: MockData }) {
         {view === 'table' ? (
           <DepositTable data={data} year={year} meId={meId} />
         ) : (
-          <MemberRows data={data} year={year} meId={meId} />
+          <MemberRows data={data} year={year} meId={meId} focusId={focusId || null} />
         )}
 
         <Legend view={view} />

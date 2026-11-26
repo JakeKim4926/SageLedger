@@ -71,14 +71,6 @@ export interface MonthlyStat {
   members_paid: number
 }
 
-export interface TopExpense {
-  /** YYYY-MM-DD */
-  date: string
-  category: string | null
-  detail: string | null
-  amount: number
-}
-
 export interface Bundle {
   schema_version: 1
   generated_at: string
@@ -95,8 +87,6 @@ export interface Bundle {
   stats: {
     monthly: MonthlyStat[]
     members: { member_id: string; paid_months: number; total_paid: number; unpaid_months: number }[]
-    /** 큰 지출 (T8). 선택 필드: 없거나 비면 빈 상태 */
-    top_expenses?: TopExpense[]
   }
   /** 회칙·공지 마크다운 */
   rules: string

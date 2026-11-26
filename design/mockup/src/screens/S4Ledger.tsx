@@ -14,7 +14,7 @@ import { useParam } from '../lib/url'
 const ALL = 'all'
 
 /**
- * S4 입출금 내역 (W5). 장부와 같은 순서(오래된 것 → 최근)라 잔액이 위에서 아래로 이어져요.
+ * S4 입출금 내역 (W5). 한 달 안은 장부 순서(오래된 것 → 최근)라 잔액이 위에서 아래로 이어져요. 전체 기간은 최근 달이 위.
  * - 주소: month=YYYY-MM|all, cat=분류, seq=순번 (통계 화면에서 눌러 들어올 때 그 거래를 표시)
  * - 금액·잔액은 묶음 값 그대로. 화면에서 더하는 건 분류를 골랐을 때의 표시용 합계뿐이에요.
  */
@@ -169,6 +169,7 @@ function PeriodSummary({ month, stat, cat, count, catSum }: { month: string; sta
   )
 }
 
+/** 전체 기간: 최근 달이 위, 한 달 안에서는 장부 순서(오래된 것이 위) */
 const byMonth = (rows: CashRow[]) => {
   const out: [string, CashRow[]][] = []
   for (const r of rows) {
@@ -176,7 +177,7 @@ const byMonth = (rows: CashRow[]) => {
     if (out.at(-1)?.[0] !== m) out.push([m, []])
     out.at(-1)![1].push(r)
   }
-  return out
+  return out.reverse()
 }
 
 /** 폰: 한 줄 목록. 전체 기간이면 달 제목으로 나눠요 */

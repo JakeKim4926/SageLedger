@@ -34,8 +34,8 @@ export function useParam(key: string, fallback: string): [string, (v: string | n
   return [value, update]
 }
 
-/** 같은 방향을 유지한 채 다른 화면으로 가는 주소 */
-export function hrefFor(screen: string): string {
+/** 같은 방향을 유지한 채 다른 화면으로 가는 주소. extra 는 그 화면의 검색어 (예: 통계 → 입출금 month) */
+export function hrefFor(screen: string, extra: Record<string, string> = {}): string {
   const p = new URLSearchParams(window.location.search)
   const keep = new URLSearchParams()
   for (const k of ['dir', 'me', 'fixture']) {
@@ -43,11 +43,12 @@ export function hrefFor(screen: string): string {
     if (v !== null) keep.set(k, v)
   }
   keep.set('screen', screen)
+  for (const [k, v] of Object.entries(extra)) keep.set(k, v)
   return `?${keep.toString()}`
 }
 
-export function navigate(screen: string) {
-  window.history.pushState(null, '', hrefFor(screen))
+export function navigate(screen: string, extra: Record<string, string> = {}) {
+  window.history.pushState(null, '', hrefFor(screen, extra))
   window.dispatchEvent(new Event(EVENT))
   window.scrollTo(0, 0)
 }

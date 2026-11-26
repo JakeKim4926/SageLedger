@@ -41,7 +41,9 @@ npm run qa         # 검수 (아래 '검수' 참고)
 | `?dir=a&screen=deposits&year=2025` | 연도 선택 |
 | `?screen=login` | S1 비밀번호 입력. 시안 비밀번호 `fit-demo` → 홈, 그 밖은 틀림. `&state=wrong\|blocked\|checking` 으로 상태를 바로 봐요 |
 | `?dir=a&screen=home` | S2 홈 |
-| `?screen=ledger` | S4 입출금 내역 (마지막 달). `month=YYYY-MM\|all`, `cat=분류`, `seq=순번`(그 거래를 금색 선으로 표시하고 화면 가운데로) |
+| `?screen=ledger` | S4 입출금 내역 (마지막 달). `month=YYYY-MM\|all`, `cat=분류`, `seq=순번`(그 거래를 금색 선으로 표시하고 화면 가운데로). 전체 기간은 최근 달이 위, 한 달 안은 장부 순서 |
+| `?screen=stats` | S5 통계. `period=this\|last\|all\|custom`, `from`·`to=YYYY-MM`. 마우스는 차트를 누르면 바로 이동, 터치는 고르기만 하고 카드 아래 링크로 이동 |
+| `?screen=deposits&view=members&member=m03` | 통계(회원별 납부)에서 온 회원을 회원별 보기에서 금색 선으로 표시 (내 이름 선택은 그대로) |
 | `?screen=rules` | S6 회칙·공지 (마크다운). `&state=empty` 는 빈 회칙 |
 | `?dir=a&screen=capture` | S9 캡처 전용 화면 (1200px) |
 | `…&fixture=stress` | 검수용: 긴 모임 이름 + 큰 금액 |
@@ -59,7 +61,7 @@ src/
   lib/                 URL 상태, 방향, 표기, 표시 도우미(계산 없음)
   components/          공통 컴포넌트 (상단 영역·메뉴·하단 탭, 버튼, 입력칸, 세그먼트, 필터 칩, 바텀 시트, 대화 상자, 드롭다운, 툴팁,
                        토스트, 스켈레톤, 빈 상태, 배지, 안내 상자, 공유 버튼 4상태, 금액, 아바타, 카드, 차트 카드, 범례)
-  screens/             S1 비밀번호, S2 홈, S3 입금(표·회원별), S4 입출금, S6 회칙, S9 캡처 (S5·S7·S8 은 다음 묶음)
+  screens/             S1 비밀번호, S2 홈, S3 입금(표·회원별), S4 입출금, S5 통계, S6 회칙, S9 캡처 (S7·S8 은 다음 묶음)
   preview/             디자인 프리뷰 페이지
   catalog/             기초·컴포넌트 페이지 (디자인 확인용, 서비스 화면 아님)
 ```
@@ -73,18 +75,20 @@ src/
 - **PC와 모바일은 같은 컴포넌트**예요. 배치만 화면 폭(768 / 1024)에 따라 바뀌어요.
 - 표 안의 바탕색은 미납(`bg-warn-tint`)과 내 이름 강조(`bg-gold-tint`) 두 가지뿐이에요.
 - 글꼴은 npm 패키지(`wanted-sans`, `pretendard`)의 가변 분할 woff2 를 써요. 둘 다 SIL OFL.
+- 차트는 spec 7.1 대로 Recharts (선·막대·계단). 가로 막대(지출 분류·회원별 납부)는 이름·아바타·값을 줄마다 읽기 쉽게 HTML 로 그려요. 색은 `--color-chart-*` 토큰을 읽어 써요 (`components/Chart.tsx`).
 - 회칙은 spec 7.1 과 같이 `marked` 로 바꾸고 `DOMPurify` 로 위험한 HTML 을 지워요. 본문 모양은 `tokens.css` 의 `.sl-prose` 한 곳.
 
 ## 가짜 데이터 — 업로드 묶음 규격 그대로
 
-시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 1 + `review_count`, 제안 중인 `stats.top_expenses`)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 더하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 에서 분류를 골랐을 때의 합계)뿐이에요.
+시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 1 + `review_count`)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
+- 규격(`contracts/`)은 시안 쪽에서 고치지 않아요. 바꿀 게 생기면 요청으로 남겨요.
 
 | `?fixture=` | 파일 | 내용 |
 |---|---|---|
 | `base` (기본) | `src/fixtures/bundles/base.json` | 의뢰서 9장: F. I. T, 회원1~12, 기준일 11/26. 회원11 4월 가입, 회원3 9·10월 미납, 회원12 7~10월 미납, 회원8 6/2 에 3개월치(회비 단위로 6·7·8월에 2만 원씩), 회원5 월 1만 원, **회원10 7월부터 1만 원(상태 변경, `dues[]` 이력)**, 회원7 긴 이름, 회원6 2025년 3월 25,000원(예전 장부에서 옮긴 "회비와 다른 금액" 기록). 입출금은 2025-01 ~ 2026-11 (87줄, 분류 8가지), `stats.monthly` 23개월 |
 | (캡처 기본) | `src/fixtures/bundles/capture-1130.json` | 11/30 월말 정산. 회원3·12가 11/28·29에 2만 원씩 냄 → "마지막으로 기입된 달의 다음 달부터" 규칙대로 9월·7월이 채워짐. `summary` 미납 = 회원3 2개월, 회원12 4개월 |
 | `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리, 긴 세부 내역, `review_count` 3 |
-| `example` | `src/fixtures/contract/bundle.example.json` | `develop` 의 `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월, `top_expenses` 없음 → 빈 상태 확인용) |
+| `example` | `src/fixtures/contract/bundle.example.json` | `develop` 의 `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월, 3개월뿐이라 S5 작년은 빈 상태) |
 
 - 타입: `src/fixtures/types.ts` (규격과 같은 모양). 규격이 바뀌면 이 파일과 JSON 을 같이 고쳐요.
 - 사진 아바타: `has_avatar` 인 회원에게 회색 실루엣 그림을 넣어요. 실제로는 `/api/groups/:id/avatars/:memberId` 에서 받아요.
