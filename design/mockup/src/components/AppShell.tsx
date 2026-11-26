@@ -2,7 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
 import { md } from '../lib/format'
-import { hrefFor, navigate } from '../lib/url'
+import { hrefFor, navigate, useParam } from '../lib/url'
 import { BottomSheet } from './BottomSheet'
 import { Button } from './Button'
 import { Badge } from './Feedback'
@@ -19,7 +19,7 @@ const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'rules', icon: 'book' },
 ]
 
-function go(e: MouseEvent, id: Tab) {
+function go(e: MouseEvent, id: Tab | 'admin') {
   e.preventDefault()
   navigate(id)
 }
@@ -88,6 +88,11 @@ export function TopBar({
         </nav>
 
         <div className="ml-auto hidden items-center gap-2 lg:flex">
+          {admin && (
+            <a href={hrefFor('admin')} onClick={(e) => go(e, 'admin')} className="inline-flex min-h-(--sl-touch) items-center gap-1 px-2 text-body font-semibold text-gold hover:underline underline-offset-4">
+              {c.dash.toDashboard}
+            </a>
+          )}
           <Button variant="secondary" icon="download">
             {c.excel}
           </Button>
@@ -142,8 +147,11 @@ export function BottomTabs({ active, fixed = true }: { active: Tab; fixed?: bool
 }
 
 /** 화면 틀: 상단 영역 + 본문 + 모바일 하단 탭 + 더보기 시트 */
-export function AppShell({ data, active, admin = false, children }: { data: MockData; active: Tab; admin?: boolean; children: ReactNode }) {
+export function AppShell({ data, active, admin: adminProp = false, children }: { data: MockData; active: Tab; admin?: boolean; children: ReactNode }) {
   const c = useCopy()
+  // 관리자가 대시보드에서 모임 장부로 들어오면 주소에 admin=1 이 붙어요
+  const [adminParam] = useParam('admin', '')
+  const admin = adminProp || adminParam === '1'
   const [menuOpen, setMenuOpen] = useState(false)
   return (
     <div className="min-h-dvh pb-[calc(var(--sl-tabbar-h)+env(safe-area-inset-bottom))] lg:pb-0">
@@ -152,6 +160,14 @@ export function AppShell({ data, active, admin = false, children }: { data: Mock
       <BottomTabs active={active} />
       <BottomSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={c.menu}>
         <ul className="flex flex-col px-(--sl-pad-page) pb-2">
+          {admin && (
+            <li className="border-b border-line">
+              <a href={hrefFor('admin')} onClick={(e) => go(e, 'admin')} className="flex min-h-12 w-full items-center gap-3 text-body font-semibold text-gold">
+                <Icon name="home" size={20} />
+                {c.dash.toDashboard}
+              </a>
+            </li>
+          )}
           <li>
             <button type="button" className="flex min-h-12 w-full items-center gap-3 text-body text-fg">
               <Icon name="download" size={20} />
@@ -166,6 +182,28 @@ export function AppShell({ data, active, admin = false, children }: { data: Mock
           </li>
         </ul>
       </BottomSheet>
+    </div>
+  )
+}
+
+/** 관리자 화면 틀 (S7·S8): 로고 + 관리자 표시 + 로그아웃. 모임 메뉴·하단 탭은 없어요 */
+export function AdminShell({ children }: { children: ReactNode }) {
+  const c = useCopy()
+  return (
+    <div className="min-h-dvh pb-[max(env(safe-area-inset-bottom),24px)]">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-(--sl-topbar-h) max-w-(--sl-content-max) items-center gap-3 px-(--sl-pad-page)">
+          <a href={hrefFor('admin')} onClick={(e) => go(e, 'admin')} className="flex min-h-(--sl-touch) min-w-0 items-center gap-3">
+            <LogoMark size={28} decorative />
+            <span className="text-card leading-tight">SageLedger</span>
+          </a>
+          <Badge tone="ink">{c.admin}</Badge>
+          <Button variant="quiet" className="ml-auto -mr-2 shrink-0">
+            {c.logout}
+          </Button>
+        </div>
+      </header>
+      <main>{children}</main>
     </div>
   )
 }

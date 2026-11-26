@@ -21,6 +21,7 @@ export function S3Deposits({ data }: { data: MockData }) {
   const [viewParam, setView] = useParam('view', 'table')
   const [meId, setMe] = useMe(b.group.id)
   const [focusId] = useParam('member', '')
+  const [focusMonth] = useParam('month', '')
   const year = years.includes(Number(yearParam)) ? Number(yearParam) : years[years.length - 1]
   const view: View = viewParam === 'members' ? 'members' : 'table'
 
@@ -50,7 +51,7 @@ export function S3Deposits({ data }: { data: MockData }) {
         </div>
 
         {view === 'table' ? (
-          <DepositTable data={data} year={year} meId={meId} />
+          <DepositTable data={data} year={year} meId={meId} focusMonth={focusMonth.startsWith(String(year)) ? focusMonth : null} />
         ) : (
           <MemberRows data={data} year={year} meId={meId} focusId={focusId || null} />
         )}

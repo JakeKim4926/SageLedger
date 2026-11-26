@@ -1,4 +1,4 @@
-# SageLedger 디자인 시안 (확정안 · Phase 4 진행 중)
+# SageLedger 디자인 시안 (확정안 · Phase 4)
 
 동작하는 디자인 시안이에요. 백엔드 없이 가짜 데이터로 화면·상태·상호작용을 확인해요.
 실제 서비스 구현(`web/`)과는 별개이고, 서비스 코드·API·배포 설정에 영향을 주지 않아요.
@@ -12,6 +12,7 @@ npm run dev        # http://localhost:5173 → 디자인 프리뷰 페이지
 npm run typecheck  # 타입 검사
 npm run build      # 타입 검사 + 빌드
 npm run qa         # 검수 (아래 '검수' 참고)
+npm run icons      # 파비콘·홈 화면 아이콘을 public/ 에 다시 만들기
 ```
 
 ## 검수
@@ -44,6 +45,9 @@ npm run qa         # 검수 (아래 '검수' 참고)
 | `?screen=ledger` | S4 입출금 내역 (마지막 달). `month=YYYY-MM\|all`, `cat=분류`, `seq=순번`(그 거래를 금색 선으로 표시하고 화면 가운데로). 전체 기간은 최근 달이 위, 한 달 안은 장부 순서 |
 | `?screen=stats` | S5 통계. `period=this\|last\|all\|custom`, `from`·`to=YYYY-MM`. 마우스는 차트를 누르면 바로 이동, 터치는 고르기만 하고 카드 아래 링크로 이동 |
 | `?screen=deposits&view=members&member=m03` | 통계(회원별 납부)에서 온 회원을 회원별 보기에서 금색 선으로 표시 (내 이름 선택은 그대로) |
+| `?screen=deposits&year=2026&month=2026-06` | 통계(납부율)에서 고른 달 행에 이번 달과 같은 골드 위아래 선 |
+| `?screen=admin` | S7 관리자 대시보드 — 모임 카드 5개(전송 가능·완료·반영 필요·잠김·장부 없음). 모임 이름을 누르면 `admin=1` 로 그 모임 장부 |
+| `?screen=share&group=fit` | S8 공유 미리보기. `device=phone\|pc`(없으면 마우스 기기 = PC). `group=badminton` 이미 보냄, `group=test` 반영 필요 |
 | `?screen=rules` | S6 회칙·공지 (마크다운). `&state=empty` 는 빈 회칙 |
 | `?dir=a&screen=capture` | S9 캡처 전용 화면 (1200px) |
 | `…&fixture=stress` | 검수용: 긴 모임 이름 + 큰 금액 |
@@ -57,11 +61,12 @@ npm run qa         # 검수 (아래 '검수' 참고)
 src/
   styles/tokens.css    디자인 토큰 — 유일한 기준 (Tailwind theme + CSS 변수)
   copy.ts              문구 (A 문장형 / B 라벨형)
-  fixtures/            업로드 묶음 규격 JSON (기본·11/30 캡처·검수용·규격 예시) + 타입
+  fixtures/            업로드 묶음 규격 JSON (기본·11/30 캡처·검수용·규격 예시·SCM) + 타입, admin.ts(대시보드 응답)
+  public/              파비콘·홈 화면 아이콘·site.webmanifest (scripts/make-icons.mjs 로 만듦)
   lib/                 URL 상태, 방향, 표기, 표시 도우미(계산 없음)
   components/          공통 컴포넌트 (상단 영역·메뉴·하단 탭, 버튼, 입력칸, 세그먼트, 필터 칩, 바텀 시트, 대화 상자, 드롭다운, 툴팁,
                        토스트, 스켈레톤, 빈 상태, 배지, 안내 상자, 공유 버튼 4상태, 금액, 아바타, 카드, 차트 카드, 범례)
-  screens/             S1 비밀번호, S2 홈, S3 입금(표·회원별), S4 입출금, S5 통계, S6 회칙, S9 캡처 (S7·S8 은 다음 묶음)
+  screens/             S1 비밀번호 ~ S9 캡처 (S7 관리자 대시보드, S8 공유 미리보기 포함)
   preview/             디자인 프리뷰 페이지
   catalog/             기초·컴포넌트 페이지 (디자인 확인용, 서비스 화면 아님)
 ```
@@ -88,8 +93,10 @@ src/
 | `base` (기본) | `src/fixtures/bundles/base.json` | 의뢰서 9장: F. I. T, 회원1~12, 기준일 11/26. 회원11 4월 가입, 회원3 9·10월 미납, 회원12 7~10월 미납, 회원8 6/2 에 3개월치(회비 단위로 6·7·8월에 2만 원씩), 회원5 월 1만 원, **회원10 7월부터 1만 원(상태 변경, `dues[]` 이력)**, 회원7 긴 이름, 회원6 2025년 3월 25,000원(예전 장부에서 옮긴 "회비와 다른 금액" 기록). 입출금은 2025-01 ~ 2026-11 (87줄, 분류 8가지), `stats.monthly` 23개월 |
 | (캡처 기본) | `src/fixtures/bundles/capture-1130.json` | 11/30 월말 정산. 회원3·12가 11/28·29에 2만 원씩 냄 → "마지막으로 기입된 달의 다음 달부터" 규칙대로 9월·7월이 채워짐. `summary` 미납 = 회원3 2개월, 회원12 4개월 |
 | `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리, 긴 세부 내역, `review_count` 3 |
+| `scm` | `src/fixtures/bundles/scm.json` | `base` 와 같은 장부에 모임 이름만 SCM (대시보드에 모임이 여럿 보이게) |
 | `example` | `src/fixtures/contract/bundle.example.json` | `develop` 의 `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월, 3개월뿐이라 S5 작년은 빈 상태) |
 
 - 타입: `src/fixtures/types.ts` (규격과 같은 모양). 규격이 바뀌면 이 파일과 JSON 을 같이 고쳐요.
+- 관리자 대시보드 응답(`src/fixtures/admin.ts`)은 `develop` 의 `DashboardRow`·`ShareState` 모양 그대로예요. 공유 상태는 서버가 판단하는 값이라, 네 가지가 한 화면에 보이도록 모임마다 정해 뒀어요.
 - 사진 아바타: `has_avatar` 인 회원에게 회색 실루엣 그림을 넣어요. 실제로는 `/api/groups/:id/avatars/:memberId` 에서 받아요.
 - **4단계(`web/`)로 옮길 때**: `src/lib/ledger.ts` 의 표시 도우미(칸 모양, 그 달 회비, 표시용 합계)만 참고하고, 값은 항상 묶음에서 읽어요.

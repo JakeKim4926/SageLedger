@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Avatar } from '../../components/Avatar'
 import { Tooltip } from '../../components/Tooltip'
 import type { MockData } from '../../fixtures/types'
@@ -11,6 +11,8 @@ interface Props {
   data: MockData
   year: number
   meId: string | null
+  /** 통계(T5)에서 고른 달: 이번 달 행과 같은 골드 위아래 선 */
+  focusMonth?: string | null
 }
 
 type Hover = { r: number | null; c: number | null }
@@ -21,7 +23,7 @@ type Hover = { r: number | null; c: number | null }
  * - PC 1440: 12명이 가로 스크롤 없이. 마우스 올린 행·열은 선으로 표시
  * - 표 안 바탕색은 미납·내 이름 강조 두 가지뿐
  */
-export function DepositTable({ data, year, meId }: Props) {
+export function DepositTable({ data, year, meId, focusMonth = null }: Props) {
   const c = useCopy()
   const t = useTraits()
   const canHover = useCanHover()
@@ -31,6 +33,11 @@ export function DepositTable({ data, year, meId }: Props) {
   /** 머리에 보이는 월회비: 이번 달(지난 연도면 12월) 기준 */
   const feeMonth = cur < monthsOf(year)[11] ? cur : monthsOf(year)[11]
   const colLines = t.colLines ? 'border-r border-r-line' : ''
+
+  // 고른 달 행이 보이게 (폰은 표 영역 안에서 스크롤)
+  useEffect(() => {
+    if (focusMonth) document.querySelector(`[data-month="${CSS.escape(focusMonth)}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }, [focusMonth, year])
 
   const onOver = (e: MouseEvent) => {
     if (!canHover) return
@@ -113,6 +120,7 @@ export function DepositTable({ data, year, meId }: Props) {
         <tbody>
           {g.months.map((mo, r) => {
             const isCurrent = mo === cur
+            const marked = isCurrent || mo === focusMonth
             const isFuture = mo > cur
             const hr = hover.r === r
             return (
@@ -120,7 +128,9 @@ export function DepositTable({ data, year, meId }: Props) {
                 <th
                   scope="row"
                   data-r={r}
-                  style={{ boxShadow: shadow(r, null, isCurrent) }}
+                  data-month={mo}
+                  aria-current={mo === focusMonth && !isCurrent ? 'true' : undefined}
+                  style={{ boxShadow: shadow(r, null, marked) }}
                   className={`sticky left-0 z-10 h-(--sl-row-h) border-b border-b-line bg-bg px-2 text-left lg:px-3 ${
                     isFuture ? 'font-normal text-fg-muted' : hr ? 'font-bold' : 'font-semibold'
                   }`}
@@ -137,7 +147,7 @@ export function DepositTable({ data, year, meId }: Props) {
                       key={g.members[ci].id}
                       data-r={r}
                       data-c={ci}
-                      style={{ boxShadow: shadow(r, ci, isCurrent) }}
+                      style={{ boxShadow: shadow(r, ci, marked) }}
                       className={`h-(--sl-row-h) border-b border-b-line px-1 text-center ${cellTone(cell, isMe)} ${isMe ? meBorder : colLines}`}
                     >
                       <DepositCellContent cell={cell} />
@@ -146,7 +156,7 @@ export function DepositTable({ data, year, meId }: Props) {
                 })}
                 <td
                   data-r={r}
-                  style={{ boxShadow: shadow(r, null, isCurrent) }}
+                  style={{ boxShadow: shadow(r, null, marked) }}
                   className="h-(--sl-row-h) border-b border-l border-b-line border-l-ink bg-bg px-2 text-right font-semibold lg:px-3"
                 >
                   {isFuture ? '' : num(g.monthTotals[r])}

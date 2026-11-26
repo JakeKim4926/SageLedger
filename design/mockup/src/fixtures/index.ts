@@ -1,5 +1,6 @@
 import baseJson from './bundles/base.json'
 import captureJson from './bundles/capture-1130.json'
+import scmJson from './bundles/scm.json'
 import stressJson from './bundles/stress.json'
 import exampleJson from './contract/bundle.example.json'
 import type { Bundle, MockData } from './types'
@@ -10,6 +11,7 @@ import type { Bundle, MockData } from './types'
  * - capture: 11/30 월말 정산 (회원3·12가 11/28·29에 늦게 냄)
  * - stress: 긴 모임 이름 + 큰 금액 (월회비 10만 원, 연 합계 7자리, 잔액 8자리)
  * - example: contracts/examples/bundle.example.json 그대로 (규격 확인용)
+ * - scm: base 와 같은 장부에 모임 이름만 다른 것 (관리자 대시보드에 모임이 여럿 보이게)
  */
 
 /** 사진 아바타 자리 — 실제 사람이 아닌 회색 실루엣 그림 (실제로는 API에서 받아요) */
@@ -35,6 +37,7 @@ export const fixtures = {
   capture: mock('capture', captureJson, '2026-11-30'),
   stress: mock('stress', stressJson, '2026-11-30'),
   example: mock('example', exampleJson, '2026-11-26'),
+  scm: mock('scm', scmJson, '2026-11-26'),
 }
 
 export type FixtureId = keyof typeof fixtures

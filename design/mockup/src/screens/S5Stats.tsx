@@ -4,7 +4,7 @@ import { Amount } from '../components/Amount'
 import { AppShell } from '../components/AppShell'
 import { Avatar } from '../components/Avatar'
 import { ChartCard } from '../components/ChartCard'
-import { axisProps, CHART_H, ChartLegend, chartColors, indexAt, SelLine, Tip, usePick } from '../components/Chart'
+import { axisProps, CHART_H, ChartLegend, chartColors, indexAt, OutlineBar, SelLine, Tip, usePick } from '../components/Chart'
 import { EmptyState } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { Segmented } from '../components/Segmented'
@@ -215,7 +215,7 @@ function BalanceChart({ rows }: { rows: MonthlyStat[] }) {
   )
 }
 
-/** T3 월별 수입·지출: 막대 2개 + 차이 선 (축 하나, 같은 단위) */
+/** T3 월별 수입·지출: 막대 2개 + 차이 선 (축 하나, 같은 단위). 골드는 막대를 채우지 않아요: 수입 = 흰 바탕 + 골드 테두리 빈 막대, 지출 = 차콜 막대(앱 전체의 − 색), 차이 = 회색 선 */
 function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
   const c = useCopy()
   const col = chartColors()
@@ -236,7 +236,7 @@ function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
     >
       <ChartLegend
         items={[
-          { name: c.income, color: col.gold, mark: 'bar' },
+          { name: c.income, color: col.gold, mark: 'outline' },
           { name: c.expense, color: col.ink, mark: 'bar' },
           { name: c.stats.net, color: col.gray, mark: 'line' },
         ]}
@@ -257,7 +257,7 @@ function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
                 <Tip
                   title={yearMonth(r.month)}
                   rows={[
-                    { name: c.income, value: won(r.income), color: col.gold, mark: 'bar' },
+                    { name: c.income, value: won(r.income), color: col.gold, mark: 'outline' },
                     { name: c.expense, value: won(r.expense), color: col.ink, mark: 'bar' },
                     { name: c.stats.net, value: `${r.net < 0 ? '−' : '+'}${won(Math.abs(r.net))}`, color: col.gray },
                   ]}
@@ -265,9 +265,9 @@ function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
               )
             }}
           />
-          <Bar dataKey="income" fill={col.gold} maxBarSize={14} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="income" fill={col.bg} stroke={col.gold} maxBarSize={14} shape={OutlineBar} isAnimationActive={false} />
           <Bar dataKey="expense" fill={col.ink} maxBarSize={14} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-          <Line dataKey="net" stroke={col.gray} strokeWidth={2} dot={{ r: 3.5, fill: col.gray, stroke: col.bg, strokeWidth: 2 }} activeDot={false} isAnimationActive={false} />
+          <Line dataKey="net" stroke={col.gray} strokeWidth={2} dot={{ r: 4, fill: col.gray, stroke: col.bg, strokeWidth: 2 }} activeDot={false} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
       </div>
@@ -348,14 +348,14 @@ function PayRateChart({ rows, today }: { rows: MonthlyStat[]; today: string }) {
   const col = chartColors()
   const cur = today.slice(0, 7)
   const data = rows.map((r) => ({ month: r.month, rate: rate(r) === null ? null : Math.round(rate(r)! * 100), r }))
-  const go = (m: string) => navigate('deposits', { year: m.slice(0, 4), view: 'table' })
+  const go = (m: string) => navigate('deposits', { year: m.slice(0, 4), view: 'table', month: m })
   const [picked, pick, touch] = usePick(rows.at(-1)!.month, go)
   const sel = lastOr(rows, picked)
   return (
     <ChartCard
       title={c.stats.t5[0]}
       description={c.stats.t5[1]}
-      footer={<GoLink screen="deposits" extra={{ year: sel.slice(0, 4), view: 'table' }}>{c.stats.seeDeposits(yearMonth(sel))}</GoLink>}
+      footer={<GoLink screen="deposits" extra={{ year: sel.slice(0, 4), view: 'table', month: sel }}>{c.stats.seeDeposits(yearMonth(sel))}</GoLink>}
       table={{
         cols: ['달', '낸 회원', '내야 할 회원', '납부율'],
         rows: rows.map((r) => [yearMonth(r.month) + (r.month === cur ? ' *' : ''), r.members_paid, r.members_due, rate(r) === null ? '–' : pct(rate(r)!)]),
@@ -451,7 +451,7 @@ function MemberBars({ data, className }: { data: MockData; className?: string })
   )
 }
 
-/** T7 연도 비교: 올해·작년 월별 지출 겹친 선 */
+/** T7 연도 비교: 올해·작년 월별 지출 겹친 선. 지출이라 올해 = 차콜, 작년 = 회색 */
 function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
   const c = useCopy()
   const col = chartColors()
@@ -480,7 +480,7 @@ function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
         <>
           <ChartLegend
             items={[
-              { name: `${c.stats.thisYear} (${year})`, color: col.gold, mark: 'line' },
+              { name: `${c.stats.thisYear} (${year})`, color: col.ink, mark: 'line' },
               { name: `${c.stats.lastYear} (${year - 1})`, color: col.gray, mark: 'line' },
             ]}
           />
@@ -500,7 +500,7 @@ function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
                     <Tip
                       title={`${d.m}월 지출`}
                       rows={[
-                        { name: String(year), value: d.thisYear === null ? '–' : won(d.thisYear), color: col.gold },
+                        { name: String(year), value: d.thisYear === null ? '–' : won(d.thisYear), color: col.ink },
                         { name: String(year - 1), value: d.lastYear === null ? '–' : won(d.lastYear), color: col.gray },
                       ]}
                     />
@@ -508,7 +508,7 @@ function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
                 }}
               />
               <Line dataKey="lastYear" stroke={col.gray} strokeWidth={2} dot={false} activeDot={{ r: 4.5, fill: col.gray, stroke: col.bg, strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
-              <Line dataKey="thisYear" stroke={col.gold} strokeWidth={2} dot={false} activeDot={{ r: 4.5, fill: col.gold, stroke: col.bg, strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
+              <Line dataKey="thisYear" stroke={col.ink} strokeWidth={2} dot={false} activeDot={{ r: 4.5, fill: col.ink, stroke: col.bg, strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
       </div>

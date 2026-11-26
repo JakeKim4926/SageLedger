@@ -46,6 +46,45 @@ export interface Copy {
   field: { show: string; hide: string }
   share: { lockedUntil: (m: string) => string; needsImport: (m: string) => string; ready: (m: string) => string; done: (at: string) => string; resend: string }
   admin: string
+  dash: {
+    title: string
+    count: (n: number) => string
+    reflected: (d: string) => string
+    lastTx: (d: string) => string
+    balance: string
+    unpaid: string
+    people: (n: number) => string
+    review: string
+    reviewCount: (n: number) => string
+    noBundle: string
+    noBundleBody: string
+    openLedger: string
+    toDashboard: string
+  }
+  shareFlow: {
+    title: (month: string) => string
+    image: string
+    text: string
+    zoom: string
+    phoneCta: string
+    phoneGuide: string
+    pcSave: string
+    pcCopy: string
+    pcGuide: string
+    confirmQ: string
+    confirm: string
+    confirmHint: string
+    copied: string
+    saved: string
+    shared: string
+    marked: string
+    resendNote: string
+    lockedTitle: string
+    lockedBody: (m: string, at: string) => string
+    importTitle: string
+    importBody: (m: string) => string
+    steps: string
+  }
   login: {
     lead: string
     label: string
@@ -166,6 +205,45 @@ const a: Copy = {
     resend: '다시 보내기',
   },
   admin: '관리자',
+  dash: {
+    title: '관리자 대시보드',
+    count: (n) => `모임 ${n}곳`,
+    reflected: (d) => `${d} 반영`,
+    lastTx: (d) => `마지막 거래 ${d}`,
+    balance: '잔액',
+    unpaid: '미납',
+    people: (n) => `${n}명`,
+    review: '검토 대기',
+    reviewCount: (n) => `${n}건`,
+    noBundle: '아직 올린 장부가 없어요',
+    noBundleBody: 'PC에서 이 모임 장부를 처음 올리면 여기에 보여요.',
+    openLedger: '장부 보기',
+    toDashboard: '관리자 대시보드',
+  },
+  shareFlow: {
+    title: (m) => `${m} 정산 공유`,
+    image: '보낼 이미지',
+    text: '보낼 문구',
+    zoom: '크게 보기',
+    phoneCta: '문구 복사하고 이미지 공유하기',
+    phoneGuide: '카톡에서 단톡방을 골라 이미지를 보낸 다음, 입력창을 길게 눌러 문구를 붙여넣어 주세요.',
+    pcSave: '이미지 저장',
+    pcCopy: '문구 복사',
+    pcGuide: 'PC 카톡에서 단톡방을 열고 저장한 이미지를 끌어다 놓은 다음, 입력창에 문구를 붙여넣어 주세요.',
+    confirmQ: '단톡방에 보냈나요?',
+    confirm: '보냈어요',
+    confirmHint: '공유창을 열거나 문구를 복사한 것만으로는 완료되지 않아요.',
+    copied: '문구를 복사했어요',
+    saved: '이미지를 저장했어요',
+    shared: '공유창을 열었어요',
+    marked: '전송 완료로 표시했어요',
+    resendNote: '이미 보낸 정산이에요. 다시 보내면 완료 시각이 새로 바뀌어요.',
+    lockedTitle: '아직 공유할 수 없어요',
+    lockedBody: (m, at) => `${m} 정산은 ${at}에 열려요. 말일 전에 실수로 보내지 않게 막아 뒀어요.`,
+    importTitle: 'PC에서 반영이 필요해요',
+    importBody: (m) => `${m} 말일 이후에 내보낸 거래내역으로 PC에서 반영하면 공유할 수 있어요.`,
+    steps: '보내는 순서',
+  },
   login: {
     lead: '모임에서 받은 비밀번호를 넣어 주세요',
     label: '비밀번호',

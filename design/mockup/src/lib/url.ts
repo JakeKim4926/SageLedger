@@ -38,7 +38,7 @@ export function useParam(key: string, fallback: string): [string, (v: string | n
 export function hrefFor(screen: string, extra: Record<string, string> = {}): string {
   const p = new URLSearchParams(window.location.search)
   const keep = new URLSearchParams()
-  for (const k of ['dir', 'me', 'fixture']) {
+  for (const k of ['dir', 'me', 'fixture', 'admin']) {
     const v = p.get(k)
     if (v !== null) keep.set(k, v)
   }

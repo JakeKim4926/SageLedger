@@ -16,7 +16,10 @@
  *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
  *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액,
  *      S5 요약 = 올해 stats.monthly 합, 큰 지출 1위 = 올해 cashbook 지출 최댓값)
- *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시
+ *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시,
+ *      납부율 → 입금 표 그 달 행에 골드 선
+ *   9) S7·S8: 모임 카드 수·잔액 = 묶음 값, 보낼 문구 = summary.text, [보냈어요]는 복사·저장·공유 전엔 비활성이고 누르면 완료 상태
+ *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -57,10 +60,16 @@ const SCREENS = [
   ['S5 규격 예시', 'screen=stats&fixture=example'],
   ['S5 빈 기간', 'screen=stats&period=last&fixture=example'],
   ['S6', 'screen=rules'],
+  ['S7', 'screen=admin'],
+  ['S8 PC', 'screen=share&group=fit&device=pc'],
+  ['S8 폰', 'screen=share&group=fit&device=phone'],
+  ['S8 다시 보내기', 'screen=share&group=badminton&device=pc'],
+  ['S8 반영 필요', 'screen=share&group=test'],
+  ['관리자 모임 홈', 'screen=home&fixture=capture&admin=1&me=none'],
   ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
 /** 폰 가로 화면에서도 볼 화면 */
-const LANDSCAPE_SCREENS = ['S3 표', 'S3 회원별', 'S2', 'S1', 'S4', 'S5', 'S6']
+const LANDSCAPE_SCREENS = ['S3 표', 'S3 회원별', 'S2', 'S1', 'S4', 'S5', 'S6', 'S7', 'S8 폰']
 const CATALOG = [
   ['기초', 'screen=foundations'],
   ['컴포넌트', 'screen=components'],
@@ -326,6 +335,53 @@ async function run(engineName, browser, mobileDevice) {
     await tp.waitForTimeout(300)
     check((await tp.locator('[data-member][aria-current]').getAttribute('data-member').catch(() => null)) === 'm03', `[${engineName}] S5 회원별 납부 → 입금 회원별 보기에서 회원3 표시 안 됨`)
     await tctx.close()
+  }
+
+  // 8: 납부율 → 입금 표 그 달
+  {
+    const dp = await open(browser, 'screen=deposits&year=2026&view=table&month=2026-06&me=none', { width: 1440, height: 900 })
+    const sh = await dp.evaluate(() => getComputedStyle(document.querySelector('th[data-month="2026-06"]')).boxShadow)
+    const cur = await dp.locator('th[data-month="2026-06"][aria-current]').count()
+    check(cur === 1 && sh.includes('inset'), `[${engineName}] S3 month=2026-06: 그 달 행 골드 선 없음 (${sh})`)
+    await dp.close()
+  }
+
+  // 9: S7·S8
+  {
+    const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
+    const cards = await ap.locator('main ul > li').count()
+    const fitCard = await ap.locator('main ul > li', { hasText: 'F. I. T' }).first().innerText()
+    const bal = bundles.capture.cashbook.at(-1).balance.toLocaleString('ko-KR')
+    check(cards === 5 && fitCard.includes(bal), `[${engineName}] S7: 카드 ${cards}개, F. I. T 잔액 ${bal} ${fitCard.includes(bal) ? '있음' : '없음'}`)
+    await ap.close()
+    const sp = await open(browser, 'screen=share&group=fit&device=pc', { width: 1440, height: 900 })
+    const txt = await sp.locator('main p.whitespace-pre-wrap').innerText()
+    check(txt.trim() === bundles.capture.summary.text.trim(), `[${engineName}] S8: 보낼 문구가 summary.text 와 다름`)
+    const confirm = sp.getByRole('button', { name: '보냈어요' })
+    const disabledBefore = await confirm.isDisabled()
+    await sp.getByRole('button', { name: '문구 복사' }).click()
+    const enabledAfter = await confirm.waitFor({ state: 'visible' }).then(() => sp.waitForFunction(() => ![...document.querySelectorAll('button')].find((b) => b.textContent?.includes('보냈어요'))?.disabled, null, { timeout: 2000 })).then(() => true, () => false)
+    await confirm.click()
+    await sp.waitForTimeout(200)
+    const doneShown = await sp.getByText('전송 완료').count()
+    check(disabledBefore && enabledAfter && doneShown > 0, `[${engineName}] S8 흐름: 처음 비활성 ${disabledBefore}, 복사 후 활성 ${enabledAfter}, 완료 표시 ${doneShown}`)
+    await sp.close()
+  }
+
+  // 10: 아이콘
+  {
+    const ip = await open(browser, '', { width: 800, height: 600 })
+    const links = await ip.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')].map((l) => l.href))
+    const res = await ip.evaluate(async (hrefs) => {
+      const out = []
+      for (const h of hrefs) out.push([h, (await fetch(h)).status])
+      const m = await (await fetch('/site.webmanifest')).json()
+      for (const i of m.icons) out.push([i.src, (await fetch(i.src)).status])
+      return out
+    }, links)
+    const bad = res.filter(([, st]) => st !== 200)
+    check(links.length === 4 && bad.length === 0, `[${engineName}] 아이콘: 링크 ${links.length}개, 안 열림 ${bad.map(([h]) => h).join(', ')}`)
+    await ip.close()
   }
 
   // 7: iOS 위험 지점 (폰 에뮬레이션)

@@ -70,8 +70,8 @@ export interface TipRow {
   name: string
   value: string
   color?: string
-  /** 'line' | 'bar' — 범례와 같은 모양의 작은 표시 */
-  mark?: 'line' | 'bar'
+  /** 범례와 같은 모양의 작은 표시. outline = 골드 테두리만 있는 빈 막대 */
+  mark?: Mark
 }
 
 /** 툴팁: 값이 먼저·굵게, 이름은 뒤에 작게 (dataviz interaction.md) */
@@ -91,7 +91,10 @@ export function Tip({ title, rows, note }: { title: string; rows: TipRow[]; note
   )
 }
 
-export function Key({ color, mark }: { color: string; mark: 'line' | 'bar' }) {
+export type Mark = 'line' | 'bar' | 'outline'
+
+export function Key({ color, mark }: { color: string; mark: Mark }) {
+  if (mark === 'outline') return <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-[3px] border-[1.5px] bg-bg" style={{ borderColor: color }} />
   return mark === 'line' ? (
     <span aria-hidden="true" className="inline-block h-0.5 w-3 shrink-0 rounded-full" style={{ background: color }} />
   ) : (
@@ -100,7 +103,7 @@ export function Key({ color, mark }: { color: string; mark: 'line' | 'bar' }) {
 }
 
 /** 범례 한 줄 (2개 이상 계열일 때) */
-export function ChartLegend({ items }: { items: { name: string; color: string; mark: 'line' | 'bar' }[] }) {
+export function ChartLegend({ items }: { items: { name: string; color: string; mark: Mark }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-fg-muted">
       {items.map((i) => (
@@ -116,4 +119,21 @@ export function ChartLegend({ items }: { items: { name: string; color: string; m
 /** 터치 기기에서 고른 칸 표시 (마우스 기기는 누르면 바로 이동해서 필요 없어요) */
 export function SelLine({ x, color, show }: { x: string | number; color: string; show: boolean }) {
   return show ? <ReferenceLine x={x} stroke={color} strokeWidth={1} ifOverflow="hidden" /> : null
+}
+
+/**
+ * 수입 막대: 흰 바탕 + 골드 테두리만 (01-color 2.9 "막대 계열의 골드는 테두리만").
+ * 선이 막대 안쪽에 들어오게 반 굵기만큼 줄여서, 위 모서리만 4px 둥글게 그려요.
+ */
+export function OutlineBar(props: unknown) {
+  const { x, y, width, height, stroke, fill } = props as { x: number; y: number; width: number; height: number; stroke: string; fill: string }
+  if (!height || height <= 0 || !width) return <g />
+  const sw = 1.5
+  const l = x + sw / 2
+  const t = y + sw / 2
+  const w = Math.max(width - sw, 0)
+  const h = Math.max(height - sw / 2, 0)
+  const r = Math.min(4, w / 2, h)
+  const d = `M${l},${t + h} L${l},${t + r} Q${l},${t} ${l + r},${t} L${l + w - r},${t} Q${l + w},${t} ${l + w},${t + r} L${l + w},${t + h} Z`
+  return <path d={d} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
 }

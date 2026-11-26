@@ -20,3 +20,10 @@ export const manTick = (n: number) => {
 export const pct = (r: number) => `${Math.round(r * 100)}%`
 /** 차트 가로축 달: 1월만 연도를 붙여요 ("26년 1월") */
 export const monthTick = (ym: string) => (ym.endsWith('-01') ? `${ym.slice(2, 4)}년 1월` : `${Number(ym.slice(5, 7))}월`)
+/** 서버 시각(UTC ISO) → 한국 시간 "11/30 21:04" */
+export const kstMdHm = (iso: string) => {
+  const k = new Date(new Date(iso).getTime() + 9 * 3600 * 1000)
+  return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`
+}
+/** PC 가 쓰는 KST 시각 문자열("2026-11-30T21:00:00") → "11/30 21:00" */
+export const pcMdHm = (kst: string) => `${md(kst)} ${kst.slice(11, 16)}`

@@ -186,7 +186,7 @@ export function Foundations() {
         <Specimen label="상태 안내">
           <ColorTable rows={STATUS_ROWS} />
         </Specimen>
-        <Specimen label="차트 계열" note="1~3은 바탕 대비 3:1 이상, 4는 직접 라벨과 함께만">
+        <Specimen label="차트 계열" note="1~3은 바탕 대비 3:1 이상, 4는 직접 라벨과 함께만. 골드(chart-1)는 선·점과 막대 테두리에만 (막대를 채우지 않아요). 지출은 차콜(chart-2), 수입 막대는 흰 바탕 + 골드 테두리, 차이·비교 계열은 회색(chart-3)">
           <ul className="flex flex-wrap gap-4">
             {['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-grid', 'chart-axis', 'chart-label', 'chart-bad'].map((t) => (
               <li key={t} className="flex items-center gap-2 text-caption text-fg-muted">
@@ -217,7 +217,7 @@ export function Foundations() {
         </ul>
       </Group>
 
-      <Group id="logo" title="로고 · 앱 아이콘" note="잎 + 체크. 16px 이하에서는 줄기를 빼고 체크를 굵게.">
+      <Group id="logo" title="로고 · 앱 아이콘" note="잎 + 체크. 16px 이하에서는 줄기를 빼고 체크를 굵게. 파비콘·홈 화면 아이콘 파일은 public/ (scripts/make-icons.mjs 로 다시 만들 수 있어요).">
         <div className="flex flex-wrap items-end gap-8">
           {[96, 48, 32, 24, 16].map((s) => (
             <Specimen key={s} label={`${s}px`}>
@@ -251,6 +251,15 @@ export function Foundations() {
                   <path d="M18 25L22.5 29.5L31 18" fill="none" className="stroke-gold-line" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </span>
+            </span>
+          </Specimen>
+          <Specimen label="실제 파일 (public/, npm run icons)" note="favicon.svg·ico 16/32 · apple-touch-icon 180 · icon-192/512 · maskable 512">
+            <span className="flex items-end gap-4">
+              <img src="/favicon.svg" width={16} height={16} alt="파비콘 16" />
+              <img src="/favicon.svg" width={32} height={32} alt="파비콘 32" />
+              <img src="/apple-touch-icon.png" width={60} height={60} alt="홈 화면 아이콘 (iOS)" className="rounded-[22%]" />
+              <img src="/icon-512.png" width={64} height={64} alt="앱 아이콘" />
+              <img src="/icon-maskable-512.png" width={64} height={64} alt="마스크 아이콘" className="rounded-full" />
             </span>
           </Specimen>
         </div>
