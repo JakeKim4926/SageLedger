@@ -14,16 +14,16 @@ description: SageLedger 웹(`web/`)의 폴더 구조, 의존 방향, 명명 규�
 web/
   src/
     shared/              # server·client 공용. 외부 import 없음
-      contract.ts        #   contracts/ledger.schema.json 에서 만든 타입
+      contract.ts        #   contracts/bundle.schema.json 에서 만든 타입
       time.ts            #   KST 기준 날짜·월말 계산
       money.ts           #   금액 포맷
     server/              # Hono Worker
       index.ts           #   앱 생성, 미들웨어·라우트 등록만
       routes/            #   auth.ts, groups.ts, admin.ts, pc.ts — HTTP 입출력만
       middleware/        #   requireGroup, requireAdmin, requirePcToken, noStore, originCheck
-      services/          #   규칙: session, shareState, upload(버전·공개 전환)
+      services/          #   규칙: session, shareState(공유 버튼 상태·완료 표시), upload
       storage/           #   KV·Durable Object 접근만 (ledgerStore, authStore …)
-    durable-objects/     # LoginGuard(로그인 차단), ShareState(공유 상태)
+    durable-objects/     # LoginGuard(로그인 차단) 하나만
     client/              # React
       main.tsx
       app/               #   라우팅, 레이아웃(PC 상단 메뉴·모바일 하단 탭), 인증 가드

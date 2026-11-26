@@ -12,10 +12,10 @@ description: SageLedger 의 장부 데이터 규격(그룹 JSON, 업로드 묶�
 
 | # | 위치 | 할 일 |
 |---|---|---|
-| 1 | `contracts/ledger.schema.json` | 규격 수정. 단일 기준이다 |
-| 2 | `docs/spec.md` 2장 | 예시 JSON 과 설명 갱신 |
+| 1 | `contracts/bundle.schema.json` | 규격 수정. 단일 기준이다 |
+| 2 | `docs/spec.md` 2장 | 예시 JSON 과 설명 갱신 (PC 원본 `ledger.json` 구조가 바뀌면 `SageLedger/ledger*.py` 와 `tests/factories.py` 도) |
 | 3 | Python (`SageLedger/`) | 생성·변환·계산 코드, 엑셀 → JSON 변환기 |
-| 4 | TypeScript (`web/src/`) | 타입, Worker 검증, 화면에서 읽는 곳 |
+| 4 | TypeScript (`web/src/`) | 타입(`shared/contract.ts`), Worker 의 `schema_version` 확인, 화면에서 읽는 곳 |
 | 5 | 예시 데이터 (fixture) | Python 테스트용과 웹 테스트용 모두. **가짜 데이터만** |
 | 6 | `schema_version` | 호환되지 않는 변경이면 올린다 (아래) |
 
