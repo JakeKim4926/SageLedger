@@ -1,0 +1,96 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Button } from '../components/Button'
+import { Notice } from '../components/Feedback'
+import { LogoMark, Wordmark } from '../components/Logo'
+import { TextField } from '../components/TextField'
+import { useCopy, useTraits } from '../lib/direction'
+import { navigate, useParam } from '../lib/url'
+
+/**
+ * 시안용 흉내: 실제로는 POST /api/login 이 판단해요.
+ * - 401 → 틀림 / 429 + retry_after(초) → 차단. 서버는 남은 횟수를 알려 주지 않아서 화면도 세지 않아요.
+ * - 시안 비밀번호: "fit-demo" → 홈. 그 밖에는 틀림. ?state=wrong|blocked|checking 으로 상태를 바로 볼 수 있어요.
+ */
+const DEMO_PASSWORD = 'fit-demo'
+const BLOCK_SEC = 15 * 60
+
+type State = 'idle' | 'checking' | 'wrong' | 'blocked'
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, '0')}초`
+
+/** S1 비밀번호 입력: 서비스 이름 · 비밀번호 칸 하나 · 틀림/차단 안내 */
+export function S1Login() {
+  const c = useCopy()
+  const { cards } = useTraits()
+  const [stateParam] = useParam('state', 'idle')
+  const initial: State = stateParam === 'wrong' || stateParam === 'blocked' || stateParam === 'checking' ? stateParam : 'idle'
+  const [state, setState] = useState<State>(initial)
+  const [left, setLeft] = useState(initial === 'blocked' ? BLOCK_SEC - 48 : 0)
+  const [password, setPassword] = useState(initial === 'idle' ? '' : 'wrong-pass')
+
+  // 차단 남은 시간: 화면 안에서만 세요 (서버에 매초 묻지 않음)
+  useEffect(() => {
+    if (state !== 'blocked') return
+    const t = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000)
+    return () => window.clearInterval(t)
+  }, [state])
+  useEffect(() => {
+    if (state === 'blocked' && left === 0) setState('idle')
+  }, [state, left])
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!password || state === 'checking' || state === 'blocked') return
+    setState('checking')
+    window.setTimeout(() => {
+      if (password === DEMO_PASSWORD) navigate('home')
+      else setState('wrong')
+    }, 600)
+  }
+
+  const blocked = state === 'blocked'
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center px-(--sl-pad-page) pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)]">
+      <div className={`flex w-full max-w-sm flex-col gap-(--sl-gap-section) ${cards ? 'lg:rounded-lg lg:border lg:border-line lg:p-10' : ''}`}>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <LogoMark size={48} decorative />
+          <h1 className="text-title">
+            <Wordmark />
+          </h1>
+          <p className="text-body text-fg-muted">{c.login.lead}</p>
+        </div>
+
+        <form onSubmit={submit} className="flex flex-col gap-(--sl-gap-block)" noValidate>
+          {blocked && (
+            <Notice tone="warn" icon="lock" title={c.login.blockedTitle}>
+              {c.login.blockedBody(mmss(left))}
+            </Notice>
+          )}
+          <TextField
+            label={c.login.label}
+            hideLabel
+            password
+            name="password"
+            autoComplete="current-password"
+            enterKeyHint="go"
+            autoFocus
+            value={password}
+            disabled={blocked}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              if (state === 'wrong') setState('idle')
+            }}
+            error={state === 'wrong' ? c.login.wrong : undefined}
+            placeholder={c.login.label}
+          />
+          <Button type="submit" variant="primary" disabled={!password || blocked || state === 'checking'} aria-busy={state === 'checking'} className="w-full">
+            {state === 'checking' ? c.login.checking : c.login.submit}
+          </Button>
+          <p className="text-center text-caption text-fg-muted">{c.login.keep}</p>
+        </form>
+
+        <p className="text-center text-caption text-fg-muted">{c.login.help}</p>
+      </div>
+    </main>
+  )
+}

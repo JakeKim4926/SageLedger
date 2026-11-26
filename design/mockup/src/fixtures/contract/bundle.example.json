@@ -1,0 +1,264 @@
+{
+ "schema_version": 1,
+ "generated_at": "2026-11-26T09:00:00",
+ "group": {
+  "id": "test",
+  "name": "예시 모임"
+ },
+ "members": [
+  {
+   "id": "m01",
+   "name": "회원일",
+   "joined": "2026-01",
+   "left": null,
+   "dues": [
+    {
+     "from": "2026-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": true
+  },
+  {
+   "id": "m02",
+   "name": "회원이",
+   "joined": "2026-09",
+   "left": null,
+   "dues": [
+    {
+     "from": "2026-09",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m03",
+   "name": "회원삼",
+   "joined": "2026-01",
+   "left": "2026-10",
+   "dues": [
+    {
+     "from": "2026-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m04",
+   "name": "회원사",
+   "joined": "2026-01",
+   "left": null,
+   "dues": [
+    {
+     "from": "2026-01",
+     "amount": 20000
+    },
+    {
+     "from": "2026-10",
+     "amount": 10000
+    }
+   ],
+   "has_avatar": false
+  }
+ ],
+ "dues": {
+  "months": {
+   "first": "2026-09",
+   "last": "2026-12"
+  },
+  "deposits": {
+   "m01": {
+    "2026-09": {
+     "date": "2026-09-05",
+     "amount": 20000
+    },
+    "2026-10": {
+     "date": "2026-09-05",
+     "amount": 20000
+    },
+    "2026-11": {
+     "date": "2026-09-05",
+     "amount": 20000
+    }
+   },
+   "m02": {
+    "2026-09": {
+     "date": "2026-09-07",
+     "amount": 20000
+    }
+   },
+   "m03": {
+    "2026-09": {
+     "date": "2026-09-08",
+     "amount": 20000
+    }
+   },
+   "m04": {
+    "2026-09": {
+     "date": "2026-09-09",
+     "amount": 20000
+    },
+    "2026-10": {
+     "date": "2026-10-10",
+     "amount": 10000
+    }
+   }
+  }
+ },
+ "cashbook": [
+  {
+   "seq": 1,
+   "date": "2026-09-09",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "자동화 2026년 9월 회비 정산",
+   "amount": 120000,
+   "balance": 620000
+  },
+  {
+   "seq": 2,
+   "date": "2026-09-20",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "자동화 OO식당",
+   "amount": 84000,
+   "balance": 536000
+  },
+  {
+   "seq": 3,
+   "date": "2026-09-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "자동화 카카오뱅크 예금이자 2026-09-30",
+   "amount": 120,
+   "balance": 536120
+  },
+  {
+   "seq": 4,
+   "date": "2026-10-10",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "자동화 2026년 10월 회비 정산",
+   "amount": 10000,
+   "balance": 546120
+  },
+  {
+   "seq": 5,
+   "date": "2026-10-25",
+   "kind": "지출",
+   "category": "여행비",
+   "detail": "자동화 OO펜션",
+   "amount": 300000,
+   "balance": 246120
+  },
+  {
+   "seq": 6,
+   "date": "2026-10-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "자동화 카카오뱅크 예금이자 2026-10-31",
+   "amount": 80,
+   "balance": 246200
+  }
+ ],
+ "unpaid": [
+  {
+   "member_id": "m02",
+   "name": "회원이",
+   "months": [
+    "2026-10"
+   ]
+  }
+ ],
+ "summary": {
+  "month": "2026-10",
+  "income": 10080,
+  "expense": 300000,
+  "balance": 246200,
+  "unpaid": [
+   {
+    "member_id": "m02",
+    "name": "회원이",
+    "months": 1
+   }
+  ],
+  "exported_at": "2026-10-31T23:00:00",
+  "text": "📢 예시 모임 10월 장부 정리 완료됐어요!\n\n💰 수입   10,080원\n💸 지출   300,000원\n🏦 잔액   246,200원\n⚠️ 미납   회원이 1개월\n\n10월 한 달도 고생 많으셨습니다 🙌"
+ },
+ "stats": {
+  "monthly": [
+   {
+    "month": "2026-09",
+    "income": 120120,
+    "expense": 84000,
+    "dues_income": 120000,
+    "interest": 120,
+    "expense_by_category": {
+     "식비": 84000
+    },
+    "balance_end": 536120,
+    "members_due": 4,
+    "members_paid": 4
+   },
+   {
+    "month": "2026-10",
+    "income": 10080,
+    "expense": 300000,
+    "dues_income": 10000,
+    "interest": 80,
+    "expense_by_category": {
+     "여행비": 300000
+    },
+    "balance_end": 246200,
+    "members_due": 3,
+    "members_paid": 2
+   },
+   {
+    "month": "2026-11",
+    "income": 0,
+    "expense": 0,
+    "dues_income": 0,
+    "interest": 0,
+    "expense_by_category": {},
+    "balance_end": 246200,
+    "members_due": 3,
+    "members_paid": 1
+   }
+  ],
+  "members": [
+   {
+    "member_id": "m01",
+    "paid_months": 3,
+    "total_paid": 60000,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m02",
+    "paid_months": 1,
+    "total_paid": 20000,
+    "unpaid_months": 1
+   },
+   {
+    "member_id": "m03",
+    "paid_months": 1,
+    "total_paid": 20000,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m04",
+    "paid_months": 2,
+    "total_paid": 30000,
+    "unpaid_months": 0
+   }
+  ]
+ },
+ "rules": "# 예시 모임 회칙\n\n- 월회비: 2만 원 (미취직 1만 원)\n",
+ "review_count": 0,
+ "last_import": {
+  "exported_at": "2026-10-31T23:00:00",
+  "last_tx": "2026-10-31T00:00:00",
+  "bank_balance": 246200
+ }
+}
