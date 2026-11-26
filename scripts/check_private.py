@@ -76,7 +76,8 @@ def load_secrets(roots: list[Path]) -> set[str]:
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")  # Windows 콘솔 기본(cp949)에서 한글이 깨지지 않게
-    staged = [p for p in git("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR").decode().split("\0") if p]
+    names = git("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR").decode()
+    staged = [p for p in names.split("\0") if p]
     if not staged:
         return 0
 

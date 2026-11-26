@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sageledger/bundle.v1.json",
+  "title": "SageLedger 웹 업로드 묶음 (그룹 1개)",
+  "description": "PC 가 만들어 Cloudflare KV group:<id> 에 올리는 값. 웹은 이 값을 그리기만 한다 (docs/spec.md 2.3). 회원 상태 이름과 PC 전용 값은 들어가지 않는다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generated_at", "group", "members", "dues", "cashbook",
+               "unpaid", "summary", "stats", "rules", "last_import"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "generated_at": {"type": "string", "description": "만든 시각 (KST, ISO)"},
+    "group": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}}
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "name", "joined", "left", "dues", "has_avatar"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"type": "string"},
+          "joined": {"$ref": "#/$defs/ymOrNull"},
+          "left": {"$ref": "#/$defs/ymOrNull", "description": "탈퇴월 (이 달부터 회원 아님)"},
+          "dues": {
+            "type": "array", "minItems": 1,
+            "description": "월회비가 바뀌는 지점. 그 달 회비 = from 이 그 달 이하인 마지막 항목",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["from", "amount"],
+              "properties": {"from": {"$ref": "#/$defs/ym"}, "amount": {"type": "integer"}}
+            }
+          },
+          "has_avatar": {"type": "boolean"}
+        }
+      }
+    },
+    "dues": {
+      "type": "object", "additionalProperties": false, "required": ["months", "deposits"],
+      "properties": {
+        "months": {
+          "type": "object", "additionalProperties": false, "required": ["first", "last"],
+          "properties": {"first": {"$ref": "#/$defs/ym"}, "last": {"$ref": "#/$defs/ym"}}
+        },
+        "deposits": {
+          "type": "object",
+          "description": "회원ID -> { 'YYYY-MM'(회비가 충당하는 달): 입금 }",
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {"$ref": "#/$defs/ym"},
+            "additionalProperties": {
+              "type": "object", "additionalProperties": false, "required": ["date", "amount"],
+              "properties": {
+                "date": {"type": ["string", "null"], "description": "입금일 YYYY-MM-DD"},
+                "amount": {"type": ["integer", "null"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "cashbook": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["seq", "date", "kind", "category", "detail", "amount", "balance"],
+        "properties": {
+          "seq": {"type": ["integer", "string", "null"]},
+          "date": {"type": ["string", "null"]},
+          "kind": {"type": ["string", "null"], "description": "수입 / 지출"},
+          "category": {"type": ["string", "null"]},
+          "detail": {"type": ["string", "null"]},
+          "amount": {"type": ["integer", "null"]},
+          "balance": {"type": "integer", "description": "그 행 직후 잔액 (PC 계산)"}
+        }
+      }
+    },
+    "unpaid": {
+      "type": "array",
+      "description": "기준일이 속한 달 전까지의 미납 (이번 달은 '대기')",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["member_id", "name", "months"],
+        "properties": {
+          "member_id": {"$ref": "#/$defs/id"},
+          "name": {"type": "string"},
+          "months": {"type": "array", "items": {"$ref": "#/$defs/ym"}}
+        }
+      }
+    },
+    "summary": {
+      "description": "월말 정산 요약 (4.4). 반영한 거래내역이 없으면 null",
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["month", "income", "expense", "balance", "unpaid", "exported_at", "text"],
+          "properties": {
+            "month": {"$ref": "#/$defs/ym"},
+            "income": {"type": "integer"},
+            "expense": {"type": "integer"},
+            "balance": {"type": "integer"},
+            "unpaid": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["member_id", "name", "months"],
+                "properties": {"member_id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
+                               "months": {"type": "integer"}}
+              }
+            },
+            "exported_at": {"type": ["string", "null"]},
+            "text": {"type": "string"}
+          }
+        }
+      ]
+    },
+    "stats": {
+      "type": "object", "additionalProperties": false, "required": ["monthly", "members"],
+      "properties": {
+        "monthly": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["month", "income", "expense", "dues_income", "interest",
+                         "expense_by_category", "balance_end", "members_due", "members_paid"],
+            "properties": {
+              "month": {"$ref": "#/$defs/ym"},
+              "income": {"type": "integer"},
+              "expense": {"type": "integer"},
+              "dues_income": {"type": "integer"},
+              "interest": {"type": "integer"},
+              "expense_by_category": {"type": "object", "additionalProperties": {"type": "integer"}},
+              "balance_end": {"type": "integer"},
+              "members_due": {"type": "integer"},
+              "members_paid": {"type": "integer"}
+            }
+          }
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["member_id", "paid_months", "total_paid", "unpaid_months"],
+            "properties": {
+              "member_id": {"$ref": "#/$defs/id"},
+              "paid_months": {"type": "integer"},
+              "total_paid": {"type": "integer"},
+              "unpaid_months": {"type": "integer"}
+            }
+          }
+        }
+      }
+    },
+    "rules": {"type": "string", "description": "회칙·공지 마크다운"},
+    "last_import": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["exported_at", "last_tx", "bank_balance"],
+          "properties": {
+            "exported_at": {"type": ["string", "null"]},
+            "last_tx": {"type": "string"},
+            "bank_balance": {"type": ["integer", "null"]}
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"},
+    "ym": {"type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"},
+    "ymOrNull": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/ym"}]}
+  }
+}
