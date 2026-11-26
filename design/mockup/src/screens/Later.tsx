@@ -1,5 +1,5 @@
 import { AppShell, type Tab } from '../components/AppShell'
-import { Icon } from '../components/Icon'
+import { EmptyState } from '../components/Feedback'
 import type { MockData } from '../fixtures/types'
 import { useCopy } from '../lib/direction'
 
@@ -8,10 +8,9 @@ export function Later({ data, tab }: { data: MockData; tab: Tab }) {
   const c = useCopy()
   return (
     <AppShell data={data} active={tab}>
-      <div className="mx-auto flex max-w-(--sl-content-max) flex-col items-center gap-2 px-(--sl-pad-page) py-24 text-center">
-        <Icon name="book" size={40} className="text-fg-subtle" />
-        <h1 className="text-card">{c.nav[tab]} · {c.laterTitle}</h1>
-        <p className="text-body text-fg-muted">{c.laterBody}</p>
+      <div className="mx-auto max-w-(--sl-content-max) px-(--sl-pad-page) py-12">
+        <h1 className="sr-only">{c.nav[tab]}</h1>
+        <EmptyState icon="book" title={`${c.nav[tab]} · ${c.laterTitle}`} body={c.laterBody} />
       </div>
     </AppShell>
   )

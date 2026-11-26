@@ -25,7 +25,8 @@
 | 1 | 디자인 기초 A·B | 완료 (2차 색 규칙 반영) |
 | 2 | S3 → S2 → S9 (A·B, 390·1440) | 완료 → **확정안 결정** ([결과 보고](phase2-report.md), [확정안](foundations/00-directions.md)) |
 | — | **A·B 선택 / 섞기 결정** | 사용자 |
-| 3~5 | 공통 컴포넌트, 나머지 화면, 디자인 QA | 확정안만 |
+| 3 | 기초·컴포넌트 페이지 (상황별 색 견본, 모든 상태) | 완료 ([보고](phase3-report.md)) |
+| 4~5 | 나머지 화면(S1·S4~S8, 아이콘), 디자인 QA | 확정안만 |
 
 ## 문서
 
@@ -35,3 +36,4 @@
 - [03 로고](foundations/03-logo.md)
 - [04 디자인 토큰 초안](foundations/04-tokens.md)
 - [Phase 2 결과 보고](phase2-report.md)
+- [Phase 3 결과 보고](phase3-report.md)

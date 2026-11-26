@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { fixtures, type FixtureId } from './fixtures'
 import { DirectionContext, type Direction } from './lib/direction'
 import { useParam } from './lib/url'
+import { Components } from './catalog/Components'
+import { Foundations } from './catalog/Foundations'
 import { PreviewPage } from './preview/PreviewPage'
 import { Later } from './screens/Later'
 import { S2Home } from './screens/S2Home'
@@ -11,7 +13,7 @@ import { S9Capture } from './screens/S9Capture'
 /**
  * 주소 예: ?dir=a&screen=deposits&view=members&me=m01
  * - dir: c(확정안, 기본) | a(친근) | b(전문가) — a·b 는 비교용
- * - screen: preview(기본) | home | deposits | ledger | stats | rules | capture
+ * - screen: preview(기본) | foundations(기초) | components(컴포넌트) | home | deposits | ledger | stats | rules | capture
  * - fixture: base(기본) | stress(긴 이름·큰 금액) | example(규격 예시 그대로). 캡처 화면의 기본은 11/30 정산 데이터
  */
 export function App() {
@@ -38,6 +40,12 @@ export function App() {
     case 'stats':
     case 'rules':
       page = <Later data={fx} tab={screen} />
+      break
+    case 'foundations':
+      page = <Foundations />
+      break
+    case 'components':
+      page = <Components />
       break
     case 'capture':
       page = <S9Capture data={chosen === 'base' ? fixtures.capture : fx} />

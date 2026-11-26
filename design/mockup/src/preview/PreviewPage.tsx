@@ -66,8 +66,13 @@ export function PreviewPage() {
           <div className="flex items-center gap-2">
             <LogoMark size={28} />
             <Wordmark className="text-card" />
-            <span className="text-caption text-fg-muted">디자인 시안 · Phase 2</span>
+            <span className="text-caption text-fg-muted">디자인 시안</span>
           </div>
+          <nav aria-label="디자인 페이지" className="flex gap-1">
+            <span aria-current="page" className="inline-flex min-h-10 items-center rounded-pill bg-ink px-3 text-body font-semibold text-on-ink">화면 프리뷰</span>
+            <a href="?screen=foundations" className="inline-flex min-h-10 items-center rounded-pill px-3 text-body text-fg-muted hover:text-fg">기초</a>
+            <a href="?screen=components" className="inline-flex min-h-10 items-center rounded-pill px-3 text-body text-fg-muted hover:text-fg">컴포넌트</a>
+          </nav>
           <Segmented label="화면" value={screen} onChange={setScreen} options={SCREENS.map((s) => ({ value: s.id, label: s.label }))} />
           <Segmented
             label="방향"

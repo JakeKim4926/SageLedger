@@ -10,13 +10,15 @@ interface Props {
   avatars: Record<string, string>
   value: string | null
   onChange: (id: string | null) => void
+  /** 목록 페이지용: 열린 상태로 시작 */
+  defaultOpen?: boolean
 }
 
 /** 내 이름 선택 — PC는 드롭다운, 모바일은 바텀 시트 */
-export function MemberPicker({ members, avatars, value, onChange }: Props) {
+export function MemberPicker({ members, avatars, value, onChange, defaultOpen = false }: Props) {
   const c = useCopy()
   const desktop = useIsDesktop()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const wrap = useRef<HTMLDivElement>(null)
   const me = members.find((m) => m.id === value) ?? null
 
@@ -75,7 +77,7 @@ export function MemberPicker({ members, avatars, value, onChange }: Props) {
   )
 
   return (
-    <div ref={wrap} className="relative">
+    <div ref={wrap} className="relative w-fit max-w-full">
       <button
         type="button"
         aria-haspopup={desktop ? 'listbox' : 'dialog'}

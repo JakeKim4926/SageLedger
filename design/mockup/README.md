@@ -1,4 +1,4 @@
-# SageLedger 디자인 시안 (Phase 2 · 확정안)
+# SageLedger 디자인 시안 (확정안 · Phase 3)
 
 동작하는 디자인 시안이에요. 백엔드 없이 가짜 데이터로 화면·상태·상호작용을 확인해요.
 실제 서비스 구현(`web/`)과는 별개이고, 서비스 코드·API·배포 설정에 영향을 주지 않아요.
@@ -17,7 +17,9 @@ npm run build      # 타입 검사 + 빌드
 
 | 주소 | 화면 |
 |---|---|
-| `/` | 디자인 프리뷰 — 화면 × 방향(A/B) × 폭(360·390·430·768·1280·1440)을 한 번에 |
+| `/` | 디자인 프리뷰 — 화면 × 방향 × 폭(360·390·430·768·1280·1440)을 한 번에 |
+| `?screen=foundations` | 기초 — 원색, 상황별 색 지정표, 글꼴 단계, 아이콘, 로고·앱 아이콘, 모서리·간격 |
+| `?screen=components` | 컴포넌트 — 8장 공통 컴포넌트 × 모든 상태 (마우스 올림·누름·포커스는 `data-force` 로 재현) |
 | `?dir=a&screen=deposits` | S3 개인 입금 내역 (표 보기) |
 | `?dir=a&screen=deposits&view=members` | S3 회원별 보기 |
 | `?dir=a&screen=deposits&me=m01` | S3 내 이름 강조 (`me=none` 이면 선택 없음) |
@@ -37,12 +39,16 @@ src/
   copy.ts              문구 (A 문장형 / B 라벨형)
   fixtures/            업로드 묶음 규격 JSON (기본·11/30 캡처·검수용·규격 예시) + 타입
   lib/                 URL 상태, 방향, 표기, 표시 도우미(계산 없음)
-  components/          공통 컴포넌트 (상단 영역·메뉴·하단 탭, 세그먼트, 바텀 시트, 툴팁, 아바타 …)
+  components/          공통 컴포넌트 (상단 영역·메뉴·하단 탭, 버튼, 입력칸, 세그먼트, 필터 칩, 바텀 시트, 대화 상자, 드롭다운, 툴팁,
+                       토스트, 스켈레톤, 빈 상태, 배지, 안내 상자, 공유 버튼 4상태, 금액, 아바타, 카드, 차트 카드, 범례)
   screens/             S2 홈, S3 입금(표·회원별), S9 캡처
   preview/             디자인 프리뷰 페이지
+  catalog/             기초·컴포넌트 페이지 (디자인 확인용, 서비스 화면 아님)
 ```
 
 ## 규칙
+
+- 상태 재현: `tokens.css` 의 `@custom-variant` 로 `hover:` · `active:` · `focus-visible:` 가 `data-force="hover|active|focus"` 에도 반응해요. 화면 코드는 평소처럼 쓰고, 컴포넌트 페이지만 `data-force` 를 붙여요. 실제 마우스 올림은 `(hover: hover)` 기기에서만.
 
 - **색·글꼴·간격 값을 컴포넌트에 직접 쓰지 않아요.** `tokens.css` 의 토큰(`bg-ink`, `text-fg-muted`, `rounded-md`, `h-(--sl-row-h)` …)만 써요. Tailwind 기본 색상표는 꺼 뒀어요(`--color-*: initial`).
 - **색은 모든 방향 공통**이에요. `data-direction` 은 글꼴·모서리·여백·밀도·아바타 크기만 바꾸고, 토큰으로 못 나타내는 구조 차이(카드/구분선, 알약/밑줄, 표 열 선, 이중선, 로고)는 `lib/direction.ts` 의 `Traits` 한 곳에서만 정해요 ([01-color.md](../foundations/01-color.md), [00-directions.md](../foundations/00-directions.md)).

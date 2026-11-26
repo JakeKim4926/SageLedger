@@ -1,21 +1,15 @@
 import type { MouseEvent } from 'react'
+import { Amount, BigAmount } from '../components/Amount'
 import { AppShell } from '../components/AppShell'
+import { Notice } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { Section } from '../components/Section'
 import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
-import { md, monthName, num, signed } from '../lib/format'
+import { md, monthName, num } from '../lib/format'
 import { currentBalance, currentMonth, monthStat, rulesPreview } from '../lib/ledger'
 import { hrefFor, navigate } from '../lib/url'
 
-function Won({ value, className = '' }: { value: string; className?: string }) {
-  return (
-    <span className={className}>
-      {value}
-      <span className="ml-0.5 text-unit font-semibold">원</span>
-    </span>
-  )
-}
 
 function go(e: MouseEvent, screen: string) {
   e.preventDefault()
@@ -45,43 +39,37 @@ export function S2Home({ data }: { data: MockData }) {
             {c.balance}
           </p>
           <p className="text-display">
-            <Won value={num(balance)} />
+            <BigAmount value={balance} />
           </p>
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-body">
             <div className="flex items-baseline gap-2">
               <dt className="text-fg-muted">
                 {c.thisMonth(monthName(month))} {c.income}
               </dt>
-              <dd className="text-amount text-gold">{signed(stat?.income ?? 0, '수입')}원</dd>
+              <dd className="text-amount">
+                <Amount value={stat?.income ?? 0} kind="income" />
+              </dd>
             </div>
             <div className="flex items-baseline gap-2">
               <dt className="text-fg-muted">{c.expense}</dt>
-              <dd className="text-amount">{signed(stat?.expense ?? 0, '지출')}원</dd>
+              <dd className="text-amount">
+                <Amount value={stat?.expense ?? 0} kind="expense" />
+              </dd>
             </div>
           </dl>
         </section>
 
         {/* W2 미납 + 이번 달 납부 진행 */}
         <div className="flex flex-col gap-(--sl-gap-block) lg:col-span-5">
-          <a
+          <Notice
+            tone={unpaid.length ? 'warn' : 'ok'}
+            title={unpaid.length ? c.unpaidTitle(unpaid.length) : c.unpaidNoneTitle}
             href={hrefFor('deposits')}
             onClick={(e) => go(e, 'deposits')}
-            className={`group flex items-start gap-3 rounded-lg border p-4 ${
-              unpaid.length ? 'border-warn-line' : 'border-line'
-            } hover:border-ink`}
+            trailing={<span className="sr-only">{c.unpaidMore}</span>}
           >
-            <Icon name={unpaid.length ? 'alert' : 'check'} className={unpaid.length ? 'mt-0.5 text-warn' : 'mt-0.5 text-gold'} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={`text-card ${unpaid.length ? 'text-warn' : ''}`}>
-                {unpaid.length ? c.unpaidTitle(unpaid.length) : c.unpaidNoneTitle}
-              </span>
-              <span className="text-body">
-                {unpaid.length ? unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(', ') : c.unpaidNoneBody}
-              </span>
-            </span>
-            <Icon name="chevron-right" size={20} className="mt-0.5 text-fg-muted group-hover:text-fg" />
-            <span className="sr-only">{c.unpaidMore}</span>
-          </a>
+            {unpaid.length ? unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(', ') : c.unpaidNoneBody}
+          </Notice>
 
           <Section title={c.progressTitle}>
             <div className="flex flex-col gap-2">
@@ -120,9 +108,9 @@ export function S2Home({ data }: { data: MockData }) {
                   <span className="text-caption text-fg-muted">{r.category}</span>
                 </span>
                 <span className="text-right">
-                  <span className={`block text-body font-semibold ${r.kind === '수입' ? 'text-gold' : ''}`}>
-                    {r.amount === null ? '' : signed(r.amount, r.kind === '수입' ? '수입' : '지출')}
-                  </span>
+                  {r.amount !== null && (
+                    <Amount value={r.amount} kind={r.kind === '수입' ? 'income' : 'expense'} unit={false} className="block text-body font-semibold" />
+                  )}
                   <span className="text-caption text-fg-muted">{num(r.balance)}</span>
                 </span>
               </li>

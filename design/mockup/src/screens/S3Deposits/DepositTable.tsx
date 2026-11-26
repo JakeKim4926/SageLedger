@@ -89,20 +89,19 @@ export function DepositTable({ data, year, meId }: Props) {
                   scope="col"
                   data-c={ci}
                   style={{ boxShadow: shadow(null, ci, false) }}
-                  className={`sticky top-0 z-20 border-b border-b-ink px-1 pt-2 pb-2 align-bottom font-normal ${isMe ? `${meBorder} bg-gold-tint` : `bg-bg ${colLines}`}`}
+                  className={`sticky top-0 z-20 border-b border-b-ink px-1 pt-1 pb-1 align-bottom font-normal ${isMe ? `${meBorder} bg-gold-tint` : `bg-bg ${colLines}`}`}
                 >
-                  <div className="flex flex-col items-center gap-1">
+                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 전체 이름과 회비 이력을 보여 줘요 */}
+                  <Tooltip
+                    text={`${m.name} · 월 ${feeHistory(m)}`}
+                    className="flex min-h-(--sl-touch) w-full min-w-0 flex-col items-center gap-1 rounded-sm px-0.5 py-1"
+                  >
                     <Avatar member={m} src={data.avatars[m.id]} size="var(--sl-avatar-head)" />
-                    <Tooltip
-                      text={`${m.name} · 월 ${feeHistory(m)}`}
-                      className={`block w-full min-w-0 truncate rounded-sm px-0.5 text-center ${isMe || hc ? 'font-bold' : 'font-semibold'}`}
-                    >
-                      {m.name}
-                    </Tooltip>
+                    <span className={`block w-full truncate text-center ${isMe || hc ? 'font-bold' : 'font-semibold'}`}>{m.name}</span>
                     <span className="text-caption text-fg-muted">
                       {isMe ? <span className="font-semibold text-gold">{c.meBadge}</span> : fee !== null ? manwon(fee) : '–'}
                     </span>
-                  </div>
+                  </Tooltip>
                 </th>
               )
             })}

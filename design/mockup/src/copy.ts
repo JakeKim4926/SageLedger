@@ -45,6 +45,9 @@ export interface Copy {
   currentBadge: string
   laterTitle: string
   laterBody: string
+  field: { show: string; hide: string }
+  share: { lockedUntil: (m: string) => string; needsImport: (m: string) => string; ready: (m: string) => string; done: (at: string) => string; resend: string }
+  admin: string
   capture: { settle: (ym: string) => string; unpaidTitle: (n: number) => string; none: string; footer: (date: string) => string; table: (year: string) => string; targetMark: (month: string) => string }
 }
 
@@ -91,6 +94,15 @@ const a: Copy = {
   currentBadge: '이번 달',
   laterTitle: '이 화면은 다음 단계에서 만들어요',
   laterBody: '지금은 홈과 입금 화면만 볼 수 있어요.',
+  field: { show: '비밀번호 보기', hide: '비밀번호 숨기기' },
+  share: {
+    lockedUntil: (m) => `${m} 정산까지`,
+    needsImport: (m) => `PC에서 ${m} 거래내역 반영 필요`,
+    ready: (m) => `${m} 정산 공유하기`,
+    done: (at) => `${at} 전송 완료`,
+    resend: '다시 보내기',
+  },
+  admin: '관리자',
   capture: {
     settle: (ym) => `${ym} 정산`,
     unpaidTitle: (n) => `미납 ${n}명`,
