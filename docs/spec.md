@@ -113,6 +113,7 @@ PC 전용 원본이다 (웹에는 2.3의 묶음만 올라간다). 코드: `SageL
       "imported_at": "2026-10-30T13:40:00", "first_tx": "…", "last_tx": "2026-10-30T09:12:00",
       "tx_count": 42, "bank_balance": 2469500 }
   ],
+  "deposit_owners": { "2026-01-10T10:00:00|20000|엄마이름": "m02" },  // 이름으로 못 찾아 사람이 정해 준 입금 (재반영 때 다시 묻지 않음)
   "meta": { "converted_from": "…장부….xlsx", "converted_at": "…" }   // 엑셀에서 변환한 경우
 }
 ```
@@ -147,7 +148,7 @@ PC가 올리는 단위는 **그룹별 KV 값 하나**다. 장부·통계·요약
 | `review_count` | 마지막 반영에서 사람이 봐야 하는 항목 수 (관리자 대시보드 A1). 항목 내용은 PC 에만 둔다 |
 | `last_import` | 마지막 반영 파일의 내보내기 시각, 마지막 거래 시각, 은행 잔액 (공유 버튼 상태 판단용) |
 
-PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `reviews` 의 내용, `meta`, `status_history`)은 묶음에 넣지 않는다.
+PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `reviews` 의 내용, `deposit_owners`, `meta`, `status_history`)은 묶음에 넣지 않는다.
 
 - 업로드 순서: 캡처 이미지(`capture`) → 묶음. 묶음이 마지막이라, 묶음이 보이면 그에 맞는 캡처도 이미 올라가 있다.
 - 묶음에는 `schema_version` 이 있다. 규격 검증은 PC가 올리기 전에 하고, Worker는 `schema_version`·크기·그룹 ID 만 확인한다.
@@ -184,7 +185,15 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 ## 3. PC 기능 (관리자 전용)
 
-모든 관리 작업은 PC 명령어로 한다. 명령이 끝나면 바뀐 내용을 관리자 API로 자동으로 올린다.
+모든 관리 작업은 PC 명령어 `sage.py` 로 한다 (엑셀 시절 `app.py`·`pipeline.py` 와 별개, 이전 때까지 둘 다 둔다). 명령이 끝나면 바뀐 내용을 관리자 API로 자동으로 올린다 (`--no-upload` 로 건너뛰기). 사용법은 `sage.py` 맨 위 설명.
+
+| 명령 | 하는 일 |
+|---|---|
+| `sage.py apply <그룹>` | 3.1 반영 (P1~P6, P8). 캡처(P7)는 5단계에서 연결 |
+| `sage.py undo <그룹>` | 3.2 되돌리기 (마지막 저장 직전으로, 확인 후) |
+| `sage.py upload <그룹>` | 지금 장부를 다시 올리기 (업로드만 실패했을 때) |
+| `sage.py group new / import / password / rules` | 3.3 그룹 관리 |
+| `sage.py member add / status / leave / rename / avatar` | 3.4 회원 관리 |
 
 ### 3.1 장부 반영 — 매달 하는 일
 
@@ -192,7 +201,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 |---|---|---|
 | P1 | 거래내역 읽기 | `input/<그룹ID>/` 의 최신 카카오뱅크 모임 거래내역을 그룹 비번으로 열어 파싱. 파일명에서 내보내기 시각을 읽는다 |
 | P2 | 계산 | 회원 입금 매칭 → 회비 나누기 → 입출금 분류 (기존 로직, 셀 좌표 대신 JSON 기준) |
-| P3 | 애매한 항목 질문 | 매칭 안 된 입금, 메모 'X' 입금 등은 터미널에서 "이 입금은 누구 것인가요?"를 회원 목록에서 고르게 묻는다. 분류 규칙에 안 걸리는 지출은 분류를 묻고 규칙으로 저장한다 (4.5). 건너뛰면 `reviews` 에 남는다 |
+| P3 | 애매한 항목 질문 | 매칭 안 된 입금, 메모 'X' 입금 등은 터미널에서 "이 입금은 누구 것인가요?"를 회원 목록에서 고르게 묻는다. 분류 규칙에 안 걸리는 지출은 분류(`config/category_rules.yml` 의 `categories`)와 키워드를 묻고 그룹 규칙(`category_overrides`)으로 저장한다 (4.5). 이미 기록된 지출은 (일자, 금액) 개수로 먼저 걸러 다시 묻지 않는다. 건너뛰면 `reviews` 에 남는다 |
 | P4 | 미리보기 | 새로 채워질 칸 수, 새 입출금 행 수, 반영 후 잔액을 보여주고 확인을 받는다 |
 | P5 | 잔액 검증 | 반영 후 장부 잔액 ≠ 은행 거래 후 잔액이면 **저장·업로드 모두 중단**하고 차이를 보여준다 |
 | P6 | 저장 | 반영 직전 `ledger.json` 을 `history/` 에 스냅샷으로 남기고 새 파일 저장. 통계·요약 생성. 올리기 전에 규격(JSON Schema) 검증 |
@@ -204,7 +213,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 ### 3.2 되돌리기
 
-- `history/` 의 가장 최근 스냅샷으로 `ledger.json` 을 되돌리고, 다시 올린다 (P6~P8).
+- `history/` 의 가장 최근 스냅샷으로 `ledger.json` 을 되돌리고, 다시 올린다 (P6~P8). 스냅샷은 저장할 때마다(반영·회원 변경 등) 생기므로 "마지막 저장"을 되돌린다. 확인을 받고, 지금 장부는 남지 않는다.
 - 되돌린 반영은 `imports` 에서도 빠지므로 같은 파일을 다시 반영할 수 있다.
 
 ### 3.3 그룹 관리
@@ -413,7 +422,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | | argparse + `input()` | 관리 명령어와 애매한 항목 질문 (기존 `app.py` 방식) |
 | | Playwright (Python) + 설치된 Edge (`channel="msedge"`) | 캡처 (P7). 브라우저를 따로 받지 않는다 |
 | | Pillow | 아바타 정사각형 자르기 |
-| | httpx | 관리자 API 호출 |
+| | 표준 라이브러리 urllib | 관리자 API 호출 (`SageLedger/pc_api.py`, 의존성 추가 없음) |
 | | jsonschema | 업로드 전 규격 검증 |
 | | Ruff, pytest | 코드 검사, 단위 테스트 (7.5) |
 | **Cloudflare** | Workers + Static Assets | 서버 없이 API와 화면 제공. `run_worker_first` 는 `/api/*` 에만 적용해 정적 요청이 Worker 사용량에 잡히지 않게 한다 |
@@ -466,7 +475,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 ```
 SageLedger/            # Python 계산 (기존 → JSON 기반으로 전환)
-app.py, pipeline.py    # PC 명령어 (기존 → 반영·관리 명령으로 확장)
+sage.py                # PC 명령어 (SageLedger/pc_commands.py, pc_api.py)
+app.py, pipeline.py    # 엑셀 시절 명령 (이전 때 삭제)
 tests/                 # pytest (가짜 데이터만)
 web/                   # 내부 구조·의존 규칙: .claude/skills/web-conventions
   src/shared/          # server·client 공용 (규격 타입, KST 시간, 금액 포맷)

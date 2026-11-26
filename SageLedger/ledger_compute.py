@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Callable, Optional
@@ -18,10 +18,14 @@ from typing import Callable, Optional
 from .ledger import due_at, ledger_balance, ym_from_index, ym_index, ym_of
 from .models import KakaoTransaction, Member
 from .name_matcher import match_member_deposits
-from .planner import categorize_expense
 
-# 메모 'X' 입금(회비 아님)의 세부내역을 묻는다. 빈 문자열이면 검토로 남긴다.
+# 반영 중 사람에게 묻는 것 (docs/spec.md 3.1 P3). 모두 선택 사항이고, 없으면 검토(reviews)로 남긴다.
+# 메모 'X' 입금(회비 아님)의 세부내역. 빈 문자열이면 검토로 남긴다.
 MemoResolver = Callable[[str, KakaoTransaction], str]
+# 이름으로 못 찾은 입금의 주인: (거래, 그 달 회원 목록, 사유) → 회원ID 또는 None(검토로 남김).
+UnmatchedResolver = Callable[[KakaoTransaction, list[dict], str], Optional[str]]
+# 분류 규칙에 안 걸리는 지출: 거래 → (분류, 다음부터 쓸 키워드) 또는 None(기본 분류).
+CategoryResolver = Callable[[KakaoTransaction], Optional[tuple[str, str]]]
 
 _EXPORTED_AT_RE = re.compile(r"_(\d{14})\d*\.xlsx?$", re.I)
 
@@ -61,6 +65,8 @@ def apply_transactions(
     source_file: str = "",
     resolve_memo: Optional[MemoResolver] = None,
     now: Optional[datetime] = None,
+    resolve_unmatched: Optional[UnmatchedResolver] = None,
+    resolve_category: Optional[CategoryResolver] = None,
 ) -> tuple[dict, ApplyResult]:
     """반영한 새 장부와 결과를 돌려준다. 입력 ledger 는 바꾸지 않는다."""
     exported_at = exported_at_from_filename(source_file) if source_file else None
@@ -75,7 +81,7 @@ def apply_transactions(
         result.reviews.append({"when": when.strftime("%Y-%m-%d %H:%M") if when else None,
                                "name": name, "amount": amount, "reason": reason})
 
-    deposits_by_member = _match(L, transactions, review)
+    deposits_by_member = _match(L, transactions, review, resolve_unmatched)
     monthly_written: dict[str, list] = {}  # 입금월 -> [합계, 마지막 입금일]
     memo_incomes: list[tuple[str, KakaoTransaction]] = []
     result.personal_written = _apply_dues(L, deposits_by_member, monthly_written, memo_incomes,
@@ -89,8 +95,21 @@ def apply_transactions(
         else:
             review(tx.traded_at, member_name, tx.amount, "회비 아닌 입금 (세부내역 미입력)")
 
-    rules = _merged_rules(category_rules, L["group"].get("category_overrides") or {})
-    result.transaction_written = _apply_cashbook(L["cashbook"], transactions, rules,
+    overrides = L["group"].setdefault("category_overrides", {})
+
+    def categorize(tx: KakaoTransaction) -> str:
+        rules = _merged_rules(category_rules, overrides)
+        found = _match_keyword(tx.description, rules)
+        if found is None and resolve_category:
+            answer = resolve_category(tx)
+            if answer:
+                category, keyword = answer
+                if keyword:
+                    overrides[keyword] = category  # 다음부터 자동 분류 (그룹 규칙)
+                return category
+        return found or str(rules.get("default_expense_category", "기타 지출"))
+
+    result.transaction_written = _apply_cashbook(L["cashbook"], transactions, categorize,
                                                  monthly_written, extra_incomes)
 
     L["reviews"] = result.reviews
@@ -116,7 +135,20 @@ def _merged_rules(category_rules: dict, overrides: dict) -> dict:
     return {**category_rules, "expense_keywords": keywords}
 
 
-def _match(L: dict, transactions: list[KakaoTransaction], review) -> dict[str, list]:
+def _owner_key(tx: KakaoTransaction) -> str:
+    return f"{tx.traded_at.isoformat()}|{tx.amount}|{tx.description}"
+
+
+def _match_keyword(description: str, rules: dict) -> Optional[str]:
+    """처음 걸리는 키워드의 분류. 없으면 None."""
+    for keyword, category in (rules.get("expense_keywords") or {}).items():
+        if keyword in (description or ""):
+            return str(category)
+    return None
+
+
+def _match(L: dict, transactions: list[KakaoTransaction], review,
+           resolve_unmatched: Optional[UnmatchedResolver] = None) -> dict[str, list]:
     """일반입금을 그 거래 달에 회원인 사람과 매칭한다. 반환: 회원ID -> 거래 목록."""
     by_month: dict[str, list[KakaoTransaction]] = defaultdict(list)
     for tx in transactions:
@@ -126,14 +158,27 @@ def _match(L: dict, transactions: list[KakaoTransaction], review) -> dict[str, l
         # 가입월 전에 낸 입금도 그 회원 것이다 (가입월부터 칸을 채움). 탈퇴한 뒤의 입금만 제외.
         return not m.get("left") or ym_index(ym) < ym_index(m["left"])
 
+    owners: dict[str, str] = L.setdefault("deposit_owners", {})  # 거래 키 -> 회원ID (PC 전용)
     deposits: dict[str, list[KakaoTransaction]] = defaultdict(list)
     for ym, txs in sorted(by_month.items()):
         active = [m for m in L["members"] if not_left(m, ym)]
         members = [Member(m["name"], 0) for m in active]
         id_by_name = {m["name"]: m["id"] for m in active}
         matched, unmatched = match_member_deposits(txs, members)
+        active_ids = {m["id"] for m in active}
         for tx, reason in unmatched:
-            review(tx.traded_at, "(미매칭)", tx.amount, reason)
+            # 예전에 사람이 정해 준 입금이면 같은 회원으로 (다시 묻지 않음). 겹친 파일을 다시 넣었을 때
+            # 다른 답으로 다른 회원에게 또 채우는 일을 막는다. 이후 중복 칸은 회원별 판정이 거른다.
+            key = _owner_key(tx)
+            chosen = owners.get(key)
+            if chosen is None and resolve_unmatched:
+                chosen = resolve_unmatched(tx, active, reason)
+                if chosen in active_ids:
+                    owners[key] = chosen
+            if chosen in active_ids:
+                deposits[chosen].append(tx)
+            else:
+                review(tx.traded_at, "(미매칭)", tx.amount, reason)
         for member, tx in matched:
             deposits[id_by_name[member.name]].append(tx)
     return deposits
@@ -226,9 +271,10 @@ def _slot_date(slot: dict):
     return slot.get("date_raw")
 
 
-def _apply_cashbook(cashbook: dict, transactions, rules, monthly_written, extra_incomes) -> int:
+def _apply_cashbook(cashbook: dict, transactions, categorize, monthly_written, extra_incomes) -> int:
     entries = cashbook["entries"]
     existing = {(_slot_date(e), e.get("kind"), e.get("category"), e.get("amount")) for e in entries}
+    expense_left = Counter((_slot_date(e), e.get("amount")) for e in entries if e.get("kind") == "지출")
 
     new_entries: list[tuple] = []  # (일자, 구분, 내역, 세부, 금액)
     for ym, (amount, last_dt) in sorted(monthly_written.items()):
@@ -250,11 +296,15 @@ def _apply_cashbook(cashbook: dict, transactions, rules, monthly_written, extra_
                                     f"자동화 {tx.description}", tx.income))
     for tx in ordered:
         if tx.expense > 0:
-            category = categorize_expense(tx.description, rules)
-            if (tx.traded_at.date(), "지출", category, tx.expense) not in existing:
-                detail = (f"자동화 {tx.description}" if tx.description
-                          else f"자동화 출금 {tx.traded_at:%Y-%m-%d}")
-                new_entries.append((tx.traded_at.date(), "지출", category, detail, tx.expense))
+            # 이미 있는 지출은 (일자, 금액) 개수로 판정한다. 분류를 묻기 전에 걸러야
+            # 재실행 때 같은 지출을 또 묻거나, 다른 답으로 두 번 기록하지 않는다.
+            key = (tx.traded_at.date(), tx.expense)
+            if expense_left[key] > 0:
+                expense_left[key] -= 1
+                continue
+            detail = (f"자동화 {tx.description}" if tx.description
+                      else f"자동화 출금 {tx.traded_at:%Y-%m-%d}")
+            new_entries.append((tx.traded_at.date(), "지출", categorize(tx), detail, tx.expense))
     for d, kind, category, detail, amount in extra_incomes:
         if (d, kind, category, amount) not in existing:
             new_entries.append((d, kind, category, detail, amount))

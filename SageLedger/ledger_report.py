@@ -218,5 +218,6 @@ def validate_bundle(bundle: dict) -> None:
     """contracts/bundle.schema.json 에 맞지 않으면 ValueError (업로드 전 검증)."""
     errors = sorted(_bundle_validator().iter_errors(bundle), key=lambda e: list(e.path))
     if errors:
-        lines = [f"- {'/'.join(map(str, e.path)) or '(root)'}: {e.message}" for e in errors[:10]]
+        # 값(이름·금액)이 터미널에 찍히지 않게 위치와 규칙 이름만 남긴다
+        lines = [f"- {'/'.join(map(str, e.path)) or '(root)'}: {e.validator}" for e in errors[:10]]
         raise ValueError("업로드 묶음이 규격과 다릅니다:\n" + "\n".join(lines))

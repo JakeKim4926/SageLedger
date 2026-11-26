@@ -1,0 +1,233 @@
+"""관리자 PC 명령 흐름 (docs/spec.md 3장). 입력은 가짜 콘솔, 업로드는 가짜 클라이언트, 파일은 임시 폴더."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from factories import RULES, deposit, make_ledger, member, tx
+
+from SageLedger import pc_commands as cmd
+from SageLedger.ledger import load_ledger, save_ledger
+from SageLedger.pc_api import UploadError
+
+
+class FakeConsole:
+    def __init__(self, asks=(), secrets=(), confirms=(), chooses=()):
+        self.asks, self.secrets = list(asks), list(secrets)
+        self.confirms, self.chooses = list(confirms), list(chooses)
+        self.said: list[str] = []
+
+    def say(self, text):
+        self.said.append(text)
+
+    def ask(self, prompt):
+        return self.asks.pop(0)
+
+    def secret(self, prompt):
+        return self.secrets.pop(0)
+
+    def confirm(self, prompt):
+        return self.confirms.pop(0)
+
+    def choose(self, prompt, options):
+        return self.chooses.pop(0)
+
+
+class FakeClient:
+    def __init__(self, fail=False):
+        self.calls: list[tuple] = []
+        self.fail = fail
+
+    def put_bundle(self, g, bundle):
+        if self.fail:
+            raise UploadError("업로드 실패 500")
+        self.calls.append(("bundle", g, bundle))
+
+    def put_avatar(self, g, member_id, png):
+        self.calls.append(("avatar", g, member_id))
+
+    def set_password(self, g, password):
+        self.calls.append(("password", g, password))
+
+
+TXS = [deposit("2026-01-10T10:00", "회원일", 20000, balance=120000),
+       tx("2026-01-31T00:00", 50, "예금이자", balance=120050)]
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "category_rules.yml").write_text(
+        json.dumps({**RULES, "categories": ["식비", "교통비", "기타"]}, ensure_ascii=False), encoding="utf-8")
+    save_ledger(make_ledger([member("m01", "회원일"), member("m02", "회원이")], opening=100000),
+                tmp_path / "data" / "test" / "ledger.json")
+    return tmp_path
+
+
+def context(root, console, client=None, txs=TXS):
+    return cmd.Context(root=root, console=console, client=client, now=lambda: datetime(2026, 2, 1, 9),
+                       load_transactions=lambda path, pw: list(txs))
+
+
+def ledger_of(root):
+    return load_ledger(root / "data" / "test" / "ledger.json")
+
+
+def bundles(client):
+    return [c for c in client.calls if c[0] == "bundle"]
+
+
+FILE = Path("카카오뱅크_거래내역_N0_20260201090000.xlsx")
+
+
+def test_apply_saves_and_uploads_once(root):
+    client = FakeClient()
+    assert cmd.apply(context(root, FakeConsole(confirms=[True]), client), "test", FILE)
+    assert ledger_of(root)["dues"]["deposits"]["m01"] == {"2026-01": {"date": "2026-01-10", "amount": 20000}}
+    assert len(bundles(client)) == 1 and bundles(client)[0][2]["group"]["id"] == "test"
+    assert (root / "data" / "test" / "history").exists()  # 반영 직전 스냅샷
+
+    console = FakeConsole()
+    assert not cmd.apply(context(root, console, client), "test", FILE)  # 같은 파일 다시
+    assert len(bundles(client)) == 1 and "이미 반영한 파일" in console.said[-1]
+
+
+def test_apply_balance_mismatch_errors_without_saving(root):
+    client, before = FakeClient(), ledger_of(root)
+    txs = [deposit("2026-01-10T10:00", "회원일", 20000, balance=999)]
+    with pytest.raises(cmd.CommandError, match="저장·업로드를 중단"):
+        cmd.apply(context(root, FakeConsole(), client, txs), "test", FILE)
+    assert ledger_of(root) == before and client.calls == []
+
+
+def test_apply_cancel_does_not_save(root):
+    client, console, before = FakeClient(), FakeConsole(confirms=[False]), ledger_of(root)
+    assert not cmd.apply(context(root, console, client), "test", FILE)
+    assert ledger_of(root) == before and client.calls == [] and "취소했어요" in console.said[-1]
+
+
+def test_apply_with_nothing_new_does_not_save(root):
+    client = FakeClient()
+    cmd.apply(context(root, FakeConsole(confirms=[True]), client), "test", FILE)
+    console = FakeConsole()
+    assert not cmd.apply(context(root, console, client), "test", Path("겹친_20260202090000.xlsx"))
+    assert len(bundles(client)) == 1 and "새로 반영할 거래가 없어요" in console.said[-1]
+
+
+def test_apply_asks_owner_and_category(root):
+    txs = [deposit("2026-01-10T10:00", "엄마이름", 20000, balance=120000),
+           tx("2026-01-12T10:00", -8000, "일반이체", "OO택시", balance=112000)]
+    console = FakeConsole(chooses=[1, 1], asks=["택시"], confirms=[True])  # 회원이 / 교통비 / 키워드
+    cmd.apply(context(root, console, None, txs), "test", FILE)
+    saved = ledger_of(root)
+    assert saved["dues"]["deposits"]["m02"] == {"2026-01": {"date": "2026-01-10", "amount": 20000}}
+    assert saved["group"]["category_overrides"] == {"택시": "교통비"}
+
+
+def test_upload_failure_keeps_saved_ledger(root):
+    with pytest.raises(cmd.CommandError):
+        cmd.apply(context(root, FakeConsole(confirms=[True]), FakeClient(fail=True)), "test", FILE)
+    assert "m01" in ledger_of(root)["dues"]["deposits"]  # 저장은 됐고 업로드만 실패
+
+
+def test_undo_restores_previous_and_same_file_can_be_reapplied(root):
+    client = FakeClient()
+    cmd.apply(context(root, FakeConsole(confirms=[True]), client), "test", FILE)
+    cmd.undo(context(root, FakeConsole(confirms=[True]), client), "test")
+    assert ledger_of(root)["dues"]["deposits"] == {} and ledger_of(root)["imports"] == []
+    assert cmd.apply(context(root, FakeConsole(confirms=[True]), client), "test", FILE)  # 명세 3.2
+    assert len(bundles(client)) == 3
+
+
+def test_undo_can_be_cancelled(root):
+    cmd.apply(context(root, FakeConsole(confirms=[True]), None), "test", FILE)
+    after = ledger_of(root)
+    cmd.undo(context(root, FakeConsole(confirms=[False]), None), "test")
+    assert ledger_of(root) == after
+
+
+def test_member_lifecycle(root):
+    client = FakeClient()
+    cmd.member_add(context(root, FakeConsole(), client), "test", "회원삼", "취직", "2026-02")
+    cmd.member_status(context(root, FakeConsole(), client), "test", "회원삼", "미취직", "2026-05")
+    cmd.member_rename(context(root, FakeConsole(), client), "test", "m03", "회원셋")
+    console = FakeConsole(confirms=[True], secrets=["new-group-password", "new-group-password"])
+    cmd.member_leave(context(root, console, client), "test", "회원셋", "2026-08")
+    m = ledger_of(root)["members"][-1]
+    assert (m["id"], m["name"], m["joined"], m["left"]) == ("m03", "회원셋", "2026-02", "2026-08")
+    assert m["status_history"] == [{"from": "2026-02", "status": "취직"},
+                                   {"from": "2026-05", "status": "미취직"}]
+    assert ("password", "test", "new-group-password") in client.calls
+    assert len(bundles(client)) == 4  # 변경마다 업로드
+
+
+@pytest.mark.parametrize("call, error", [
+    (lambda ctx: cmd.member_add(ctx, "test", "회원일", "취직", "2026-02"), "같은 이름"),
+    (lambda ctx: cmd.member_rename(ctx, "test", "m02", "회원일"), "같은 이름"),
+    (lambda ctx: cmd.member_rename(ctx, "test", "m02", "  "), "비어"),
+    (lambda ctx: cmd.upload(ctx, "BAD/ID"), "그룹 ID"),
+    (lambda ctx: cmd.member_add(ctx, "test", "회원삼", "백수", "2026-02"), "알 수 없는 상태"),
+    (lambda ctx: cmd.member_status(ctx, "test", "없는사람", "취직", "2026-02"), "찾을 수 없습니다"),
+    (lambda ctx: cmd.member_leave(ctx, "test", "회원일", "2026-2"), "YYYY-MM"),
+])
+def test_member_input_errors(root, call, error):
+    with pytest.raises(cmd.CommandError, match=error):
+        call(context(root, FakeConsole(), FakeClient()))
+
+
+def test_group_new_registers_password(root):
+    client = FakeClient()
+    console = FakeConsole(secrets=["group-password-1", "group-password-1"])
+    cmd.group_new(context(root, console, client), "newg", "새 모임", {"일반": 30000}, "2026-12", 5000)
+    saved = load_ledger(root / "data" / "newg" / "ledger.json")
+    assert saved["group"]["dues_tiers"] == [{"from": "2026-12", "tiers": {"일반": 30000}}]
+    assert saved["cashbook"]["opening_balance"] == 5000
+    assert ("password", "newg", "group-password-1") in client.calls
+
+
+def test_group_new_rejects_mismatched_password(root):
+    console = FakeConsole(secrets=["group-password-1", "group-password-2"])
+    with pytest.raises(cmd.CommandError, match="다릅니다"):
+        cmd.group_new(context(root, console, FakeClient()), "newg", "새 모임", {"일반": 30000}, "2026-12", 0)
+    assert not (root / "data" / "newg").exists()
+
+
+def test_member_avatar_is_cropped_and_flagged(root, tmp_path):
+    from PIL import Image
+
+    Image.new("RGB", (400, 300), "white").save(tmp_path / "photo.jpg")
+    client = FakeClient()
+    cmd.member_avatar(context(root, FakeConsole(), client), "test", "회원일", tmp_path / "photo.jpg")
+    with Image.open(root / "data" / "test" / "avatars" / "m01.png") as im:
+        assert im.size == (256, 256)
+    assert ("avatar", "test", "m01") in client.calls
+    members = {m["id"]: m for m in bundles(client)[-1][2]["members"]}
+    assert members["m01"]["has_avatar"] and not members["m02"]["has_avatar"]
+
+
+def test_no_upload_mode_skips_upload(root):
+    console = FakeConsole(confirms=[True])
+    assert cmd.apply(context(root, console, None), "test", FILE)
+    assert any("건너뛰었어요" in s for s in console.said)
+
+
+def test_ledger_group_id_must_match_folder(root):
+    ledger = ledger_of(root)
+    ledger["group"]["id"] = "other"
+    save_ledger(ledger, root / "data" / "test" / "ledger.json")
+    with pytest.raises(cmd.CommandError, match="폴더 이름"):
+        cmd.upload(context(root, FakeConsole(), FakeClient()), "test")
+
+
+@pytest.mark.parametrize("url, ok", [("https://ledger.example.com", True), ("http://localhost:8787", True),
+                                     ("http://ledger.example.com", False)])
+def test_upload_client_requires_https(url, ok):
+    from SageLedger.pc_api import UploadClient
+
+    if ok:
+        UploadClient(url, "token")
+    else:
+        with pytest.raises(UploadError, match="https"):
+            UploadClient(url, "token")

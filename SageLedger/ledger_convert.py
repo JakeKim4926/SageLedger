@@ -18,6 +18,8 @@ from typing import Optional
 
 from openpyxl import load_workbook
 
+from .config import DEFAULT_DUES
+from .config_loader import load_yaml
 from .decryptor import ensure_readable_excel
 from .excel_writer import REVIEW_SHEET
 from .ledger import SCHEMA_VERSION, due_at, signed_amount, ym_from_index, ym_index
@@ -210,3 +212,12 @@ def convert(group_id: str, ledger_path: str | Path, read_pw: Optional[str], mapp
         1 for m in members
         if any(s.get("amount") != due_at(ledger, m, ym) for ym, s in deposits.get(m["id"], {}).items()))
     return ledger, check
+
+
+def roster_and_tiers(groups_yml: str | Path, group: str) -> tuple[list[dict], dict[str, int]]:
+    """config/groups.yml → (명단 [{name, status}], 회비 규칙 {상태: 금액}). 변환 때만 쓴다."""
+    data = load_yaml(groups_yml)
+    tiers = {**DEFAULT_DUES, **(data.get("dues") or {})}
+    roster = [{"name": str(m["name"]).strip(), "status": str(m.get("status", "취직")).strip()}
+              for m in data["groups"][group]["members"]]
+    return roster, tiers

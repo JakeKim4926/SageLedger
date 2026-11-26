@@ -87,7 +87,8 @@ These guidelines are working if:
 
 | 경로 | 내용 |
 |---|---|
-| `SageLedger/`, `app.py`, `pipeline.py` | Python 계산·관리 (엑셀 시절 코드 → JSON 기반으로 전환 중) |
+| `SageLedger/`, `sage.py` | Python 계산·관리. `sage.py` 가 웹 전환 후 PC 명령어 (`ledger*.py`, `pc_*.py`) |
+| `app.py`, `pipeline.py` | 엑셀 시절 명령 (이전 때까지 매달 정리에 사용, 이후 삭제) |
 | `web/` | Worker(Hono) + React 화면 (예정) |
 | `contracts/` | Python·TypeScript 공용 데이터 규격 (예정) |
 | `docs/spec.md` | 기능명세 |
@@ -105,6 +106,7 @@ These guidelines are working if:
 ## 명령
 
 - Python: `uv sync`, `uv run pytest`, `uv run ruff check .` (Ruff 는 웹 전환 후 새로 쓴 코드만 검사, `pyproject.toml` 의 include)
+- PC 명령어: `uv run python sage.py --help` (반영·되돌리기·업로드·그룹·회원 관리)
 - 실제 데이터 회귀: `ledger-regression` 스킬 (로컬 전용)
 - 웹: `cd web && npm install` (처음 한 번), `npm run check` (tsc + ESLint + Vitest), `npm run dev`
 

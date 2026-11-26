@@ -12,6 +12,7 @@ dependencies = [
     "pywinauto>=0.6.9",
     "pywin32>=312",
     "jsonschema>=4.23",
+    "pillow>=12.2.0,<13",
 ]
 
 [tool.uv]
@@ -21,7 +22,7 @@ package = false
 line-length = 110
 target-version = "py311"
 # 웹 전환 후 새로 쓰는 코드만 검사한다. 엑셀 시절 코드는 이전(명세 10장 6단계) 때 정리·삭제한다.
-include = ["SageLedger/ledger*.py", "tests/**/*.py", "scripts/**/*.py"]
+include = ["SageLedger/ledger*.py", "SageLedger/pc_*.py", "sage.py", "tests/**/*.py", "scripts/**/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
@@ -31,7 +32,6 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
-    "pillow>=12.2.0",
     "pytest>=8.3",
     "ruff>=0.8",
 ]
