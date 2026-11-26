@@ -1,0 +1,322 @@
+/*
+ * SageLedger 디자인 토큰 — 시안의 유일한 기준.
+ * 색은 A·B 공통 (design/foundations/01-color.md).
+ * data-direction 은 글꼴·모서리·여백·밀도·아바타 크기만 바꿔요.
+ * c = 확정안(기본). a·b 는 Phase 2 비교용으로 남겨 둔 값이에요.
+ * 컴포넌트에는 색·글꼴·간격 값을 직접 쓰지 않고 이 토큰(Tailwind 유틸리티)만 써요.
+ */
+@import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+@import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
+
+@theme static {
+  /* ── 색 (공통) ───────────────────────────── */
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: #ffffff;           /* white — 모든 바탕 */
+  --color-fg: #1d1e20;           /* ink-900 — 본문, 잔액 */
+  --color-fg-muted: #5e6066;     /* gray-600 — 보조 글자 */
+  --color-fg-subtle: #8b8d92;    /* gray-500 — 3순위·비활성 */
+  --color-ink: #1d1e20;          /* ink-900 — 주 버튼, 선택 */
+  --color-ink-hover: #36383c;    /* ink-700 */
+  --color-ink-press: #0b0b0c;    /* ink-950 */
+  --color-on-ink: #ffffff;
+  --color-line: #e5e5e2;         /* line-200 */
+  --color-line-strong: #cdcdc9;  /* line-300 실버 */
+  --color-control: #8b8d92;      /* 입력 테두리, 마우스 올림 선 */
+  --color-gold: #876619;         /* gold-700 — 글자·아이콘·포커스 */
+  --color-gold-line: #a9853a;    /* gold-500 — 선·선택 표시·로고 */
+  --color-gold-tint: #fbf6e8;    /* gold-50 — 내 이름 강조 바탕(유일한 골드 면) */
+  --color-warn: #b3261e;         /* warn-700 */
+  --color-warn-line: #f2c4be;    /* warn-200 */
+  --color-warn-tint: #fdf1ef;    /* warn-50 — 미납 칸 */
+  --color-scrim: rgb(29 30 32 / 0.4);
+
+  /* ── 글꼴 (A 기본) ───────────────────────── */
+  --font-*: initial;
+  --font-sans: "Wanted Sans Variable", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+
+  /* ── 글자 단계 (A, 모바일) — PC·B 값은 아래에서 덮어씀 ── */
+  --text-*: initial;
+  --text-display: 2.125rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 800;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.875rem;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 700;
+  --text-card: 1.0625rem;
+  --text-card--line-height: 1.5rem;
+  --text-card--font-weight: 700;
+  --text-amount: 1.125rem;
+  --text-amount--line-height: 1.5rem;
+  --text-amount--font-weight: 700;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-table: 0.8125rem;
+  --text-table--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  /* 칸 안 보조 줄 (부모 글자 크기에 비례) */
+  --text-sub: 0.86em;
+  --text-sub--line-height: 1.1;
+  /* 큰 금액 뒤 "원" */
+  --text-unit: 0.5em;
+  /* S9 캡처 전용 (고정 1200px, 폰에서 약 1/3 크기로 보임) */
+  --text-cap-title: 2.5rem;
+  --text-cap-title--line-height: 3rem;
+  --text-cap-num: 3rem;
+  --text-cap-num--line-height: 3.5rem;
+  --text-cap-label: 2rem;
+  --text-cap-label--line-height: 2.5rem;
+  --text-cap-unpaid: 2.5rem;
+  --text-cap-unpaid--line-height: 3.25rem;
+  --text-cap-cell: 1.25rem;
+  --text-cap-cell--line-height: 1.75rem;
+  /* 총계 행: 13열에 원 단위 금액이 들어가도록 한 단계 작게 (넘치면 자동 축소) */
+  --text-cap-total: 1.125rem;
+  --text-cap-total--line-height: 1.5rem;
+
+  /* ── 모서리 (A) ──────────────────────────── */
+  --radius-*: initial;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --radius-full: 9999px;
+
+  /* ── 그림자: 떠 있는 요소(시트·드롭다운·툴팁)만 ── */
+  --shadow-*: initial;
+  --shadow-overlay: 0 8px 24px rgb(29 30 32 / 0.1);
+
+  --animate-*: initial;
+}
+
+/* ── 배치·밀도 토큰 (A, 모바일) ───────────────── */
+:root {
+  --sl-content-max: 1400px;
+  --sl-prose-max: 680px;
+  --sl-topbar-h: 56px;
+  --sl-tabbar-h: 60px;
+  --sl-touch: 44px;
+  --sl-pad-page: 20px;
+  --sl-pad-card: 20px;
+  --sl-gap-section: 28px;
+  --sl-gap-block: 16px;
+  --sl-row-h: 44px;
+  --sl-col-month: 56px;
+  --sl-col-member: 68px;
+  --sl-col-total: 88px;
+  --sl-avatar-head: 32px;
+  --sl-avatar-list: 40px;
+  --sl-icon-stroke: 1.8;
+  --sl-capture-w: 1200px;
+  --sl-capture-max-h: 1440px;
+  --sl-cap-pad: 48px;
+  --sl-cap-gap: 40px;
+  --sl-cap-row-h: 44px;
+  --sl-cap-col-month: 72px;
+  --sl-cap-col-member: 76px;
+  --sl-cap-col-total: 104px;
+  --sl-cap-avatar: 36px;
+  --sl-duration: 150ms;
+  --sl-duration-sheet: 240ms;
+  --sl-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 태블릿: 잔액 숫자만 PC 크기 */
+@media (min-width: 48rem) {
+  :root {
+    --text-display: 3rem;
+    --text-display--line-height: 3.5rem;
+  }
+}
+
+/* A · PC */
+@media (min-width: 64rem) {
+  :root {
+    --text-title: 1.75rem;
+    --text-title--line-height: 2.25rem;
+    --text-card: 1.125rem;
+    --text-card--line-height: 1.625rem;
+    --text-amount: 1.25rem;
+    --text-amount--line-height: 1.75rem;
+    --text-body: 1rem;
+    --text-body--line-height: 1.625rem;
+    --text-table: 0.875rem;
+    --text-table--line-height: 1.25rem;
+    --sl-topbar-h: 64px;
+    --sl-pad-page: 32px;
+    --sl-pad-card: 28px;
+    --sl-gap-section: 40px;
+    --sl-gap-block: 20px;
+    --sl-row-h: 48px;
+    --sl-col-month: 68px;
+    --sl-col-member: 96px;
+    --sl-col-total: 108px;
+    --sl-avatar-head: 40px;
+  }
+}
+
+/* B · 모바일 */
+[data-direction="b"] {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --text-display: 2rem;
+  --text-display--line-height: 2.375rem;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 500;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 600;
+  --text-card: 0.9375rem;
+  --text-card--line-height: 1.375rem;
+  --text-card--font-weight: 600;
+  --text-amount--font-weight: 500;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-table: 0.8125rem;
+  --text-table--line-height: 1.125rem;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-pill: 4px;
+  --sl-pad-page: 16px;
+  --sl-pad-card: 0px;
+  --sl-gap-section: 20px;
+  --sl-gap-block: 12px;
+  --sl-row-h: 40px;
+  --sl-col-member: 60px;
+  --sl-avatar-head: 24px;
+  --sl-avatar-list: 28px;
+  --sl-icon-stroke: 1.5;
+  --sl-cap-row-h: 40px;
+  --sl-cap-avatar: 28px;
+}
+
+@media (min-width: 48rem) {
+  [data-direction="b"] {
+    --text-display: 2.75rem;
+    --text-display--line-height: 3.25rem;
+  }
+}
+
+/* B · PC */
+@media (min-width: 64rem) {
+  [data-direction="b"] {
+    --text-title: 1.5rem;
+    --text-title--line-height: 2rem;
+    --text-card: 1rem;
+    --text-card--line-height: 1.5rem;
+    --text-amount: 1.25rem;
+    --text-amount--line-height: 1.75rem;
+    --text-body: 0.9375rem;
+    --text-body--line-height: 1.5rem;
+    --text-table: 0.875rem;
+    --text-table--line-height: 1.25rem;
+    --sl-pad-page: 32px;
+    --sl-gap-section: 28px;
+    --sl-gap-block: 16px;
+    --sl-row-h: 40px;
+    --sl-col-member: 96px;
+    --sl-avatar-head: 24px;
+  }
+}
+
+/* 확정안(C) · 모바일 — B의 표 밀도 + A의 둥근 모서리(기본값 그대로) + Pretendard, 잔액 700 */
+[data-direction="c"] {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --text-display: 2rem;
+  --text-display--line-height: 2.375rem;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 700;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 700;
+  --text-card: 1rem;
+  --text-card--line-height: 1.5rem;
+  --text-card--font-weight: 700;
+  --text-amount--font-weight: 600;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-table: 0.8125rem;
+  --text-table--line-height: 1.125rem;
+  --sl-pad-page: 16px;
+  --sl-pad-card: 16px;
+  --sl-gap-section: 20px;
+  --sl-gap-block: 12px;
+  --sl-row-h: 40px;
+  --sl-col-member: 60px;
+  --sl-avatar-head: 24px;
+  --sl-cap-row-h: 40px;
+  --sl-cap-avatar: 28px;
+}
+
+@media (min-width: 48rem) {
+  [data-direction="c"] {
+    --text-display: 2.75rem;
+    --text-display--line-height: 3.25rem;
+  }
+}
+
+/* 확정안(C) · PC */
+@media (min-width: 64rem) {
+  [data-direction="c"] {
+    --text-title: 1.5rem;
+    --text-title--line-height: 2rem;
+    --text-card: 1.0625rem;
+    --text-card--line-height: 1.5rem;
+    --text-amount: 1.25rem;
+    --text-amount--line-height: 1.75rem;
+    --text-body: 0.9375rem;
+    --text-body--line-height: 1.5rem;
+    --text-table: 0.875rem;
+    --text-table--line-height: 1.25rem;
+    --sl-pad-page: 32px;
+    --sl-pad-card: 20px;
+    --sl-gap-section: 28px;
+    --sl-gap-block: 16px;
+    --sl-row-h: 40px;
+    --sl-col-member: 96px;
+    --sl-avatar-head: 24px;
+  }
+}
+
+/* ── 기본 ─────────────────────────────────── */
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    margin: 0;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
