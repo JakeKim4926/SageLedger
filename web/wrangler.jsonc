@@ -1,0 +1,28 @@
+{
+  // SageLedger 웹 (docs/spec.md 7장). 비밀값은 `wrangler secret put` 으로 넣는다:
+  //   AUTH_SALT, ADMIN_HASH, SESSION_KEY, UPLOAD_TOKEN_HASH (모두 hex). 로컬은 .dev.vars (git 제외).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sageledger",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    // API 만 Worker 를 먼저 거친다. 정적 파일 요청은 Worker 사용량에 잡히지 않는다.
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    // 배포 전에 `wrangler kv namespace create LEDGER` 로 만든 id 로 바꾼다.
+    { "binding": "LEDGER", "id": "local-only" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "LOGIN_GUARD", "class_name": "LoginGuard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LoginGuard"] }],
+  "vars": {
+    "AUTH_ITERATIONS": "20000",
+    "MAX_FAILS": "5",
+    "FAIL_WINDOW_SEC": "900",
+    "BLOCK_SEC": "900",
+    "SESSION_TTL_SEC": "604800"
+  }
+}

@@ -144,12 +144,14 @@ PC가 올리는 단위는 **그룹별 KV 값 하나**다. 장부·통계·요약
 | `summary` | 월말 정산 요약 (4.4) |
 | `stats` | 통계용 집계 (4.5) |
 | `rules` | `rules.md` 본문 |
+| `review_count` | 마지막 반영에서 사람이 봐야 하는 항목 수 (관리자 대시보드 A1). 항목 내용은 PC 에만 둔다 |
 | `last_import` | 마지막 반영 파일의 내보내기 시각, 마지막 거래 시각, 은행 잔액 (공유 버튼 상태 판단용) |
 
-PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `reviews`, `meta`, `status_history`)은 묶음에 넣지 않는다.
+PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `reviews` 의 내용, `meta`, `status_history`)은 묶음에 넣지 않는다.
 
 - 업로드 순서: 캡처 이미지(`capture`) → 묶음. 묶음이 마지막이라, 묶음이 보이면 그에 맞는 캡처도 이미 올라가 있다.
-- 묶음에는 `schema_version` 이 있다. 규격 검증은 PC가 올리기 전에 하고, Worker는 `schema_version` 과 크기만 확인한다.
+- 묶음에는 `schema_version` 이 있다. 규격 검증은 PC가 올리기 전에 하고, Worker는 `schema_version`·크기·그룹 ID 만 확인한다.
+- 첫 배포 전에는 필드를 바꿔도 `schema_version` 1 을 유지한다 (예: `review_count` 추가). 배포 후 호환되지 않는 변경부터 올린다 (`contract-change` 스킬).
 
 ### 2.4 Cloudflare 저장소
 
@@ -238,7 +240,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 |---|---|
 | 비밀번호 입력 | 아이디 없이 비밀번호 하나. 그룹 비밀번호면 그 그룹 장부로, 관리자 비밀번호면 관리자 대시보드로 이동 |
 | 세션 | 서명된 쿠키 (HttpOnly, Secure, SameSite=Strict), 7일 유지. 쿠키에 그 그룹 비밀번호 해시의 지문을 넣어, 비밀번호를 바꾸면 기존 쿠키가 자동으로 무효가 된다 |
-| 무차별 대입 차단 | 같은 IP에서 15분 안에 5회 틀리면 15분 차단 (Durable Object) |
+| 무차별 대입 차단 | 같은 IP(IPv6 는 /64 대역)에서 15분 안에 5회 틀리면 15분 차단 (Durable Object). 로그인 요청은 JSON·같은 출처·1KB 이하만 받는다 (다른 사이트가 방문자 IP 를 차단시키지 못하게) |
 | 로그아웃 | 쿠키 삭제 |
 
 ### 4.2 그룹 장부 화면 (그룹 비밀번호 또는 관리자)
@@ -304,9 +306,11 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 - 활성화 시각 기본값: 대상 월 **말일 00:00** (열린 질문 Q5).
 - "언제 내보낸 거래내역인지"는 카카오뱅크 파일명의 내보내기 시각(`카카오뱅크_거래내역_<계좌>_<YYYYMMDDHHMMSS..>.xlsx`)으로 판단하고, `imports[].exported_at` 에 저장한다.
-- 상태는 서버가 판단한다. 화면의 타이머는 브라우저 안에서만 돌고, 매초 서버에 묻지 않는다. 시각이 되었을 때 한 번만 상태를 다시 받아온다. 활성화 전에는 캡처 이미지와 요약을 내려주지 않는다.
+- 상태는 서버가 판단한다. 화면의 타이머는 브라우저 안에서만 돌고, 매초 서버에 묻지 않는다. 시각이 되었을 때 한 번만 상태를 다시 받아온다. 공유 API(`/api/admin/groups/:id/share`)는 전송 가능·완료일 때만 요약 문구와 캡처를 내준다 (말일 전 실수로 보내는 것 방지). 그룹 화면용 묶음(`GET /api/groups/:id`)에는 요약 수치가 그대로 들어 있다 — 회원이 이미 보는 같은 데이터라 숨기지 않는다.
 - 관리자 대시보드(A1)에 그룹별 상태(잠김 / 반영 필요 / 전송 가능 / 완료)를 같은 방식으로 표시한다.
 - 같은 달을 다시 반영하면(되돌리기 후 재반영 등) 요약도 새로 만들고, 상태는 "전송 가능"으로 돌아간다.
+- 지난달을 완료한 뒤에는 이번 달 말일까지 "지난달 완료 + 다시 보내기"를 계속 보여주고, 이번 달 공유가 열리는 시각(`next_opens_at`)을 같이 내려준다 (화면은 그 시각으로 카운트다운).
+- 판단 규칙 (`web/src/server/services/shareState.ts`): 이번 달 말일 전이면 묶음이 지난달 것일 때 지난달을 보고, 지난달보다 오래됐으면(지난달을 반영하지 않음) 지난달 반영 필요, 이번 달 것이거나 묶음이 없으면 이번 달 잠김. 말일 전에 이번 달 거래로 반영하면 지난달 공유 기회가 사라지므로, 지난달을 보낸 뒤에 반영한다. 말일 이후면 이번 달을 본다. 보는 달이 완료 표시와 같은 내보내기 시각이면 완료, 그 달 묶음이 말일 이후에 내보낸 것이면 전송 가능, 아니면 반영 필요.
 
 ### 4.5 통계 페이지
 
@@ -422,7 +426,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | | Recharts | T2~T9 차트 |
 | | ExcelJS | W8 엑셀 내려받기 (브라우저에서 생성) |
 | | marked + DOMPurify | W7 회칙 렌더링, 위험한 HTML 제거 |
-| | tsc, ESLint, Vitest + `@cloudflare/vitest-pool-workers` | 타입·코드 검사, 실제 Workers 환경에서 API·인증·공유 상태 테스트 |
+| | tsc, ESLint, Vitest + `@cloudflare/vitest-plugin` | 타입·코드 검사, 실제 Workers 환경에서 API·인증·공유 상태 테스트 |
 | **공통** | JSON Schema (`contracts/`) | Python과 TypeScript가 같은 데이터 규격을 쓴다 |
 배포는 수동 (`wrangler deploy`). CI(GitHub Actions)는 나중에 필요해지면 붙인다.
 
@@ -445,7 +449,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | `GET /api/groups/:id` | 그룹 쿠키 또는 관리자 쿠키 | 그룹 묶음 (장부, 통계, 회칙) |
 | `GET /api/groups/:id/avatars/:memberId` | 그룹 쿠키 또는 관리자 쿠키 | 아바타 |
 | `GET /api/admin/dashboard` | 관리자 쿠키 | A1 |
-| `GET /api/admin/groups/:id/share` | 관리자 쿠키 | 공유 상태, (전송 가능일 때만) 요약 문구와 캡처 |
+| `GET /api/admin/groups/:id/share` | 관리자 쿠키 | 공유 상태(`next_opens_at` 포함), 전송 가능·완료일 때만 요약 문구 |
+| `GET /api/admin/groups/:id/share/capture` | 관리자 쿠키 | 캡처 이미지 (전송 가능·완료일 때만) |
 | `POST /api/admin/groups/:id/share/done` | 관리자 쿠키 | 공유 완료 표시 |
 | `PUT /api/pc/groups/:id/capture` | 업로드 토큰 | 캡처 업로드 (묶음보다 먼저) |
 | `PUT /api/pc/groups/:id` | 업로드 토큰 | 그룹 묶음 업로드 (`schema_version`·크기 확인) |
@@ -468,7 +473,7 @@ web/                   # 내부 구조·의존 규칙: .claude/skills/web-conven
   src/client/          # React 화면 (S1~S9)
   src/server/          # Hono API (routes → services → storage)
   src/durable-objects/ # 로그인 차단
-  tests/               # Vitest
+  test/                # Vitest (실제 Workers 런타임)
   wrangler.jsonc
   package.json
 contracts/
@@ -489,7 +494,7 @@ docs/spec.md
 | 웹 (Vitest, Workers 환경) | 인증, 다른 그룹 차단(403), 로그인 차단, 공유 버튼 상태 전이, 금액·날짜 포맷 | 계산 |
 | 배포 후 | 확인 목록을 손으로 한 번 (로그인 → 조회 → 다른 그룹 차단) | 브라우저 자동화 E2E 는 만들지 않음 |
 
-커밋 훅에는 빠른 검사(Ruff, pytest)만 붙인다. 실제 데이터 회귀는 계산 로직을 바꿨을 때 손으로 돌린다.
+커밋 훅: 개인정보 검사 → Ruff·pytest → (`web/`·`contracts/` 가 바뀐 커밋만) `npm run check`. 실제 데이터 회귀는 계산 로직을 바꿨을 때 손으로 돌린다.
 
 ---
 
@@ -509,6 +514,7 @@ docs/spec.md
 - `CF-Connecting-IP` 를 Cloudflare가 덮어쓰는지
 - 폰에서 Web Share로 카톡에 이미지가 원본 화질로 가는지
 - Playwright + Edge로 캡처 화면이 글꼴까지 제대로 찍히는지
+- 관리자 대시보드(그룹마다 묶음 전체를 읽음)가 CPU 10ms 안에 들어오는지 (실제 크기 묶음 3개 기준, 넘으면 대시보드용 요약 키를 따로 둔다)
 
 ---
 

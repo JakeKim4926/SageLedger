@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "generated_at", "group", "members", "dues", "cashbook",
-               "unpaid", "summary", "stats", "rules", "last_import"],
+               "unpaid", "summary", "stats", "rules", "review_count", "last_import"],
   "properties": {
     "schema_version": {"const": 1},
     "generated_at": {"type": "string", "description": "만든 시각 (KST, ISO)"},
@@ -153,6 +153,7 @@
       }
     },
     "rules": {"type": "string", "description": "회칙·공지 마크다운"},
+    "review_count": {"type": "integer", "minimum": 0, "description": "마지막 반영에서 사람이 봐야 하는 항목 수 (관리자 대시보드)"},
     "last_import": {
       "oneOf": [
         {"type": "null"},

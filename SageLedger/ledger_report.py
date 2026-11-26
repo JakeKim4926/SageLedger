@@ -200,6 +200,7 @@ def build_bundle(ledger: dict, rules_md: str, as_of: datetime,
         "summary": month_summary(ledger),
         "stats": stats(ledger, stats_through, through),
         "rules": rules_md,
+        "review_count": len(ledger.get("reviews") or []),
         "last_import": ({"exported_at": last_import.get("exported_at"),
                          "last_tx": last_import["last_tx"],
                          "bank_balance": last_import.get("bank_balance")}

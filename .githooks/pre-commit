@@ -1,5 +1,6 @@
 #!/bin/sh
-# 커밋 전 검사: 개인정보·비밀값 차단 → 빠른 코드 검사(Ruff, pytest). 설치: git config core.hooksPath .githooks
+# 커밋 전 검사: 개인정보·비밀값 차단 → Python(Ruff, pytest) → 웹(tsc, ESLint, Vitest; web/·contracts/ 가 바뀐 때만).
+# 설치: git config core.hooksPath .githooks
 root=$(git rev-parse --show-toplevel)
 if ! command -v uv >/dev/null 2>&1; then
   echo "[커밋 검사] uv 가 없어 검사를 할 수 없습니다. 커밋을 막습니다." >&2
@@ -9,3 +10,12 @@ uv run --no-project --quiet python "$root/scripts/check_private.py" || exit 1
 cd "$root" || exit 1
 uv run --quiet ruff check . || { echo "[커밋 검사] Ruff 실패" >&2; exit 1; }
 uv run --quiet pytest -q -p no:cacheprovider >/dev/null || { echo "[커밋 검사] pytest 실패 (uv run pytest 로 확인)" >&2; exit 1; }
+
+if git diff --cached --name-only | grep -qE '^(web|contracts)/'; then
+  if [ ! -d "$root/web/node_modules" ]; then
+    echo "[커밋 검사] web/node_modules 가 없습니다. cd web && npm install 후 다시 커밋하세요." >&2
+    exit 1
+  fi
+  (cd "$root/web" && npm run --silent check >/dev/null 2>&1) || {
+    echo "[커밋 검사] 웹 검사 실패 (cd web && npm run check 로 확인)" >&2; exit 1; }
+fi

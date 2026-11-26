@@ -106,7 +106,7 @@ These guidelines are working if:
 
 - Python: `uv sync`, `uv run pytest`, `uv run ruff check .` (Ruff 는 웹 전환 후 새로 쓴 코드만 검사, `pyproject.toml` 의 include)
 - 실제 데이터 회귀: `ledger-regression` 스킬 (로컬 전용)
-- 웹 (생긴 뒤): `cd web && npm test`, `npm run dev`
+- 웹: `cd web && npm install` (처음 한 번), `npm run check` (tsc + ESLint + Vitest), `npm run dev`
 
 ## 작업 규칙
 

@@ -37,7 +37,7 @@ web/
       lib/
         api.ts           #   모든 API 호출
       styles/tokens.css  #   디자인 토큰 (CSS 변수)
-  tests/                 # Vitest (@cloudflare/vitest-pool-workers)
+  test/                  # Vitest (@cloudflare/vitest-plugin, 실제 Workers 런타임)
   wrangler.jsonc
 ```
 
@@ -53,7 +53,8 @@ server:  routes → services → storage → shared
 
 - `features/A` 는 `features/B` 를 import 하지 않는다. 둘 다 필요하면 `pages` 에서 조립하거나, 정말 공통이면 `components/ui`·`lib` 로 올린다.
 - `components/ui` 는 `features` 를 모른다 (도메인 단어가 들어간 부품은 ui 가 아니다).
-- `client` 와 `server`, `durable-objects` 는 서로 import 하지 않는다. 공유할 것은 `shared` 로.
+- `client` 와 `server`, `durable-objects` 는 서로 import 하지 않는다. 공유할 것은 `shared` 로. 예외: Worker 진입점(`server/index.ts`)과 바인딩 타입(`server/env.ts`)은 Durable Object 클래스를 import 한다.
+- 경로 파라미터 검사(`checkIds`)는 파라미터가 든 경로 패턴에 건다 (`/groups/:id/*`, `/groups/:id/avatars/:memberId`). Hono 는 `*` 나 다른 패턴의 미들웨어에서 그 파라미터를 주지 않는다.
 - `shared` 는 아무것도 import 하지 않는다 (순수 TypeScript).
 - `routes` 는 KV·Durable Object 를 직접 건드리지 않는다. 항상 `services` → `storage` 를 거친다.
 
@@ -90,7 +91,7 @@ server:  routes → services → storage → shared
 | 화면 | `<이름>Page.tsx` | `DepositsPage.tsx` |
 | props 타입 | `<컴포넌트>Props` | `DepositTableProps` |
 | export | named export 만 (default export 금지) | `export function DepositTable` |
-| 테스트 | 대상 옆 또는 `web/tests/`, `*.test.ts(x)` | `shareState.test.ts` |
+| 테스트 | `web/test/`, `*.test.ts(x)` | `shareState.test.ts` |
 
 ## 새 화면 추가
 
@@ -114,12 +115,12 @@ server:  routes → services → storage → shared
 - 시안의 인라인 스타일을 그대로 복사하지 않는다. 같은 모양이 두 번 나오면 `components/ui` 부품으로 만든다.
 - 시안에 있는 가짜 데이터는 테스트 fixture 로만 쓰고 화면 코드에 넣지 않는다.
 
-## 강제 (뼈대 만들 때 설정)
+## 강제 (설정됨)
 
-`web/` 뼈대를 만들 때 아래를 같이 설정하고, 설정한 뒤 이 절을 실제 설정 파일 이름으로 고친다.
-- TypeScript `strict`
-- ESLint: 위 의존 방향을 `no-restricted-imports`(또는 경계 검사 플러그인)로 막기, `import/no-default-export`, `div` 클릭 금지(jsx-a11y)
-- Prettier
-- `npm test` 가 tsc + ESLint + Vitest 를 모두 돌리게
+- `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`, `noUnused*`
+- `eslint.config.js`: 위 의존 방향(shared·routes/middleware·services·storage·client 각각)을 `no-restricted-imports` 로 막고, `export default` 를 금지한다 (Worker 진입점 `src/server/index.ts` 만 예외). 규칙을 바꾸면 이 스킬도 같이 고친다.
+- `npm run check` = tsc + ESLint + Vitest. 커밋 훅이 `web/`·`contracts/` 가 바뀐 커밋에서 돌린다.
+- 테스트 비밀값은 `test/constants.ts`(가짜 값)와 `vitest.config.ts` 의 Miniflare 바인딩. 시각에 따라 달라지는 테스트는 `vi.setSystemTime` 으로 고정한다.
+- 화면을 만들 때(4단계) 접근성 린트(jsx-a11y)를 추가한다. Prettier 는 쓰지 않는다 (ESLint 로 충분).
 
 라우터 등 아직 정하지 않은 라이브러리는 뼈대 단계에서 정하고 이 스킬에 적는다. 정하지 않은 라이브러리를 임의로 추가하지 않는다.

@@ -74,10 +74,12 @@ def test_stats_monthly_and_members(ledger):
 
 
 def test_bundle_hides_private_fields_and_matches_contract(ledger):
+    ledger["reviews"] = [{"when": None, "name": "(미매칭)", "amount": 1, "reason": "검토사유내용"}]
     bundle = build_bundle(ledger, "# 회칙", datetime(2026, 4, 15), avatars=frozenset({"m01"}))
     validate_bundle(bundle)
+    assert bundle["review_count"] == 1  # 개수만 나가고 내용은 PC 에만
     text = json.dumps(bundle, ensure_ascii=False)
-    for private in ("취직", "미취직", "TEST_KAKAO_PW", "x.xlsx", "status"):
+    for private in ("취직", "미취직", "TEST_KAKAO_PW", "x.xlsx", "status", "검토사유내용", "(미매칭)"):
         assert private not in text
     m04 = next(m for m in bundle["members"] if m["id"] == "m04")
     assert m04["dues"] == [{"from": "2026-01", "amount": 20000}, {"from": "2026-04", "amount": 10000}]
