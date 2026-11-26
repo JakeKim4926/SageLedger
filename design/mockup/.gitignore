@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# 루트 .gitignore 의 Python 용 lib/ 규칙이 시안 소스까지 숨기지 않게
+!src/lib/

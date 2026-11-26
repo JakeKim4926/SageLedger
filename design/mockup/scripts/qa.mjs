@@ -1,0 +1,471 @@
+/**
+ * 디자인 시안 검수 — 누구나 같은 결과를 다시 볼 수 있게.
+ *
+ *   npm run build
+ *   npx playwright install chromium webkit   (처음 한 번)
+ *   npm run qa                      # Chromium
+ *   npm run qa -- --webkit          # WebKit + iPhone 에뮬레이션 (아이폰이 없을 때 iOS 엔진으로 확인)
+ *   npm run qa -- --all-dirs        # 확정안 + A·B 비교안까지
+ *
+ * 확인 항목 (실패하면 종료 코드 1):
+ *   1) 7개 폭(320·360·390·430·768·1280·1440)과 폰 가로 화면에서 페이지 가로 넘침 없음 (320 = WCAG 리플로)
+ *   2) 768 미만 폭에서 누르는 요소 44px 이상
+ *   3) PC 1440에서 입금 표 가로 스크롤 없음
+ *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
+ *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
+ *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
+ *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액,
+ *      S5 요약 = 올해 stats.monthly 합, 큰 지출 1위 = 올해 cashbook 지출 최댓값)
+ *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시,
+ *      납부율 → 입금 표 그 달 행에 골드 선
+ *   9) S7·S8: 모임 카드 수·잔액 = 묶음 값, 보낼 문구 = summary.text, [보냈어요]는 복사·저장·공유 전엔 비활성이고 누르면 완료 상태
+ *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
+ *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
+ *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
+ *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
+ */
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const { chromium, webkit, devices } = require('playwright')
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
+const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'))
+
+const args = new Set(process.argv.slice(2))
+const useWebkit = args.has('--webkit')
+const dirs = args.has('--all-dirs') ? ['c', 'a', 'b'] : ['c']
+const PORT = 4179
+const BASE = `http://localhost:${PORT}/`
+
+const SCREENS = [
+  ['S3 표', 'screen=deposits&me=m01'],
+  ['S3 회원별', 'screen=deposits&view=members&me=m01'],
+  ['S2', 'screen=home&me=none'],
+  ['S2 검수용', 'screen=home&me=none&fixture=stress'],
+  ['S3 규격 예시', 'screen=deposits&me=none&fixture=example'],
+  ['S1', 'screen=login'],
+  ['S1 차단', 'screen=login&state=blocked'],
+  ['S4', 'screen=ledger'],
+  ['S4 전체', 'screen=ledger&month=all'],
+  ['S4 분류·거래', 'screen=ledger&month=2026-07&cat=여행비&seq=71'],
+  ['S4 검수용', 'screen=ledger&month=2025-12&fixture=stress'],
+  ['S4 규격 예시', 'screen=ledger&month=all&fixture=example'],
+  ['S5', 'screen=stats'],
+  ['S5 작년', 'screen=stats&period=last'],
+  ['S5 직접 지정', 'screen=stats&period=custom&from=2025-06&to=2025-09'],
+  ['S5 검수용', 'screen=stats&period=all&fixture=stress'],
+  ['S5 규격 예시', 'screen=stats&fixture=example'],
+  ['S5 빈 기간', 'screen=stats&period=last&fixture=example'],
+  ['S6', 'screen=rules'],
+  ['S7', 'screen=admin'],
+  ['S8 PC', 'screen=share&group=fit&device=pc'],
+  ['S8 폰', 'screen=share&group=fit&device=phone'],
+  ['S8 다시 보내기', 'screen=share&group=badminton&device=pc'],
+  ['S8 반영 필요', 'screen=share&group=test'],
+  ['관리자 모임 홈', 'screen=home&fixture=capture&admin=1&me=none'],
+  ['S6 빈 회칙', 'screen=rules&state=empty'],
+]
+/** 폰 가로 화면에서도 볼 화면 */
+const LANDSCAPE_SCREENS = ['S3 표', 'S3 회원별', 'S2', 'S1', 'S4', 'S5', 'S6', 'S7', 'S8 폰']
+const CATALOG = [
+  ['기초', 'screen=foundations'],
+  ['컴포넌트', 'screen=components'],
+]
+const WIDTHS = [320, 360, 390, 430, 768, 1280, 1440]
+const LANDSCAPE = [
+  [844, 390],
+  [667, 375],
+]
+
+const failures = []
+let checks = 0
+const check = (ok, label) => {
+  checks++
+  if (!ok) failures.push(label)
+}
+
+function startServer() {
+  return new Promise((resolve, reject) => {
+    const vite = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'vite.cmd' : 'vite')
+    const child = spawn(vite, ['preview', '--port', String(PORT), '--strictPort'], { cwd: root, shell: process.platform === 'win32' })
+    const timer = setTimeout(() => reject(new Error('vite preview 가 뜨지 않았어요. 먼저 npm run build 를 했는지 확인해 주세요.')), 15000)
+    child.stdout.on('data', (d) => {
+      if (String(d).includes(String(PORT))) {
+        clearTimeout(timer)
+        resolve(child)
+      }
+    })
+    child.on('error', reject)
+  })
+}
+
+async function open(browser, q, viewport, extra = {}) {
+  const page = await browser.newPage({ viewport, ...extra })
+  await page.goto(`${BASE}?${q}`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(200)
+  return page
+}
+
+const overflowX = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+const smallTargets = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('a[href], button, [role="option"], input, select, summary')]
+      .filter((el) => !el.closest('[data-catalog]'))
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
+      .map(({ el, r }) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 12)}" ${Math.round(r.width)}×${Math.round(r.height)}`),
+  )
+
+async function contrastViolations(page) {
+  await page.addScriptTag({ content: axeSource })
+  return page.evaluate(async () => {
+    const res = await window.axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } })
+    return res.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')} — ${(n.any[0]?.message || '').slice(0, 90)}`))
+  })
+}
+
+/** 전체 규칙. 목록 페이지는 같은 메뉴 견본이 여러 번 나와서 landmark-unique 만 빼요 */
+async function a11yViolations(page, catalog) {
+  await page.addScriptTag({ content: axeSource })
+  return page.evaluate(async (catalog) => {
+    const res = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+      rules: catalog ? { 'landmark-unique': { enabled: false } } : {},
+    })
+    return res.violations.map((v) => `${v.id}(${v.nodes.length}) ${v.nodes[0]?.target.join(' ').slice(0, 60)}`)
+  }, catalog)
+}
+
+/** Tab 으로 끝까지 돌며 포커스 표시(outline 또는 box-shadow)가 없는 요소 */
+async function focusGaps(page) {
+  const bad = []
+  for (let i = 0; i < 200; i++) {
+    await page.keyboard.press('Tab')
+    const r = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el || el === document.body) return null
+      const again = el.hasAttribute('data-qa-seen')
+      el.setAttribute('data-qa-seen', '')
+      const st = getComputedStyle(el)
+      const vis = (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== 'none')
+      return { again, vis, id: `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 12)}"` }
+    })
+    if (!r || r.again) break
+    if (!r.vis) bad.push(r.id)
+  }
+  return bad
+}
+
+/** 엄격 대비: 글자 크기와 상관없이 4.5:1. 글자가 직접 들어 있는 보이는 요소를 모두 봐요 (비활성 요소 제외). */
+const strictContrast = (page) =>
+  page.evaluate(() => {
+    const rgba = (s) => {
+      const m = s.match(/rgba?\(([^)]+)\)/)
+      if (!m) return null
+      const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number)
+      return [r, g, b, a]
+    }
+    const lum = ([r, g, b]) => {
+      const f = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+    const over = (top, base) => top.slice(0, 3).map((c, i) => c * top[3] + base[i] * (1 - top[3]))
+    const bgOf = (el) => {
+      const layers = []
+      for (let e = el; e; e = e.parentElement) {
+        const c = rgba(getComputedStyle(e).backgroundColor)
+        if (c && c[3] > 0) {
+          layers.push(c)
+          if (c[3] >= 1) break
+        }
+      }
+      return layers.reduceRight((acc, c) => over(c, acc), [255, 255, 255])
+    }
+    const hidden = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const st = getComputedStyle(e)
+        if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) === 0) return true
+      }
+      const r = el.getBoundingClientRect()
+      return r.width === 0 || r.height === 0
+    }
+    const out = []
+    for (const el of document.body.querySelectorAll('*')) {
+      if (['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName)) continue
+      const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+      if (!hasText || hidden(el)) continue
+      if (el.closest(':disabled, [aria-disabled="true"]')) continue
+      // 차트 글자(SVG)는 color 가 아니라 fill 로 칠해져요
+      const fg = rgba(el instanceof SVGElement ? getComputedStyle(el).fill : getComputedStyle(el).color)
+      if (!fg) continue
+      const bg = bgOf(el)
+      const f = over(fg, bg)
+      const [hi, lo] = [lum(f), lum(bg)].sort((a, b) => b - a)
+      const ratio = (hi + 0.05) / (lo + 0.05)
+      if (ratio < 4.5) out.push(`"${el.textContent.trim().slice(0, 14)}" ${ratio.toFixed(2)}:1`)
+    }
+    return out
+  })
+
+async function run(engineName, browser, mobileDevice) {
+  console.log(`\n■ ${engineName}`)
+  for (const dir of dirs) {
+    // 1·2·3: 폭별
+    for (const w of WIDTHS) {
+      for (const [name, q] of SCREENS) {
+        const mobile = w < 768
+        const page = await open(browser, `dir=${dir}&${q}`, { width: w, height: mobile ? 844 : 900 }, mobile && mobileDevice ? { isMobile: true, hasTouch: true, userAgent: mobileDevice.userAgent } : {})
+        const ov = await overflowX(page)
+        check(ov === 0, `[${engineName} ${dir} ${w}] ${name}: 페이지 가로 넘침 ${ov}px`)
+        if (mobile) {
+          const small = await smallTargets(page)
+          check(small.length === 0, `[${engineName} ${dir} ${w}] ${name}: 44px 미만 ${small.join(', ')}`)
+        }
+        if (w === 1440 && name === 'S3 표') {
+          const tableScroll = await page.evaluate(() => {
+            const r = document.querySelector('[role="region"]')
+            return r ? r.scrollWidth - r.clientWidth : 0
+          })
+          check(tableScroll === 0, `[${engineName} ${dir} 1440] 입금 표 가로 스크롤 ${tableScroll}px`)
+        }
+        await page.close()
+      }
+    }
+    // 1: 폰 가로 화면
+    for (const [w, h] of LANDSCAPE) {
+      for (const [name, q] of SCREENS.filter(([n]) => LANDSCAPE_SCREENS.includes(n))) {
+        const page = await open(browser, `dir=${dir}&${q}`, { width: w, height: h }, { isMobile: true, hasTouch: true })
+        const ov = await overflowX(page)
+        check(ov === 0, `[${engineName} ${dir} ${w}×${h}] ${name}: 가로 넘침 ${ov}px`)
+        const tabsInView = await page.evaluate(() => {
+          const t = document.querySelector('nav.fixed')
+          return t ? t.getBoundingClientRect().bottom <= window.innerHeight + 1 : true
+        })
+        check(tabsInView, `[${engineName} ${dir} ${w}×${h}] ${name}: 하단 탭이 화면 밖`)
+        await page.close()
+      }
+    }
+    // 4: 색 대비
+    for (const w of [390, 1440]) {
+      for (const [name, q] of [...SCREENS, ...CATALOG]) {
+        const page = await open(browser, `dir=${dir}&${q}`, { width: w, height: 900 })
+        const v = await contrastViolations(page)
+        check(v.length === 0, `[${engineName} ${dir} ${w}] ${name}: 대비 부족 ${v.length}곳 — ${v.slice(0, 3).join(' | ')}`)
+        const sv = await strictContrast(page)
+        check(sv.length === 0, `[${engineName} ${dir} ${w}] ${name}: 4.5:1 미만 글자 ${sv.length}곳 — ${sv.slice(0, 4).join(' | ')}`)
+        const av = await a11yViolations(page, q.startsWith('screen=foundations') || q.startsWith('screen=components'))
+        check(av.length === 0, `[${engineName} ${dir} ${w}] ${name}: 접근성 규칙 위반 — ${av.slice(0, 3).join(' | ')}`)
+        if (dir === 'c' && !q.startsWith('screen=foundations') && !q.startsWith('screen=components')) {
+          await page.reload()
+          await page.evaluate(() => document.fonts.ready)
+          const fg = await focusGaps(page)
+          check(fg.length === 0, `[${engineName} ${dir} ${w}] ${name}: 포커스 표시 없음 ${fg.slice(0, 4).join(' | ')}`)
+        }
+        await page.close()
+      }
+    }
+    // 5: S9
+    for (const fixture of ['base', 'stress', 'example']) {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 1440 } })
+      await page.goto(`${BASE}?dir=${dir}&screen=capture&fixture=${fixture}`)
+      await page.waitForSelector('[data-capture-ready="true"]', { timeout: 10000 })
+      const r = await page.evaluate(() => {
+        const el = document.querySelector('[data-capture-ready]')
+        const outside = [...el.querySelectorAll('*')].filter((e) => {
+          const b = e.getBoundingClientRect()
+          return b.right > 1200.5 || b.left < -0.5
+        }).length
+        const clipped = [...el.querySelectorAll('[data-fit]')].filter((e) => e.scrollWidth > e.clientWidth).length
+        return { h: el.getBoundingClientRect().height, outside, clipped }
+      })
+      check(r.h <= 1440, `[${engineName} ${dir}] S9 ${fixture}: 높이 ${Math.round(r.h)}px > 1440`)
+      check(r.outside === 0 && r.clipped === 0, `[${engineName} ${dir}] S9 ${fixture}: 1200px 밖 ${r.outside}개, 잘린 숫자 ${r.clipped}개`)
+      check((await contrastViolations(page)).length === 0, `[${engineName} ${dir}] S9 ${fixture}: 대비 부족`)
+      const sv = await strictContrast(page)
+      check(sv.length === 0, `[${engineName} ${dir}] S9 ${fixture}: 4.5:1 미만 글자 ${sv.slice(0, 4).join(' | ')}`)
+      await page.close()
+    }
+  }
+
+  // 6: 화면 값 = 묶음 값
+  const bundles = { base: readJson('src/fixtures/bundles/base.json'), stress: readJson('src/fixtures/bundles/stress.json'), example: readJson('src/fixtures/contract/bundle.example.json'), capture: readJson('src/fixtures/bundles/capture-1130.json') }
+  for (const fx of ['base', 'stress', 'example']) {
+    const b = bundles[fx]
+    const years = [...new Set([b.dues.months.first.slice(0, 4), b.dues.months.last.slice(0, 4)])]
+    for (const y of years) {
+      const page = await open(browser, `screen=deposits&me=none&fixture=${fx}&year=${y}`, { width: 1440, height: 900 })
+      const cells = await page.locator('td.bg-warn-tint').count()
+      const expected = b.unpaid.reduce((s, u) => s + u.months.filter((m) => m.startsWith(y)).length, 0)
+      check(cells === expected, `[${engineName}] S3 ${fx} ${y}: 미납 칸 ${cells} ≠ 묶음 ${expected}`)
+      await page.close()
+    }
+    const s9 = fx === 'base' ? bundles.capture : b
+    const page = await browser.newPage({ viewport: { width: 1200, height: 1440 } })
+    await page.goto(`${BASE}?screen=capture&fixture=${fx}`)
+    await page.waitForSelector('[data-capture-ready="true"]')
+    const cells = await page.locator('td.bg-warn-tint').count()
+    const expected = s9.summary.unpaid.reduce((s, u) => s + u.months, 0)
+    check(cells === expected, `[${engineName}] S9 ${fx}: 미납 칸 ${cells} ≠ summary ${expected}`)
+    await page.close()
+    // S4: 묶음의 마지막 달을 PC 표·폰 목록 둘 다로
+    const lastMonth = b.stats.monthly.at(-1).month
+    const monthRows = b.cashbook.filter((r) => r.date?.startsWith(lastMonth))
+    for (const [w, sel] of [[1440, 'tbody tr[data-seq]'], [390, 'main li[data-seq]']]) {
+      const lp = await open(browser, `screen=ledger&fixture=${fx}`, { width: w, height: 900 })
+      const n = await lp.locator(sel).count()
+      check(n === monthRows.length, `[${engineName}] S4 ${fx} ${w}: ${lastMonth} 줄 ${n} ≠ 묶음 ${monthRows.length}`)
+      if (monthRows.length) {
+        const lastBal = monthRows.at(-1).balance.toLocaleString('ko-KR')
+        check((await lp.locator(sel).last().innerText()).includes(lastBal), `[${engineName}] S4 ${fx} ${w}: 마지막 줄 잔액 ${lastBal} 없음`)
+      }
+      await lp.close()
+    }
+    // S5: 올해 요약과 큰 지출 1위
+    const year = (fx === 'base' ? '2026-11-26' : fx === 'example' ? '2026-11-26' : '2026-11-30').slice(0, 4)
+    const yr = b.stats.monthly.filter((m) => m.month.startsWith(year))
+    if (yr.length) {
+      const sp = await open(browser, `screen=stats&fixture=${fx}`, { width: 1440, height: 900 })
+      const tiles = await sp.locator('main dl').first().innerText()
+      const inc = yr.reduce((s, m) => s + m.income, 0).toLocaleString('ko-KR')
+      const exp = yr.reduce((s, m) => s + m.expense, 0).toLocaleString('ko-KR')
+      check(tiles.includes(inc) && tiles.includes(exp), `[${engineName}] S5 ${fx}: 요약 ${inc}/${exp} 이 화면에 없음`)
+      const exps = b.cashbook.filter((r) => r.kind === '지출' && r.date?.startsWith(year)).map((r) => r.amount)
+      if (exps.length) {
+        const top = Math.max(...exps).toLocaleString('ko-KR')
+        const first = await sp.locator('figure', { hasText: '큰 지출' }).locator('ol li').first().innerText()
+        check(first.includes(top), `[${engineName}] S5 ${fx}: 큰 지출 1위 ${top} 아님`)
+      }
+      await sp.close()
+    }
+    const home = await open(browser, `screen=home&me=none&fixture=${fx}`, { width: 1440, height: 900 })
+    const bal = b.cashbook.at(-1).balance.toLocaleString('ko-KR')
+    check((await home.locator('main').innerText()).includes(bal), `[${engineName}] S2 ${fx}: 잔액 ${bal} 이 화면에 없음`)
+    await home.close()
+  }
+
+  // 8: S5 누르기
+  {
+    const mp = await open(browser, 'screen=stats', { width: 1440, height: 900 })
+    const svg = mp.locator('figure', { hasText: '잔액 추이' }).locator('svg.recharts-surface').first()
+    const bx = await svg.boundingBox()
+    await mp.mouse.click(bx.x + bx.width * 0.6, bx.y + bx.height / 2)
+    await mp.waitForTimeout(200)
+    const q = new URL(mp.url()).searchParams
+    check(q.get('screen') === 'ledger' && /^\d{4}-\d{2}$/.test(q.get('month') ?? ''), `[${engineName}] S5 마우스 클릭이 입출금 달로 가지 않음 (${mp.url()})`)
+    await mp.close()
+    const tctx = await browser.newContext({ ...(mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) })
+    const tp = await tctx.newPage()
+    await tp.goto(`${BASE}?screen=stats`)
+    await tp.evaluate(() => document.fonts.ready)
+    const fig = tp.locator('figure', { hasText: '잔액 추이' })
+    const s2 = fig.locator('svg.recharts-surface').first()
+    await s2.scrollIntoViewIfNeeded()
+    const before = await fig.locator('a').first().innerText()
+    const tb = await s2.boundingBox()
+    await tp.touchscreen.tap(tb.x + tb.width * 0.3, tb.y + tb.height / 2)
+    await tp.waitForTimeout(250)
+    const after = await fig.locator('a').first().innerText()
+    check(new URL(tp.url()).searchParams.get('screen') === 'stats' && before !== after, `[${engineName}] S5 터치: 이동하지 않고 링크만 바뀌어야 함 (${before} → ${after})`)
+    await tp.locator('figure', { hasText: '회원별 납부' }).locator('a', { hasText: '회원3' }).click()
+    await tp.waitForTimeout(300)
+    check((await tp.locator('[data-member][aria-current]').getAttribute('data-member').catch(() => null)) === 'm03', `[${engineName}] S5 회원별 납부 → 입금 회원별 보기에서 회원3 표시 안 됨`)
+    await tctx.close()
+  }
+
+  // 8: 납부율 → 입금 표 그 달
+  {
+    const dp = await open(browser, 'screen=deposits&year=2026&view=table&month=2026-06&me=none', { width: 1440, height: 900 })
+    const sh = await dp.evaluate(() => getComputedStyle(document.querySelector('th[data-month="2026-06"]')).boxShadow)
+    const cur = await dp.locator('th[data-month="2026-06"][aria-current]').count()
+    check(cur === 1 && sh.includes('inset'), `[${engineName}] S3 month=2026-06: 그 달 행 골드 선 없음 (${sh})`)
+    await dp.close()
+  }
+
+  // 9: S7·S8
+  {
+    const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
+    const cards = await ap.locator('main ul > li').count()
+    const fitCard = await ap.locator('main ul > li', { hasText: 'F. I. T' }).first().innerText()
+    const bal = bundles.capture.cashbook.at(-1).balance.toLocaleString('ko-KR')
+    check(cards === 5 && fitCard.includes(bal), `[${engineName}] S7: 카드 ${cards}개, F. I. T 잔액 ${bal} ${fitCard.includes(bal) ? '있음' : '없음'}`)
+    await ap.close()
+    const sp = await open(browser, 'screen=share&group=fit&device=pc', { width: 1440, height: 900 })
+    const txt = await sp.locator('main p.whitespace-pre-wrap').innerText()
+    check(txt.trim() === bundles.capture.summary.text.trim(), `[${engineName}] S8: 보낼 문구가 summary.text 와 다름`)
+    const confirm = sp.getByRole('button', { name: '보냈어요' })
+    const disabledBefore = await confirm.isDisabled()
+    await sp.getByRole('button', { name: '문구 복사' }).click()
+    const enabledAfter = await confirm.waitFor({ state: 'visible' }).then(() => sp.waitForFunction(() => ![...document.querySelectorAll('button')].find((b) => b.textContent?.includes('보냈어요'))?.disabled, null, { timeout: 2000 })).then(() => true, () => false)
+    await confirm.click()
+    await sp.waitForTimeout(200)
+    const doneShown = await sp.getByText('전송 완료').count()
+    check(disabledBefore && enabledAfter && doneShown > 0, `[${engineName}] S8 흐름: 처음 비활성 ${disabledBefore}, 복사 후 활성 ${enabledAfter}, 완료 표시 ${doneShown}`)
+    await sp.close()
+  }
+
+  // 10: 아이콘
+  {
+    const ip = await open(browser, '', { width: 800, height: 600 })
+    const links = await ip.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')].map((l) => l.href))
+    const res = await ip.evaluate(async (hrefs) => {
+      const out = []
+      for (const h of hrefs) out.push([h, (await fetch(h)).status])
+      const m = await (await fetch('/site.webmanifest')).json()
+      for (const i of m.icons) out.push([i.src, (await fetch(i.src)).status])
+      return out
+    }, links)
+    const bad = res.filter(([, st]) => st !== 200)
+    check(links.length === 4 && bad.length === 0, `[${engineName}] 아이콘: 링크 ${links.length}개, 안 열림 ${bad.map(([h]) => h).join(', ')}`)
+    await ip.close()
+  }
+
+  // 7: iOS 위험 지점 (폰 에뮬레이션)
+  const phone = mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+  const ctx = await browser.newContext({ ...phone })
+  const page = await ctx.newPage()
+  await page.goto(`${BASE}?screen=components`)
+  await page.evaluate(() => document.fonts.ready)
+  const inputSizes = await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => parseFloat(getComputedStyle(i).fontSize)))
+  check(inputSizes.length > 0 && inputSizes.every((s) => s >= 16), `[${engineName}] 입력칸 글자 ${inputSizes.join(',')}px (16px 미만이면 iOS 가 확대)`)
+  await page.goto(`${BASE}?screen=deposits&me=none`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.evaluate(() => window.scrollTo(0, 200))
+  const before = await page.evaluate(() => window.scrollY)
+  // 손가락으로 누른 것처럼 (Playwright 의 click 은 가려진 요소를 보이게 하려고 화면을 먼저 움직여요)
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('내 이름 선택'))?.click())
+  await page.waitForTimeout(300)
+  const locked = await page.evaluate(() => getComputedStyle(document.body).position === 'fixed')
+  check(locked, `[${engineName}] 바텀 시트가 열려도 뒤 화면이 고정되지 않음`)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  const after = await page.evaluate(() => window.scrollY)
+  check(Math.abs(after - before) <= 1, `[${engineName}] 바텀 시트를 닫은 뒤 스크롤 위치가 ${before} → ${after}`)
+  await ctx.close()
+}
+
+const server = await startServer()
+try {
+  const engines = [['Chromium', chromium, null]]
+  if (useWebkit) engines.push(['WebKit (iPhone 13)', webkit, devices['iPhone 13']])
+  for (const [name, type, device] of engines) {
+    const browser = await type.launch()
+    try {
+      await run(name, browser, device)
+    } finally {
+      await browser.close()
+    }
+  }
+} finally {
+  server.kill()
+}
+
+console.log(`\n확인 ${checks}개, 실패 ${failures.length}개`)
+for (const f of failures) console.log(`  ✗ ${f}`)
+process.exit(failures.length ? 1 : 0)

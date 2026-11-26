@@ -43,7 +43,9 @@ class UploadClient:
     def _put(self, path: str, body: bytes, content_type: str) -> None:
         req = urllib.request.Request(
             self.base_url + path, data=body, method="PUT",
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": content_type},
+            # Cloudflare 가 Python 기본 User-Agent(Python-urllib)를 봇으로 막는다 (에러 1010)
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": content_type,
+                     "User-Agent": "SageLedger-PC/1.0"},
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout):
