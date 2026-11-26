@@ -1,12 +1,13 @@
 import type { MouseEvent } from 'react'
 import { Amount, BigAmount } from '../components/Amount'
 import { AppShell } from '../components/AppShell'
+import { CashRowItem } from '../components/CashRow'
 import { Notice } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { Section } from '../components/Section'
 import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
-import { md, monthName, num } from '../lib/format'
+import { monthName } from '../lib/format'
 import { currentBalance, currentMonth, monthStat, rulesPreview } from '../lib/ledger'
 import { hrefFor, navigate } from '../lib/url'
 
@@ -101,19 +102,7 @@ export function S2Home({ data }: { data: MockData }) {
         >
           <ul className="flex flex-col">
             {recent.map((r, i) => (
-              <li key={`${r.seq}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 border-t border-t-line py-3 first:border-t-0 first:pt-0">
-                <span className="w-10 text-table text-fg-muted">{r.date ? md(r.date) : ''}</span>
-                <span className="min-w-0">
-                  <span className="block truncate text-body">{r.detail}</span>
-                  <span className="text-caption text-fg-muted">{r.category}</span>
-                </span>
-                <span className="text-right">
-                  {r.amount !== null && (
-                    <Amount value={r.amount} kind={r.kind === '수입' ? 'income' : 'expense'} unit={false} className="block text-body font-semibold" />
-                  )}
-                  <span className="text-caption text-fg-muted">{num(r.balance)}</span>
-                </span>
-              </li>
+              <CashRowItem key={`${r.seq}-${i}`} row={r} />
             ))}
           </ul>
         </Section>

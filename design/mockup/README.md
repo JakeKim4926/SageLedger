@@ -1,4 +1,4 @@
-# SageLedger 디자인 시안 (확정안 · Phase 3)
+# SageLedger 디자인 시안 (확정안 · Phase 4 진행 중)
 
 동작하는 디자인 시안이에요. 백엔드 없이 가짜 데이터로 화면·상태·상호작용을 확인해요.
 실제 서비스 구현(`web/`)과는 별개이고, 서비스 코드·API·배포 설정에 영향을 주지 않아요.
@@ -24,7 +24,7 @@ npm run qa         # 검수 (아래 '검수' 참고)
 | `npm run qa -- --webkit` | + **WebKit(iPhone 13 에뮬레이션)** — 아이폰이 없을 때 iOS Safari 엔진으로 확인 (Windows 에서도 돌아가요) |
 | `npm run qa -- --all-dirs` | + A·B 비교안 |
 
-확인 항목: 6개 폭(360~1440)과 폰 가로 화면(844×390, 667×375)의 가로 넘침, 768 미만 폭의 44px 터치 영역, PC 1440 표 스크롤, axe-core 색 대비(WCAG AA), S9 캡처(준비 완료·높이·잘림), 화면 값 = 묶음 값(미납 칸·요약·잔액), iOS 위험 지점(입력칸 16px, 바텀 시트 뒤 화면 고정·스크롤 위치 복원). 하나라도 실패하면 종료 코드 1.
+확인 항목: 6개 폭(360~1440)과 폰 가로 화면(844×390, 667×375)의 가로 넘침, 768 미만 폭의 44px 터치 영역, PC 1440 표 스크롤, 색 대비 두 가지(axe-core WCAG AA + **엄격 4.5:1 — 큰 글자도 예외 없이, 비활성 요소만 제외**), S9 캡처(준비 완료·높이·잘림), 화면 값 = 묶음 값(미납 칸·요약·잔액·S4 한 달 줄 수와 잔액), iOS 위험 지점(입력칸 16px, 바텀 시트 뒤 화면 고정·스크롤 위치 복원). 하나라도 실패하면 종료 코드 1.
 
 에뮬레이션은 실기기를 대신하지 못해요(주소창이 줄었다 늘어나는 동작, 실제 키보드, 홈 바 영역). 실기기가 생기면 `npm run dev -- --host` 로 띄워 같은 와이파이의 폰으로 열어 보세요.
 
@@ -39,7 +39,10 @@ npm run qa         # 검수 (아래 '검수' 참고)
 | `?dir=a&screen=deposits&view=members` | S3 회원별 보기 |
 | `?dir=a&screen=deposits&me=m01` | S3 내 이름 강조 (`me=none` 이면 선택 없음) |
 | `?dir=a&screen=deposits&year=2025` | 연도 선택 |
+| `?screen=login` | S1 비밀번호 입력. 시안 비밀번호 `fit-demo` → 홈, 그 밖은 틀림. `&state=wrong\|blocked\|checking` 으로 상태를 바로 봐요 |
 | `?dir=a&screen=home` | S2 홈 |
+| `?screen=ledger` | S4 입출금 내역 (마지막 달). `month=YYYY-MM\|all`, `cat=분류`, `seq=순번`(그 거래를 금색 선으로 표시하고 화면 가운데로) |
+| `?screen=rules` | S6 회칙·공지 (마크다운). `&state=empty` 는 빈 회칙 |
 | `?dir=a&screen=capture` | S9 캡처 전용 화면 (1200px) |
 | `…&fixture=stress` | 검수용: 긴 모임 이름 + 큰 금액 |
 | `…&fixture=example` | 규격 예시 묶음 그대로 |
@@ -56,7 +59,7 @@ src/
   lib/                 URL 상태, 방향, 표기, 표시 도우미(계산 없음)
   components/          공통 컴포넌트 (상단 영역·메뉴·하단 탭, 버튼, 입력칸, 세그먼트, 필터 칩, 바텀 시트, 대화 상자, 드롭다운, 툴팁,
                        토스트, 스켈레톤, 빈 상태, 배지, 안내 상자, 공유 버튼 4상태, 금액, 아바타, 카드, 차트 카드, 범례)
-  screens/             S2 홈, S3 입금(표·회원별), S9 캡처
+  screens/             S1 비밀번호, S2 홈, S3 입금(표·회원별), S4 입출금, S6 회칙, S9 캡처 (S5·S7·S8 은 다음 묶음)
   preview/             디자인 프리뷰 페이지
   catalog/             기초·컴포넌트 페이지 (디자인 확인용, 서비스 화면 아님)
 ```
@@ -70,17 +73,18 @@ src/
 - **PC와 모바일은 같은 컴포넌트**예요. 배치만 화면 폭(768 / 1024)에 따라 바뀌어요.
 - 표 안의 바탕색은 미납(`bg-warn-tint`)과 내 이름 강조(`bg-gold-tint`) 두 가지뿐이에요.
 - 글꼴은 npm 패키지(`wanted-sans`, `pretendard`)의 가변 분할 woff2 를 써요. 둘 다 SIL OFL.
+- 회칙은 spec 7.1 과 같이 `marked` 로 바꾸고 `DOMPurify` 로 위험한 HTML 을 지워요. 본문 모양은 `tokens.css` 의 `.sl-prose` 한 곳.
 
 ## 가짜 데이터 — 업로드 묶음 규격 그대로
 
-시안 데이터는 전부 **웹 업로드 묶음 규격**(`contracts/bundle.schema.json`, schema_version 1)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 더하는 것은 spec 이 허용한 표시용 합계(입금 표의 월 합계·총계)뿐이에요.
+시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 1 + `review_count`, 제안 중인 `stats.top_expenses`)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 더하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 에서 분류를 골랐을 때의 합계)뿐이에요.
 
 | `?fixture=` | 파일 | 내용 |
 |---|---|---|
-| `base` (기본) | `src/fixtures/bundles/base.json` | 의뢰서 9장: F. I. T, 회원1~12, 기준일 11/26. 회원11 4월 가입, 회원3 9·10월 미납, 회원12 7~10월 미납, 회원8 6/2 에 3개월치(회비 단위로 6·7·8월에 2만 원씩), 회원5 월 1만 원, **회원10 7월부터 1만 원(상태 변경, `dues[]` 이력)**, 회원7 긴 이름, 회원6 2025년 3월 25,000원(예전 장부에서 옮긴 "회비와 다른 금액" 기록) |
+| `base` (기본) | `src/fixtures/bundles/base.json` | 의뢰서 9장: F. I. T, 회원1~12, 기준일 11/26. 회원11 4월 가입, 회원3 9·10월 미납, 회원12 7~10월 미납, 회원8 6/2 에 3개월치(회비 단위로 6·7·8월에 2만 원씩), 회원5 월 1만 원, **회원10 7월부터 1만 원(상태 변경, `dues[]` 이력)**, 회원7 긴 이름, 회원6 2025년 3월 25,000원(예전 장부에서 옮긴 "회비와 다른 금액" 기록). 입출금은 2025-01 ~ 2026-11 (87줄, 분류 8가지), `stats.monthly` 23개월 |
 | (캡처 기본) | `src/fixtures/bundles/capture-1130.json` | 11/30 월말 정산. 회원3·12가 11/28·29에 2만 원씩 냄 → "마지막으로 기입된 달의 다음 달부터" 규칙대로 9월·7월이 채워짐. `summary` 미납 = 회원3 2개월, 회원12 4개월 |
-| `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리 |
-| `example` | `src/fixtures/contract/bundle.example.json` | `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월) |
+| `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리, 긴 세부 내역, `review_count` 3 |
+| `example` | `src/fixtures/contract/bundle.example.json` | `develop` 의 `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월, `top_expenses` 없음 → 빈 상태 확인용) |
 
 - 타입: `src/fixtures/types.ts` (규격과 같은 모양). 규격이 바뀌면 이 파일과 JSON 을 같이 고쳐요.
 - 사진 아바타: `has_avatar` 인 회원에게 회색 실루엣 그림을 넣어요. 실제로는 `/api/groups/:id/avatars/:memberId` 에서 받아요.

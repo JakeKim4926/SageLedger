@@ -48,6 +48,33 @@ export interface Copy {
   field: { show: string; hide: string }
   share: { lockedUntil: (m: string) => string; needsImport: (m: string) => string; ready: (m: string) => string; done: (at: string) => string; resend: string }
   admin: string
+  login: {
+    lead: string
+    label: string
+    submit: string
+    checking: string
+    wrong: string
+    blockedTitle: string
+    blockedBody: (left: string) => string
+    help: string
+    keep: string
+  }
+  ledger: {
+    title: string
+    month: string
+    prev: string
+    next: string
+    all: string
+    allCategories: string
+    category: string
+    cols: { seq: string; date: string; kind: string; category: string; detail: string; amount: string; balance: string }
+    monthEnd: string
+    count: (n: number) => string
+    catTotal: (cat: string, n: number) => string
+    empty: string
+    emptyCat: (cat: string) => string
+  }
+  rules: { title: string; empty: string; emptyBody: string }
   capture: { settle: (ym: string) => string; unpaidTitle: (n: number) => string; none: string; footer: (date: string) => string; table: (year: string) => string; targetMark: (month: string) => string }
 }
 
@@ -93,7 +120,7 @@ const a: Copy = {
   memberViewHint: '한 줄에 한 사람씩, 1월부터 12월까지',
   currentBadge: '이번 달',
   laterTitle: '이 화면은 다음 단계에서 만들어요',
-  laterBody: '지금은 홈과 입금 화면만 볼 수 있어요.',
+  laterBody: '통계 화면은 다음 묶음에서 만들어요.',
   field: { show: '비밀번호 보기', hide: '비밀번호 숨기기' },
   share: {
     lockedUntil: (m) => `${m} 정산까지`,
@@ -103,6 +130,33 @@ const a: Copy = {
     resend: '다시 보내기',
   },
   admin: '관리자',
+  login: {
+    lead: '모임에서 받은 비밀번호를 넣어 주세요',
+    label: '비밀번호',
+    submit: '들어가기',
+    checking: '확인하고 있어요',
+    wrong: '비밀번호가 맞지 않아요. 다시 확인해 주세요.',
+    blockedTitle: '잠시 입력을 막았어요',
+    blockedBody: (t) => `여러 번 틀려서 ${t} 뒤에 다시 넣을 수 있어요.`,
+    help: '비밀번호를 모르면 모임 총무에게 물어봐 주세요.',
+    keep: '이 기기에서는 7일 동안 다시 묻지 않아요.',
+  },
+  ledger: {
+    title: '입출금 내역',
+    month: '달 고르기',
+    prev: '이전 달',
+    next: '다음 달',
+    all: '전체 기간',
+    allCategories: '전체',
+    category: '분류',
+    cols: { seq: '순번', date: '날짜', kind: '구분', category: '분류', detail: '세부 내역', amount: '금액', balance: '잔액' },
+    monthEnd: '달 끝 잔액',
+    count: (n) => `${n}건`,
+    catTotal: (cat, n) => `${cat} ${n}건 합계`,
+    empty: '이 달에는 입출금이 없어요',
+    emptyCat: (cat) => `이 기간에는 ${cat} 내역이 없어요`,
+  },
+  rules: { title: '회칙·공지', empty: '아직 회칙이 없어요', emptyBody: '총무가 PC에서 회칙을 올리면 여기에 보여요.' },
   capture: {
     settle: (ym) => `${ym} 정산`,
     unpaidTitle: (n) => `미납 ${n}명`,
@@ -133,7 +187,10 @@ const b: Copy = {
   legend: { unpaid: '미납', na: '가입 전·탈퇴 후', diff: '회비와 다른 금액', waiting: '이번 달 (미납 아님)', me: '내 이름', paid: '입금일', paidMark: '입금' },
   memberViewHint: '회원별 12개월',
   laterTitle: '다음 단계에서 만들어요',
-  laterBody: '현재 홈·입금 화면만 제공해요.',
+  laterBody: '통계는 다음 묶음에서 제공해요.',
+  login: { ...a.login, lead: '그룹 비밀번호', wrong: '비밀번호가 틀려요.', blockedTitle: '입력 제한 중', blockedBody: (t) => `${t} 후 다시 시도할 수 있어요.` },
+  ledger: { ...a.ledger, monthEnd: '월말 잔액', empty: '해당 월 내역 없음', emptyCat: (cat) => `${cat} 내역 없음` },
+  rules: { ...a.rules, emptyBody: 'PC에서 회칙을 올리면 표시돼요.' },
   capture: { ...a.capture, none: '미납 없음', targetMark: (m) => `${m} 정산 월` },
 }
 

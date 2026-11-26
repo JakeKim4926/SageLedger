@@ -1221,7 +1221,736 @@
  },
  "cashbook": [
   {
-   "seq": 140,
+   "seq": 1,
+   "date": "2025-01-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 1월 회비 정산",
+   "amount": 210000,
+   "balance": 2406259
+  },
+  {
+   "seq": 2,
+   "date": "2025-01-18",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "1월 정기모임 저녁",
+   "amount": 96000,
+   "balance": 2310259
+  },
+  {
+   "seq": 3,
+   "date": "2025-01-18",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "정기모임 택시",
+   "amount": 24000,
+   "balance": 2286259
+  },
+  {
+   "seq": 4,
+   "date": "2025-01-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-01-31",
+   "amount": 512,
+   "balance": 2286771
+  },
+  {
+   "seq": 5,
+   "date": "2025-02-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 2월 회비 정산",
+   "amount": 210000,
+   "balance": 2496771
+  },
+  {
+   "seq": 6,
+   "date": "2025-02-15",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "2월 정기모임 저녁",
+   "amount": 104000,
+   "balance": 2392771
+  },
+  {
+   "seq": 7,
+   "date": "2025-02-21",
+   "kind": "지출",
+   "category": "물품",
+   "detail": "모임 다과",
+   "amount": 18500,
+   "balance": 2374271
+  },
+  {
+   "seq": 8,
+   "date": "2025-02-28",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-02-28",
+   "amount": 498,
+   "balance": 2374769
+  },
+  {
+   "seq": 9,
+   "date": "2025-03-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 3월 회비 정산",
+   "amount": 215000,
+   "balance": 2589769
+  },
+  {
+   "seq": 10,
+   "date": "2025-03-08",
+   "kind": "지출",
+   "category": "경조사",
+   "detail": "회원 결혼 축하 화환",
+   "amount": 100000,
+   "balance": 2489769
+  },
+  {
+   "seq": 11,
+   "date": "2025-03-22",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "3월 정기모임 저녁",
+   "amount": 118000,
+   "balance": 2371769
+  },
+  {
+   "seq": 12,
+   "date": "2025-03-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-03-31",
+   "amount": 533,
+   "balance": 2372302
+  },
+  {
+   "seq": 13,
+   "date": "2025-04-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 4월 회비 정산",
+   "amount": 210000,
+   "balance": 2582302
+  },
+  {
+   "seq": 14,
+   "date": "2025-04-19",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "4월 정기모임 저녁",
+   "amount": 88000,
+   "balance": 2494302
+  },
+  {
+   "seq": 15,
+   "date": "2025-04-19",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "정기모임 택시",
+   "amount": 31000,
+   "balance": 2463302
+  },
+  {
+   "seq": 16,
+   "date": "2025-04-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-04-30",
+   "amount": 547,
+   "balance": 2463849
+  },
+  {
+   "seq": 17,
+   "date": "2025-05-03",
+   "kind": "지출",
+   "category": "물품",
+   "detail": "현수막 제작",
+   "amount": 42000,
+   "balance": 2421849
+  },
+  {
+   "seq": 18,
+   "date": "2025-05-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 5월 회비 정산",
+   "amount": 210000,
+   "balance": 2631849
+  },
+  {
+   "seq": 19,
+   "date": "2025-05-17",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "5월 정기모임 저녁",
+   "amount": 126000,
+   "balance": 2505849
+  },
+  {
+   "seq": 20,
+   "date": "2025-05-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-05-31",
+   "amount": 561,
+   "balance": 2506410
+  },
+  {
+   "seq": 21,
+   "date": "2025-06-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 6월 회비 정산",
+   "amount": 210000,
+   "balance": 2716410
+  },
+  {
+   "seq": 22,
+   "date": "2025-06-21",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "6월 정기모임 저녁",
+   "amount": 99000,
+   "balance": 2617410
+  },
+  {
+   "seq": 23,
+   "date": "2025-06-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-06-30",
+   "amount": 540,
+   "balance": 2617950
+  },
+  {
+   "seq": 24,
+   "date": "2025-07-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 7월 회비 정산",
+   "amount": 210000,
+   "balance": 2827950
+  },
+  {
+   "seq": 25,
+   "date": "2025-07-12",
+   "kind": "지출",
+   "category": "여행비",
+   "detail": "여름 엠티 펜션",
+   "amount": 450000,
+   "balance": 2377950
+  },
+  {
+   "seq": 26,
+   "date": "2025-07-12",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "엠티 렌터카",
+   "amount": 138000,
+   "balance": 2239950
+  },
+  {
+   "seq": 27,
+   "date": "2025-07-13",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "엠티 장보기",
+   "amount": 164000,
+   "balance": 2075950
+  },
+  {
+   "seq": 28,
+   "date": "2025-07-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-07-31",
+   "amount": 422,
+   "balance": 2076372
+  },
+  {
+   "seq": 29,
+   "date": "2025-08-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 8월 회비 정산",
+   "amount": 210000,
+   "balance": 2286372
+  },
+  {
+   "seq": 30,
+   "date": "2025-08-23",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "8월 정기모임 저녁",
+   "amount": 92000,
+   "balance": 2194372
+  },
+  {
+   "seq": 31,
+   "date": "2025-08-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-08-31",
+   "amount": 455,
+   "balance": 2194827
+  },
+  {
+   "seq": 32,
+   "date": "2025-09-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 9월 회비 정산",
+   "amount": 210000,
+   "balance": 2404827
+  },
+  {
+   "seq": 33,
+   "date": "2025-09-20",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "9월 정기모임 저녁",
+   "amount": 112000,
+   "balance": 2292827
+  },
+  {
+   "seq": 34,
+   "date": "2025-09-20",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "정기모임 택시",
+   "amount": 28000,
+   "balance": 2264827
+  },
+  {
+   "seq": 35,
+   "date": "2025-09-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-09-30",
+   "amount": 471,
+   "balance": 2265298
+  },
+  {
+   "seq": 36,
+   "date": "2025-10-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 10월 회비 정산",
+   "amount": 210000,
+   "balance": 2475298
+  },
+  {
+   "seq": 37,
+   "date": "2025-10-18",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "10월 정기모임 저녁",
+   "amount": 101000,
+   "balance": 2374298
+  },
+  {
+   "seq": 38,
+   "date": "2025-10-26",
+   "kind": "지출",
+   "category": "기타",
+   "detail": "가을 운동회 대관",
+   "amount": 60000,
+   "balance": 2314298
+  },
+  {
+   "seq": 39,
+   "date": "2025-10-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-10-31",
+   "amount": 489,
+   "balance": 2314787
+  },
+  {
+   "seq": 40,
+   "date": "2025-11-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 11월 회비 정산",
+   "amount": 210000,
+   "balance": 2524787
+  },
+  {
+   "seq": 41,
+   "date": "2025-11-22",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "11월 정기모임 저녁",
+   "amount": 117000,
+   "balance": 2407787
+  },
+  {
+   "seq": 42,
+   "date": "2025-11-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-11-30",
+   "amount": 503,
+   "balance": 2408290
+  },
+  {
+   "seq": 43,
+   "date": "2025-12-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2025년 12월 회비 정산",
+   "amount": 210000,
+   "balance": 2618290
+  },
+  {
+   "seq": 44,
+   "date": "2025-12-20",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "송년회 저녁",
+   "amount": 286000,
+   "balance": 2332290
+  },
+  {
+   "seq": 45,
+   "date": "2025-12-20",
+   "kind": "지출",
+   "category": "물품",
+   "detail": "송년회 선물 교환",
+   "amount": 120000,
+   "balance": 2212290
+  },
+  {
+   "seq": 46,
+   "date": "2025-12-20",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "송년회 택시",
+   "amount": 52000,
+   "balance": 2160290
+  },
+  {
+   "seq": 47,
+   "date": "2025-12-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2025-12-31",
+   "amount": 397,
+   "balance": 2160687
+  },
+  {
+   "seq": 48,
+   "date": "2026-01-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 1월 회비 정산",
+   "amount": 210000,
+   "balance": 2370687
+  },
+  {
+   "seq": 49,
+   "date": "2026-01-17",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "1월 정기모임 저녁",
+   "amount": 94000,
+   "balance": 2276687
+  },
+  {
+   "seq": 50,
+   "date": "2026-01-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-01-31",
+   "amount": 418,
+   "balance": 2277105
+  },
+  {
+   "seq": 51,
+   "date": "2026-02-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 2월 회비 정산",
+   "amount": 210000,
+   "balance": 2487105
+  },
+  {
+   "seq": 52,
+   "date": "2026-02-09",
+   "kind": "지출",
+   "category": "경조사",
+   "detail": "회원 부친상 조의금",
+   "amount": 100000,
+   "balance": 2387105
+  },
+  {
+   "seq": 53,
+   "date": "2026-02-21",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "2월 정기모임 저녁",
+   "amount": 108000,
+   "balance": 2279105
+  },
+  {
+   "seq": 54,
+   "date": "2026-02-28",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-02-28",
+   "amount": 436,
+   "balance": 2279541
+  },
+  {
+   "seq": 55,
+   "date": "2026-03-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 3월 회비 정산",
+   "amount": 210000,
+   "balance": 2489541
+  },
+  {
+   "seq": 56,
+   "date": "2026-03-21",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "3월 정기모임 저녁",
+   "amount": 121000,
+   "balance": 2368541
+  },
+  {
+   "seq": 57,
+   "date": "2026-03-21",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "정기모임 택시",
+   "amount": 26000,
+   "balance": 2342541
+  },
+  {
+   "seq": 58,
+   "date": "2026-03-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-03-31",
+   "amount": 452,
+   "balance": 2342993
+  },
+  {
+   "seq": 59,
+   "date": "2026-04-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 4월 회비 정산",
+   "amount": 230000,
+   "balance": 2572993
+  },
+  {
+   "seq": 60,
+   "date": "2026-04-18",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "4월 정기모임 저녁",
+   "amount": 97000,
+   "balance": 2475993
+  },
+  {
+   "seq": 61,
+   "date": "2026-04-25",
+   "kind": "지출",
+   "category": "물품",
+   "detail": "새 회원 환영 선물",
+   "amount": 30000,
+   "balance": 2445993
+  },
+  {
+   "seq": 62,
+   "date": "2026-04-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-04-30",
+   "amount": 470,
+   "balance": 2446463
+  },
+  {
+   "seq": 63,
+   "date": "2026-05-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 5월 회비 정산",
+   "amount": 230000,
+   "balance": 2676463
+  },
+  {
+   "seq": 64,
+   "date": "2026-05-16",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "5월 정기모임 저녁",
+   "amount": 132000,
+   "balance": 2544463
+  },
+  {
+   "seq": 65,
+   "date": "2026-05-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-05-31",
+   "amount": 488,
+   "balance": 2544951
+  },
+  {
+   "seq": 66,
+   "date": "2026-06-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 6월 회비 정산",
+   "amount": 270000,
+   "balance": 2814951
+  },
+  {
+   "seq": 67,
+   "date": "2026-06-20",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "6월 정기모임 저녁",
+   "amount": 103000,
+   "balance": 2711951
+  },
+  {
+   "seq": 68,
+   "date": "2026-06-20",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "정기모임 택시",
+   "amount": 34000,
+   "balance": 2677951
+  },
+  {
+   "seq": 69,
+   "date": "2026-06-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-06-30",
+   "amount": 503,
+   "balance": 2678454
+  },
+  {
+   "seq": 70,
+   "date": "2026-07-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 7월 회비 정산",
+   "amount": 180000,
+   "balance": 2858454
+  },
+  {
+   "seq": 71,
+   "date": "2026-07-11",
+   "kind": "지출",
+   "category": "여행비",
+   "detail": "여름 엠티 펜션",
+   "amount": 520000,
+   "balance": 2338454
+  },
+  {
+   "seq": 72,
+   "date": "2026-07-11",
+   "kind": "지출",
+   "category": "교통비",
+   "detail": "엠티 렌터카",
+   "amount": 146000,
+   "balance": 2192454
+  },
+  {
+   "seq": 73,
+   "date": "2026-07-12",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "엠티 장보기",
+   "amount": 178000,
+   "balance": 2014454
+  },
+  {
+   "seq": 74,
+   "date": "2026-07-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-07-31",
+   "amount": 391,
+   "balance": 2014845
+  },
+  {
+   "seq": 75,
+   "date": "2026-08-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 8월 회비 정산",
+   "amount": 180000,
+   "balance": 2194845
+  },
+  {
+   "seq": 76,
+   "date": "2026-08-22",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "8월 정기모임 저녁",
+   "amount": 89000,
+   "balance": 2105845
+  },
+  {
+   "seq": 77,
+   "date": "2026-08-29",
+   "kind": "지출",
+   "category": "기타",
+   "detail": "모임 사진 인화",
+   "amount": 27000,
+   "balance": 2078845
+  },
+  {
+   "seq": 78,
+   "date": "2026-08-31",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-08-31",
+   "amount": 412,
+   "balance": 2079257
+  },
+  {
+   "seq": 79,
+   "date": "2026-09-05",
+   "kind": "수입",
+   "category": "회비 정산",
+   "detail": "2026년 9월 회비 정산",
+   "amount": 180000,
+   "balance": 2259257
+  },
+  {
+   "seq": 80,
+   "date": "2026-09-19",
+   "kind": "지출",
+   "category": "식비",
+   "detail": "9월 정기모임 저녁",
+   "amount": 115000,
+   "balance": 2144257
+  },
+  {
+   "seq": 81,
+   "date": "2026-09-30",
+   "kind": "수입",
+   "category": "이자",
+   "detail": "카카오뱅크 예금이자 2026-09-30",
+   "amount": 431,
+   "balance": 2144688
+  },
+  {
+   "seq": 82,
    "date": "2026-10-05",
    "kind": "수입",
    "category": "회비 정산",
@@ -1230,7 +1959,7 @@
    "balance": 2324688
   },
   {
-   "seq": 141,
+   "seq": 83,
    "date": "2026-10-18",
    "kind": "지출",
    "category": "교통비",
@@ -1239,7 +1968,7 @@
    "balance": 2278688
   },
   {
-   "seq": 142,
+   "seq": 84,
    "date": "2026-10-31",
    "kind": "수입",
    "category": "이자",
@@ -1248,7 +1977,7 @@
    "balance": 2279500
   },
   {
-   "seq": 143,
+   "seq": 85,
    "date": "2026-11-05",
    "kind": "수입",
    "category": "회비 정산",
@@ -1257,7 +1986,7 @@
    "balance": 2459500
   },
   {
-   "seq": 144,
+   "seq": 86,
    "date": "2026-11-14",
    "kind": "수입",
    "category": "기타",
@@ -1266,7 +1995,7 @@
    "balance": 2589500
   },
   {
-   "seq": 145,
+   "seq": 87,
    "date": "2026-11-22",
    "kind": "지출",
    "category": "식비",
@@ -1275,7 +2004,7 @@
    "balance": 2469500
   },
   {
-   "seq": 146,
+   "seq": 88,
    "date": "2026-11-29",
    "kind": "수입",
    "category": "회비 정산",
@@ -1324,6 +2053,297 @@
  },
  "stats": {
   "monthly": [
+   {
+    "month": "2025-01",
+    "income": 210512,
+    "expense": 120000,
+    "dues_income": 210000,
+    "interest": 512,
+    "expense_by_category": {
+     "식비": 96000,
+     "교통비": 24000
+    },
+    "balance_end": 2286771,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-02",
+    "income": 210498,
+    "expense": 122500,
+    "dues_income": 210000,
+    "interest": 498,
+    "expense_by_category": {
+     "식비": 104000,
+     "물품": 18500
+    },
+    "balance_end": 2374769,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-03",
+    "income": 215533,
+    "expense": 218000,
+    "dues_income": 215000,
+    "interest": 533,
+    "expense_by_category": {
+     "경조사": 100000,
+     "식비": 118000
+    },
+    "balance_end": 2372302,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-04",
+    "income": 210547,
+    "expense": 119000,
+    "dues_income": 210000,
+    "interest": 547,
+    "expense_by_category": {
+     "식비": 88000,
+     "교통비": 31000
+    },
+    "balance_end": 2463849,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-05",
+    "income": 210561,
+    "expense": 168000,
+    "dues_income": 210000,
+    "interest": 561,
+    "expense_by_category": {
+     "물품": 42000,
+     "식비": 126000
+    },
+    "balance_end": 2506410,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-06",
+    "income": 210540,
+    "expense": 99000,
+    "dues_income": 210000,
+    "interest": 540,
+    "expense_by_category": {
+     "식비": 99000
+    },
+    "balance_end": 2617950,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-07",
+    "income": 210422,
+    "expense": 752000,
+    "dues_income": 210000,
+    "interest": 422,
+    "expense_by_category": {
+     "여행비": 450000,
+     "교통비": 138000,
+     "식비": 164000
+    },
+    "balance_end": 2076372,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-08",
+    "income": 210455,
+    "expense": 92000,
+    "dues_income": 210000,
+    "interest": 455,
+    "expense_by_category": {
+     "식비": 92000
+    },
+    "balance_end": 2194827,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-09",
+    "income": 210471,
+    "expense": 140000,
+    "dues_income": 210000,
+    "interest": 471,
+    "expense_by_category": {
+     "식비": 112000,
+     "교통비": 28000
+    },
+    "balance_end": 2265298,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-10",
+    "income": 210489,
+    "expense": 161000,
+    "dues_income": 210000,
+    "interest": 489,
+    "expense_by_category": {
+     "식비": 101000,
+     "기타": 60000
+    },
+    "balance_end": 2314787,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-11",
+    "income": 210503,
+    "expense": 117000,
+    "dues_income": 210000,
+    "interest": 503,
+    "expense_by_category": {
+     "식비": 117000
+    },
+    "balance_end": 2408290,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2025-12",
+    "income": 210397,
+    "expense": 458000,
+    "dues_income": 210000,
+    "interest": 397,
+    "expense_by_category": {
+     "식비": 286000,
+     "물품": 120000,
+     "교통비": 52000
+    },
+    "balance_end": 2160687,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2026-01",
+    "income": 210418,
+    "expense": 94000,
+    "dues_income": 210000,
+    "interest": 418,
+    "expense_by_category": {
+     "식비": 94000
+    },
+    "balance_end": 2277105,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2026-02",
+    "income": 210436,
+    "expense": 208000,
+    "dues_income": 210000,
+    "interest": 436,
+    "expense_by_category": {
+     "경조사": 100000,
+     "식비": 108000
+    },
+    "balance_end": 2279541,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2026-03",
+    "income": 210452,
+    "expense": 147000,
+    "dues_income": 210000,
+    "interest": 452,
+    "expense_by_category": {
+     "식비": 121000,
+     "교통비": 26000
+    },
+    "balance_end": 2342993,
+    "members_due": 11,
+    "members_paid": 11
+   },
+   {
+    "month": "2026-04",
+    "income": 230470,
+    "expense": 127000,
+    "dues_income": 230000,
+    "interest": 470,
+    "expense_by_category": {
+     "식비": 97000,
+     "물품": 30000
+    },
+    "balance_end": 2446463,
+    "members_due": 12,
+    "members_paid": 12
+   },
+   {
+    "month": "2026-05",
+    "income": 230488,
+    "expense": 132000,
+    "dues_income": 230000,
+    "interest": 488,
+    "expense_by_category": {
+     "식비": 132000
+    },
+    "balance_end": 2544951,
+    "members_due": 12,
+    "members_paid": 12
+   },
+   {
+    "month": "2026-06",
+    "income": 270503,
+    "expense": 137000,
+    "dues_income": 270000,
+    "interest": 503,
+    "expense_by_category": {
+     "식비": 103000,
+     "교통비": 34000
+    },
+    "balance_end": 2678454,
+    "members_due": 12,
+    "members_paid": 12
+   },
+   {
+    "month": "2026-07",
+    "income": 180391,
+    "expense": 844000,
+    "dues_income": 180000,
+    "interest": 391,
+    "expense_by_category": {
+     "여행비": 520000,
+     "교통비": 146000,
+     "식비": 178000
+    },
+    "balance_end": 2014845,
+    "members_due": 12,
+    "members_paid": 12
+   },
+   {
+    "month": "2026-08",
+    "income": 180412,
+    "expense": 116000,
+    "dues_income": 180000,
+    "interest": 412,
+    "expense_by_category": {
+     "식비": 89000,
+     "기타": 27000
+    },
+    "balance_end": 2079257,
+    "members_due": 12,
+    "members_paid": 11
+   },
+   {
+    "month": "2026-09",
+    "income": 180431,
+    "expense": 115000,
+    "dues_income": 180000,
+    "interest": 431,
+    "expense_by_category": {
+     "식비": 115000
+    },
+    "balance_end": 2144688,
+    "members_due": 12,
+    "members_paid": 11
+   },
    {
     "month": "2026-10",
     "income": 180812,
@@ -1424,9 +2444,258 @@
     "total_paid": 380000,
     "unpaid_months": 3
    }
+  ],
+  "top_expenses": [
+   {
+    "date": "2025-01-18",
+    "category": "식비",
+    "detail": "1월 정기모임 저녁",
+    "amount": 96000
+   },
+   {
+    "date": "2025-01-18",
+    "category": "교통비",
+    "detail": "정기모임 택시",
+    "amount": 24000
+   },
+   {
+    "date": "2025-02-15",
+    "category": "식비",
+    "detail": "2월 정기모임 저녁",
+    "amount": 104000
+   },
+   {
+    "date": "2025-02-21",
+    "category": "물품",
+    "detail": "모임 다과",
+    "amount": 18500
+   },
+   {
+    "date": "2025-03-22",
+    "category": "식비",
+    "detail": "3월 정기모임 저녁",
+    "amount": 118000
+   },
+   {
+    "date": "2025-03-08",
+    "category": "경조사",
+    "detail": "회원 결혼 축하 화환",
+    "amount": 100000
+   },
+   {
+    "date": "2025-04-19",
+    "category": "식비",
+    "detail": "4월 정기모임 저녁",
+    "amount": 88000
+   },
+   {
+    "date": "2025-04-19",
+    "category": "교통비",
+    "detail": "정기모임 택시",
+    "amount": 31000
+   },
+   {
+    "date": "2025-05-17",
+    "category": "식비",
+    "detail": "5월 정기모임 저녁",
+    "amount": 126000
+   },
+   {
+    "date": "2025-05-03",
+    "category": "물품",
+    "detail": "현수막 제작",
+    "amount": 42000
+   },
+   {
+    "date": "2025-06-21",
+    "category": "식비",
+    "detail": "6월 정기모임 저녁",
+    "amount": 99000
+   },
+   {
+    "date": "2025-07-12",
+    "category": "여행비",
+    "detail": "여름 엠티 펜션",
+    "amount": 450000
+   },
+   {
+    "date": "2025-07-13",
+    "category": "식비",
+    "detail": "엠티 장보기",
+    "amount": 164000
+   },
+   {
+    "date": "2025-07-12",
+    "category": "교통비",
+    "detail": "엠티 렌터카",
+    "amount": 138000
+   },
+   {
+    "date": "2025-08-23",
+    "category": "식비",
+    "detail": "8월 정기모임 저녁",
+    "amount": 92000
+   },
+   {
+    "date": "2025-09-20",
+    "category": "식비",
+    "detail": "9월 정기모임 저녁",
+    "amount": 112000
+   },
+   {
+    "date": "2025-09-20",
+    "category": "교통비",
+    "detail": "정기모임 택시",
+    "amount": 28000
+   },
+   {
+    "date": "2025-10-18",
+    "category": "식비",
+    "detail": "10월 정기모임 저녁",
+    "amount": 101000
+   },
+   {
+    "date": "2025-10-26",
+    "category": "기타",
+    "detail": "가을 운동회 대관",
+    "amount": 60000
+   },
+   {
+    "date": "2025-11-22",
+    "category": "식비",
+    "detail": "11월 정기모임 저녁",
+    "amount": 117000
+   },
+   {
+    "date": "2025-12-20",
+    "category": "식비",
+    "detail": "송년회 저녁",
+    "amount": 286000
+   },
+   {
+    "date": "2025-12-20",
+    "category": "물품",
+    "detail": "송년회 선물 교환",
+    "amount": 120000
+   },
+   {
+    "date": "2025-12-20",
+    "category": "교통비",
+    "detail": "송년회 택시",
+    "amount": 52000
+   },
+   {
+    "date": "2026-01-17",
+    "category": "식비",
+    "detail": "1월 정기모임 저녁",
+    "amount": 94000
+   },
+   {
+    "date": "2026-02-21",
+    "category": "식비",
+    "detail": "2월 정기모임 저녁",
+    "amount": 108000
+   },
+   {
+    "date": "2026-02-09",
+    "category": "경조사",
+    "detail": "회원 부친상 조의금",
+    "amount": 100000
+   },
+   {
+    "date": "2026-03-21",
+    "category": "식비",
+    "detail": "3월 정기모임 저녁",
+    "amount": 121000
+   },
+   {
+    "date": "2026-03-21",
+    "category": "교통비",
+    "detail": "정기모임 택시",
+    "amount": 26000
+   },
+   {
+    "date": "2026-04-18",
+    "category": "식비",
+    "detail": "4월 정기모임 저녁",
+    "amount": 97000
+   },
+   {
+    "date": "2026-04-25",
+    "category": "물품",
+    "detail": "새 회원 환영 선물",
+    "amount": 30000
+   },
+   {
+    "date": "2026-05-16",
+    "category": "식비",
+    "detail": "5월 정기모임 저녁",
+    "amount": 132000
+   },
+   {
+    "date": "2026-06-20",
+    "category": "식비",
+    "detail": "6월 정기모임 저녁",
+    "amount": 103000
+   },
+   {
+    "date": "2026-06-20",
+    "category": "교통비",
+    "detail": "정기모임 택시",
+    "amount": 34000
+   },
+   {
+    "date": "2026-07-11",
+    "category": "여행비",
+    "detail": "여름 엠티 펜션",
+    "amount": 520000
+   },
+   {
+    "date": "2026-07-12",
+    "category": "식비",
+    "detail": "엠티 장보기",
+    "amount": 178000
+   },
+   {
+    "date": "2026-07-11",
+    "category": "교통비",
+    "detail": "엠티 렌터카",
+    "amount": 146000
+   },
+   {
+    "date": "2026-08-22",
+    "category": "식비",
+    "detail": "8월 정기모임 저녁",
+    "amount": 89000
+   },
+   {
+    "date": "2026-08-29",
+    "category": "기타",
+    "detail": "모임 사진 인화",
+    "amount": 27000
+   },
+   {
+    "date": "2026-09-19",
+    "category": "식비",
+    "detail": "9월 정기모임 저녁",
+    "amount": 115000
+   },
+   {
+    "date": "2026-10-18",
+    "category": "교통비",
+    "detail": "정기모임 택시",
+    "amount": 46000
+   },
+   {
+    "date": "2026-11-22",
+    "category": "식비",
+    "detail": "11월 정기모임 저녁",
+    "amount": 120000
+   }
   ]
  },
- "rules": "# F. I. T 회칙\n\n회비는 매달 말일까지 모임통장으로 보내 주세요. 몰아서 내면 마지막으로 낸 달의 다음 달부터 차례로 채워요.\n\n## 회비\n\n- 취직: 월 2만 원\n- 미취직: 월 1만 원\n",
+ "review_count": 0,
+ "rules": "# F. I. T 회칙\n\n회비는 매달 말일까지 모임통장으로 보내 주세요. 몰아서 내면 마지막으로 낸 달의 다음 달부터 차례로 채워요.\n\n## 회비\n\n| 상태 | 월회비 |\n|---|---|\n| 취직 | 2만 원 |\n| 미취직 | 1만 원 |\n\n- 상태가 바뀌면 총무에게 알려 주세요. **다음 달부터** 바뀐 금액이 적용돼요.\n- 이번 달 회비는 말일까지 '대기'로 보이고, 다음 달부터 미납으로 보여요.\n\n## 모임\n\n1. 정기모임은 매달 셋째 주 토요일이에요.\n2. 여름 엠티는 7월, 송년회는 12월에 해요.\n3. 모임 비용은 회비에서 내고, 넘는 금액은 참석한 사람끼리 나눠요.\n\n## 경조사\n\n회원 본인 결혼과 부모님 상에는 모임 이름으로 10만 원을 보내요.\n\n## 공지\n\n> 12월 송년회는 12월 19일(토) 저녁 7시예요. 장소는 단톡방에 올릴게요.\n\n---\n\n*2026년 11월 3일에 고쳤어요.*\n",
  "last_import": {
   "exported_at": "2026-11-30T21:00:00",
   "last_tx": "2026-11-29T18:20:00",

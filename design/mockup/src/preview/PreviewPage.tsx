@@ -8,10 +8,18 @@ import { DirectionContext } from '../lib/direction'
  * 각 칸은 실제 화면을 iframe 으로 띄운 것이라 그대로 눌러 볼 수 있어요.
  */
 const SCREENS = [
+  { id: 's1', label: 'S1 비밀번호', q: 'screen=login' },
+  { id: 's1-wrong', label: 'S1 · 틀림', q: 'screen=login&state=wrong' },
+  { id: 's1-blocked', label: 'S1 · 차단', q: 'screen=login&state=blocked' },
   { id: 's3', label: 'S3 입금 · 표', q: 'screen=deposits&view=table&me=none' },
   { id: 's3-me', label: 'S3 · 내 이름 강조', q: 'screen=deposits&view=table&me=m01' },
   { id: 's3-members', label: 'S3 · 회원별 보기', q: 'screen=deposits&view=members&me=m01' },
   { id: 's2', label: 'S2 홈', q: 'screen=home&me=none' },
+  { id: 's4', label: 'S4 입출금 · 한 달', q: 'screen=ledger' },
+  { id: 's4-all', label: 'S4 · 전체 기간', q: 'screen=ledger&month=all' },
+  { id: 's4-cat', label: 'S4 · 분류 + 거래 표시', q: 'screen=ledger&month=2026-07&cat=여행비&seq=71' },
+  { id: 's6', label: 'S6 회칙', q: 'screen=rules' },
+  { id: 's6-empty', label: 'S6 · 빈 회칙', q: 'screen=rules&state=empty' },
   { id: 's9', label: 'S9 캡처', q: 'screen=capture' },
   { id: 'stress-s2', label: '검수 · 긴 이름·큰 금액 S2', q: 'screen=home&me=none&fixture=stress' },
   { id: 'stress-s3', label: '검수 · 큰 금액 S3', q: 'screen=deposits&me=none&fixture=stress' },
@@ -19,6 +27,8 @@ const SCREENS = [
   { id: 'example-s3', label: '규격 예시 S3', q: 'screen=deposits&me=none&fixture=example' },
   { id: 'example-s2', label: '규격 예시 S2', q: 'screen=home&me=none&fixture=example' },
   { id: 'example-s9', label: '규격 예시 S9', q: 'screen=capture&fixture=example' },
+  { id: 'stress-s4', label: '검수 · 긴 내역·큰 금액 S4', q: 'screen=ledger&month=2025-12&fixture=stress' },
+  { id: 'example-s4', label: '규격 예시 S4', q: 'screen=ledger&month=all&fixture=example' },
 ] as const
 
 const WIDTHS = [360, 390, 430, 768, 1280, 1440] as const

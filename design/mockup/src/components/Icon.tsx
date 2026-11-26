@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 export type IconName =
   | 'home' | 'table' | 'arrows' | 'chart' | 'book' | 'more' | 'download' | 'logout'
-  | 'chevron-down' | 'chevron-right' | 'check' | 'alert' | 'circle' | 'close'
+  | 'chevron-down' | 'chevron-left' | 'chevron-right' | 'check' | 'alert' | 'circle' | 'close'
   | 'eye' | 'eye-off' | 'lock' | 'monitor' | 'share' | 'inbox' | 'copy'
 
 const PATHS: Record<IconName, ReactNode> = {
@@ -26,6 +26,7 @@ const PATHS: Record<IconName, ReactNode> = {
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
+  'chevron-left': <path d="m15 6-6 6 6 6" />,
   'chevron-right': <path d="m9 6 6 6-6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   alert: (

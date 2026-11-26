@@ -109,7 +109,7 @@ const STATUS_ROWS: Row[] = [
   { what: '스켈레톤', sample: <span className="block h-4 w-28 animate-skeleton rounded-sm bg-line" />, bg: 'line', fg: '—', border: '—' },
 ]
 
-const ICONS: IconName[] = ['home', 'table', 'arrows', 'chart', 'book', 'more', 'download', 'logout', 'chevron-down', 'chevron-right', 'check', 'alert', 'circle', 'close', 'eye', 'eye-off', 'lock', 'monitor', 'share', 'inbox', 'copy']
+const ICONS: IconName[] = ['home', 'table', 'arrows', 'chart', 'book', 'more', 'download', 'logout', 'chevron-down', 'chevron-left', 'chevron-right', 'check', 'alert', 'circle', 'close', 'eye', 'eye-off', 'lock', 'monitor', 'share', 'inbox', 'copy']
 
 const TYPE: { cls: string; name: string; use: string; sample: string }[] = [
   { cls: 'text-display', name: 'display', use: '잔액 큰 숫자', sample: '2,469,500' },

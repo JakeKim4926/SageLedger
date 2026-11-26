@@ -11,9 +11,10 @@
  *   1) 6개 폭(360·390·430·768·1280·1440)과 폰 가로 화면에서 페이지 가로 넘침 없음
  *   2) 768 미만 폭에서 누르는 요소 44px 이상
  *   3) PC 1440에서 입금 표 가로 스크롤 없음
- *   4) axe-core 색 대비(WCAG AA 4.5:1 / 큰 글자 3:1) 위반 0
+ *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
  *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
- *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액)
+ *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
+ *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액)
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -40,7 +41,18 @@ const SCREENS = [
   ['S2', 'screen=home&me=none'],
   ['S2 검수용', 'screen=home&me=none&fixture=stress'],
   ['S3 규격 예시', 'screen=deposits&me=none&fixture=example'],
+  ['S1', 'screen=login'],
+  ['S1 차단', 'screen=login&state=blocked'],
+  ['S4', 'screen=ledger'],
+  ['S4 전체', 'screen=ledger&month=all'],
+  ['S4 분류·거래', 'screen=ledger&month=2026-07&cat=여행비&seq=71'],
+  ['S4 검수용', 'screen=ledger&month=2025-12&fixture=stress'],
+  ['S4 규격 예시', 'screen=ledger&month=all&fixture=example'],
+  ['S6', 'screen=rules'],
+  ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
+/** 폰 가로 화면에서도 볼 화면 */
+const LANDSCAPE_SCREENS = ['S3 표', 'S3 회원별', 'S2', 'S1', 'S4', 'S6']
 const CATALOG = [
   ['기초', 'screen=foundations'],
   ['컴포넌트', 'screen=components'],
@@ -85,7 +97,7 @@ const overflowX = (page) => page.evaluate(() => document.documentElement.scrollW
 
 const smallTargets = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('a[href], button, [role="option"], input')]
+    [...document.querySelectorAll('a[href], button, [role="option"], input, select')]
       .filter((el) => !el.closest('[data-catalog]'))
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
@@ -99,6 +111,55 @@ async function contrastViolations(page) {
     return res.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')} — ${(n.any[0]?.message || '').slice(0, 90)}`))
   })
 }
+
+/** 엄격 대비: 글자 크기와 상관없이 4.5:1. 글자가 직접 들어 있는 보이는 요소를 모두 봐요 (비활성 요소 제외). */
+const strictContrast = (page) =>
+  page.evaluate(() => {
+    const rgba = (s) => {
+      const m = s.match(/rgba?\(([^)]+)\)/)
+      if (!m) return null
+      const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number)
+      return [r, g, b, a]
+    }
+    const lum = ([r, g, b]) => {
+      const f = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+    const over = (top, base) => top.slice(0, 3).map((c, i) => c * top[3] + base[i] * (1 - top[3]))
+    const bgOf = (el) => {
+      const layers = []
+      for (let e = el; e; e = e.parentElement) {
+        const c = rgba(getComputedStyle(e).backgroundColor)
+        if (c && c[3] > 0) {
+          layers.push(c)
+          if (c[3] >= 1) break
+        }
+      }
+      return layers.reduceRight((acc, c) => over(c, acc), [255, 255, 255])
+    }
+    const hidden = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const st = getComputedStyle(e)
+        if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) === 0) return true
+      }
+      const r = el.getBoundingClientRect()
+      return r.width === 0 || r.height === 0
+    }
+    const out = []
+    for (const el of document.body.querySelectorAll('*')) {
+      if (['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName)) continue
+      const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+      if (!hasText || hidden(el)) continue
+      if (el.closest(':disabled, [aria-disabled="true"]')) continue
+      const fg = rgba(getComputedStyle(el).color)
+      const bg = bgOf(el)
+      const f = over(fg, bg)
+      const [hi, lo] = [lum(f), lum(bg)].sort((a, b) => b - a)
+      const ratio = (hi + 0.05) / (lo + 0.05)
+      if (ratio < 4.5) out.push(`"${el.textContent.trim().slice(0, 14)}" ${ratio.toFixed(2)}:1`)
+    }
+    return out
+  })
 
 async function run(engineName, browser, mobileDevice) {
   console.log(`\n■ ${engineName}`)
@@ -126,7 +187,7 @@ async function run(engineName, browser, mobileDevice) {
     }
     // 1: 폰 가로 화면
     for (const [w, h] of LANDSCAPE) {
-      for (const [name, q] of SCREENS.slice(0, 3)) {
+      for (const [name, q] of SCREENS.filter(([n]) => LANDSCAPE_SCREENS.includes(n))) {
         const page = await open(browser, `dir=${dir}&${q}`, { width: w, height: h }, { isMobile: true, hasTouch: true })
         const ov = await overflowX(page)
         check(ov === 0, `[${engineName} ${dir} ${w}×${h}] ${name}: 가로 넘침 ${ov}px`)
@@ -144,6 +205,8 @@ async function run(engineName, browser, mobileDevice) {
         const page = await open(browser, `dir=${dir}&${q}`, { width: w, height: 900 })
         const v = await contrastViolations(page)
         check(v.length === 0, `[${engineName} ${dir} ${w}] ${name}: 대비 부족 ${v.length}곳 — ${v.slice(0, 3).join(' | ')}`)
+        const sv = await strictContrast(page)
+        check(sv.length === 0, `[${engineName} ${dir} ${w}] ${name}: 4.5:1 미만 글자 ${sv.length}곳 — ${sv.slice(0, 4).join(' | ')}`)
         await page.close()
       }
     }
@@ -164,6 +227,8 @@ async function run(engineName, browser, mobileDevice) {
       check(r.h <= 1440, `[${engineName} ${dir}] S9 ${fixture}: 높이 ${Math.round(r.h)}px > 1440`)
       check(r.outside === 0 && r.clipped === 0, `[${engineName} ${dir}] S9 ${fixture}: 1200px 밖 ${r.outside}개, 잘린 숫자 ${r.clipped}개`)
       check((await contrastViolations(page)).length === 0, `[${engineName} ${dir}] S9 ${fixture}: 대비 부족`)
+      const sv = await strictContrast(page)
+      check(sv.length === 0, `[${engineName} ${dir}] S9 ${fixture}: 4.5:1 미만 글자 ${sv.slice(0, 4).join(' | ')}`)
       await page.close()
     }
   }
@@ -188,6 +253,19 @@ async function run(engineName, browser, mobileDevice) {
     const expected = s9.summary.unpaid.reduce((s, u) => s + u.months, 0)
     check(cells === expected, `[${engineName}] S9 ${fx}: 미납 칸 ${cells} ≠ summary ${expected}`)
     await page.close()
+    // S4: 묶음의 마지막 달을 PC 표·폰 목록 둘 다로
+    const lastMonth = b.stats.monthly.at(-1).month
+    const monthRows = b.cashbook.filter((r) => r.date?.startsWith(lastMonth))
+    for (const [w, sel] of [[1440, 'tbody tr[data-seq]'], [390, 'main li[data-seq]']]) {
+      const lp = await open(browser, `screen=ledger&fixture=${fx}`, { width: w, height: 900 })
+      const n = await lp.locator(sel).count()
+      check(n === monthRows.length, `[${engineName}] S4 ${fx} ${w}: ${lastMonth} 줄 ${n} ≠ 묶음 ${monthRows.length}`)
+      if (monthRows.length) {
+        const lastBal = monthRows.at(-1).balance.toLocaleString('ko-KR')
+        check((await lp.locator(sel).last().innerText()).includes(lastBal), `[${engineName}] S4 ${fx} ${w}: 마지막 줄 잔액 ${lastBal} 없음`)
+      }
+      await lp.close()
+    }
     const home = await open(browser, `screen=home&me=none&fixture=${fx}`, { width: 1440, height: 900 })
     const bal = b.cashbook.at(-1).balance.toLocaleString('ko-KR')
     check((await home.locator('main').innerText()).includes(bal), `[${engineName}] S2 ${fx}: 잔액 ${bal} 이 화면에 없음`)
