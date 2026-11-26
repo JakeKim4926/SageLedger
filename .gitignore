@@ -231,5 +231,10 @@ config/groups.yml
 config/members*.csv
 config/members*.xlsx
 
-# Claude
-.claude/
+# Claude — 스킬·에이전트만 공유하고 개인 설정·워크트리는 제외
+.claude/*
+!.claude/skills/
+!.claude/agents/
+
+# 실제 그룹 데이터 (웹 전환 후 원본) - 절대 커밋 금지
+/data/

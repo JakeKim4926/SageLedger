@@ -1,0 +1,2 @@
+# 훅 스크립트는 Windows 에서도 LF 로 체크아웃해야 셸이 실행할 수 있다
+.githooks/* text eol=lf

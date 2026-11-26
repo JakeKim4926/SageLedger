@@ -1,0 +1,8 @@
+#!/bin/sh
+# 개인정보·비밀값 커밋 차단. 설치: git config core.hooksPath .githooks
+root=$(git rev-parse --show-toplevel)
+if ! command -v uv >/dev/null 2>&1; then
+  echo "[개인정보 검사] uv 가 없어 검사를 할 수 없습니다. 커밋을 막습니다." >&2
+  exit 1
+fi
+exec uv run --no-project --quiet python "$root/scripts/check_private.py"
