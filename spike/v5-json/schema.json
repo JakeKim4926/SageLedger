@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sageledger/ledger.v1.json",
+  "title": "SageLedger 모임 장부 (1개 모임)",
+  "description": "엑셀 장부의 '개인 입금 내역' + '입출금 내역' + '자동화_검토결과' 를 대체하는 JSON. 합계/총계/잔액 열은 저장하지 않고 계산한다.",
+  "type": "object",
+  "required": ["schema_version", "group", "members", "dues", "cashbook", "reviews"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "group": {"type": "string", "description": "모임 키 (groups.yml 키, 예: fit)"},
+    "members": {
+      "type": "array",
+      "description": "장부 열 순서대로 회원, 그 뒤에 장부 열이 없는 설정 회원.",
+      "items": {
+        "type": "object",
+        "required": ["name", "active", "status", "monthly_due"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "aliases": {"type": "array", "items": {"type": "string"}, "description": "입금자명 별칭 (선택)"},
+          "active": {"type": "boolean", "description": "현 회원 = 거래내역 매칭 대상 (groups.yml 에 있음)"},
+          "status": {"type": ["string", "null"], "description": "취직 / 미취직 (비활성 회원은 null)"},
+          "monthly_due": {"type": ["integer", "null"], "description": "월 회비 (status 로 결정)"}
+        }
+      }
+    },
+    "dues": {
+      "type": "object",
+      "description": "개인 입금 내역: 회원 x 월칸. 월칸 = 회비가 충당하는 달 (입금일의 달이 아님, 선납은 뒤 칸으로).",
+      "required": ["months", "deposits"],
+      "additionalProperties": false,
+      "properties": {
+        "months": {
+          "type": "object",
+          "description": "월칸 범위 (엑셀의 월 행). 칸이 모자라면 12개월씩 늘린다.",
+          "required": ["first", "last"],
+          "properties": {
+            "first": {"$ref": "#/$defs/ym"},
+            "last": {"$ref": "#/$defs/ym"}
+          }
+        },
+        "deposits": {
+          "type": "object",
+          "description": "회원 이름 -> { 'YYYY-MM': 입금 }. 장부 열이 없는 회원은 키가 없다.",
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {"$ref": "#/$defs/ym"},
+            "additionalProperties": {"$ref": "#/$defs/deposit"}
+          }
+        }
+      }
+    },
+    "cashbook": {
+      "type": "object",
+      "description": "입출금 내역. 잔액 = opening_balance + 수입 - 지출 (행별 합계는 계산값).",
+      "required": ["opening_balance", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "opening_balance": {"type": "integer"},
+        "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}}
+      }
+    },
+    "reviews": {
+      "type": "array",
+      "description": "마지막 실행의 검토 필요 항목 (엑셀의 자동화_검토결과 시트). 실행마다 교체.",
+      "items": {
+        "type": "object",
+        "required": ["when", "name", "amount", "reason"],
+        "properties": {
+          "when": {"type": ["string", "null"], "description": "YYYY-MM-DD HH:MM"},
+          "name": {"type": "string"},
+          "amount": {"type": "integer"},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "imports": {
+      "type": "array",
+      "description": "반영한 카카오뱅크 거래내역 파일 이력 (선택, 표시/추적용).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_file": {"type": "string"},
+          "first_tx": {"type": "string"},
+          "last_tx": {"type": "string"},
+          "tx_count": {"type": "integer"},
+          "bank_balance": {"type": ["integer", "null"]}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ym": {"type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"},
+    "deposit": {
+      "type": "object",
+      "description": "한 월칸. 엑셀에서 입금일/입금액 중 하나만 있어도 '채워진 칸'.",
+      "properties": {
+        "date": {"type": ["string", "null"], "description": "YYYY-MM-DD (시각이 있으면 ISO datetime)"},
+        "date_raw": {"type": "string", "description": "입금일 칸이 날짜가 아닌 값이었을 때 원문 (선택)"},
+        "amount": {"type": ["integer", "null"]},
+        "amount_raw": {"type": "string", "description": "수식(=(2+2)*10000)이나 문자 원문 (선택)"}
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["seq", "date", "kind", "category", "detail", "amount"],
+      "properties": {
+        "seq": {"type": ["integer", "null"]},
+        "date": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+        "date_raw": {"type": "string", "description": "일자 칸이 날짜가 아닌 값이었을 때 원문 (선택)"},
+        "kind": {"type": ["string", "null"], "description": "수입 / 지출"},
+        "category": {"type": ["string", "null"], "description": "내역 (회비 정산 / 이자 / 기타 지출 ...)"},
+        "detail": {"type": ["string", "null"], "description": "세부 내역"},
+        "amount": {"type": ["integer", "null"]},
+        "amount_raw": {"type": "string", "description": "수식 원문 (선택)"},
+        "balance_fixed": {"type": "integer", "description": "엑셀 합계 칸이 수식이 아닌 상수였던 행 (선택, 잔액을 이 값으로 재설정)"}
+      }
+    }
+  }
+}

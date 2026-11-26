@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V4 공유 테스트</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1b1f24; --muted:#5b6470; --line:#d9dde3; --accent:#2f6fde; --ok:#1a7f37; --err:#c62828; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171b; --card:#1d2127; --fg:#e8eaed; --muted:#9aa3ad; --line:#333a43; --accent:#6b9cf0; --ok:#4cc46a; --err:#ff6b6b; --warn:#e0a040; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:15px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:0 0 8px; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:13px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  img#preview { width:100%; height:auto; border:1px solid var(--line); border-radius:8px; display:block; }
+  textarea { width:100%; min-height:150px; font:inherit; font-size:14px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:6px 4px; text-align:left; vertical-align:top; }
+  .btn { display:block; width:100%; text-align:left; padding:12px 14px; margin:0 0 10px; border:0; border-radius:10px; background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  .btn small { display:block; font-weight:400; opacity:.9; font-size:12px; margin-top:2px; }
+  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); text-align:center; }
+  .y { color:var(--ok); font-weight:700; } .n { color:var(--err); font-weight:700; }
+  #log { font:12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space:pre-wrap; word-break:break-all; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; min-height:80px; }
+  #log .ok { color:var(--ok); } #log .err { color:var(--err); } #log .warn { color:var(--warn); }
+</style>
+</head>
+<body>
+<h1>V4 · 카카오톡 공유 테스트</h1>
+<p class="sub">Web Share API(navigator.share)로 이미지 + 요약 문구를 카톡 단톡방에 보낼 때 무엇이 도착하는지 확인합니다. 모든 데이터는 가짜입니다.</p>
+
+<section>
+  <h2>환경</h2>
+  <table id="env"></table>
+</section>
+
+<section>
+  <h2>공유할 이미지 (가짜)</h2>
+  <img id="preview" alt="가짜 입금 내역 표">
+</section>
+
+<section>
+  <h2>공유할 요약 문구 (수정 가능)</h2>
+  <textarea id="summary"></textarea>
+</section>
+
+<section>
+  <h2>canShare 결과</h2>
+  <table id="canshare"></table>
+</section>
+
+<section>
+  <h2>공유 버튼</h2>
+  <button class="btn" data-v="A">A. 이미지 + 문구<small>{ files, text }</small></button>
+  <button class="btn" data-v="B">B. 이미지 + 문구 + 제목<small>{ files, text, title }</small></button>
+  <button class="btn" data-v="C">C. 이미지만<small>{ files }</small></button>
+  <button class="btn" data-v="D">D. 문구만<small>{ text }</small></button>
+  <button class="btn" data-v="E">E. 대안: 문구 복사 → 이미지만 공유<small>문구를 클립보드에 복사한 뒤 { files } 공유. 카톡 방에서 이미지 보낸 후 입력창 길게 눌러 붙여넣기</small></button>
+</section>
+
+<section>
+  <h2>로그</h2>
+  <div id="log"></div>
+  <button class="btn ghost" id="copylog" style="margin-top:10px">로그 복사</button>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  var GROUP = "테스트모임";
+  var MONTH = 11;
+  var INCOME = 1250000, EXPENSE = 437500, BALANCE = 3812500;
+  var TITLE = GROUP + " " + MONTH + "월 장부";
+  var FILE_NAME = "ledger-2026-" + MONTH + ".png";
+
+  var logEl = document.getElementById("log");
+  var summaryEl = document.getElementById("summary");
+  var pngFile = null;
+
+  function won(n) { return n.toLocaleString("ko-KR") + "원"; }
+
+  // kakao_send.py summary_message 와 같은 형식
+  summaryEl.value =
+    "📢 " + GROUP + " " + MONTH + "월 장부 정리 완료됐어요!\n\n" +
+    "💰 수입   " + won(INCOME) + "\n" +
+    "💸 지출   " + won(EXPENSE) + "\n" +
+    "🏦 잔액   " + won(BALANCE) + "\n\n" +
+    MONTH + "월 한 달도 고생 많으셨습니다 🙌";
+
+  function log(msg, cls) {
+    var t = new Date().toTimeString().slice(0, 8);
+    var line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = "[" + t + "] " + msg;
+    logEl.appendChild(line);
+  }
+
+  // ---- 환경 ----
+  function row(table, k, v) {
+    var tr = document.createElement("tr");
+    var th = document.createElement("th"); th.textContent = k;
+    var td = document.createElement("td");
+    if (typeof v === "boolean") { td.textContent = v ? "예" : "아니오"; td.className = v ? "y" : "n"; }
+    else td.textContent = v;
+    tr.appendChild(th); tr.appendChild(td); table.appendChild(tr);
+  }
+  var env = document.getElementById("env");
+  row(env, "보안 컨텍스트(HTTPS)", window.isSecureContext);
+  row(env, "navigator.share", typeof navigator.share === "function");
+  row(env, "navigator.canShare", typeof navigator.canShare === "function");
+  row(env, "clipboard.writeText", !!(navigator.clipboard && navigator.clipboard.writeText));
+  row(env, "User-Agent", navigator.userAgent);
+
+  // ---- 가짜 PNG 생성 (canvas) ----
+  function makePng() {
+    var members = [
+      ["김민준", 30000, 30000, 30000], ["이서연", 30000, 30000, 0],
+      ["박지호", 30000, 0, 0], ["최수아", 30000, 30000, 30000],
+      ["정도윤", 30000, 30000, 30000], ["강하은", 0, 30000, 30000]
+    ];
+    var cols = ["이름", "9월", "10월", "11월"];
+    var colW = [140, 120, 120, 120], rowH = 44, pad = 20, titleH = 56;
+    var W = pad * 2 + colW.reduce(function (a, b) { return a + b; }, 0);
+    var H = pad * 2 + titleH + rowH * (members.length + 1);
+    var scale = 2;
+    var c = document.createElement("canvas");
+    c.width = W * scale; c.height = H * scale;
+    var g = c.getContext("2d");
+    g.scale(scale, scale);
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+    var font = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
+    g.fillStyle = "#1b1f24"; g.font = "bold 22px " + font; g.textBaseline = "middle";
+    g.fillText(GROUP + " " + MONTH + "월 개인 입금 내역 (테스트)", pad, pad + titleH / 2 - 6);
+    var y0 = pad + titleH;
+    // 헤더
+    g.fillStyle = "#2f6fde"; g.fillRect(pad, y0, W - pad * 2, rowH);
+    g.font = "bold 16px " + font; g.fillStyle = "#ffffff";
+    var x = pad;
+    cols.forEach(function (h, i) { g.fillText(h, x + 12, y0 + rowH / 2); x += colW[i]; });
+    // 본문
+    g.font = "16px " + font;
+    members.forEach(function (m, r) {
+      var y = y0 + rowH * (r + 1);
+      g.fillStyle = r % 2 ? "#f3f5f8" : "#ffffff"; g.fillRect(pad, y, W - pad * 2, rowH);
+      var xx = pad;
+      m.forEach(function (v, i) {
+        if (i === 0) { g.fillStyle = "#1b1f24"; g.fillText(v, xx + 12, y + rowH / 2); }
+        else { g.fillStyle = v ? "#1b1f24" : "#c62828"; g.fillText(v ? v.toLocaleString("ko-KR") : "미입금", xx + 12, y + rowH / 2); }
+        xx += colW[i];
+      });
+    });
+    g.strokeStyle = "#d9dde3"; g.lineWidth = 1;
+    g.strokeRect(pad + 0.5, y0 + 0.5, W - pad * 2 - 1, rowH * (members.length + 1) - 1);
+    return new Promise(function (resolve, reject) {
+      c.toBlob(function (b) { b ? resolve(b) : reject(new Error("toBlob 실패")); }, "image/png");
+    });
+  }
+
+  // ---- 변형별 데이터 ----
+  function dataFor(v) {
+    var text = summaryEl.value;
+    switch (v) {
+      case "A": return { files: [pngFile], text: text };
+      case "B": return { files: [pngFile], text: text, title: TITLE };
+      case "C": case "E": return { files: [pngFile] };
+      case "D": return { text: text };
+    }
+  }
+
+  function canShareLabel(v) {
+    if (typeof navigator.canShare !== "function") return null;
+    try { return navigator.canShare(dataFor(v)); }
+    catch (e) { return "오류: " + e.name; }
+  }
+
+  function renderCanShare() {
+    var t = document.getElementById("canshare");
+    t.innerHTML = "";
+    if (typeof navigator.canShare !== "function") {
+      row(t, "canShare", "이 브라우저에 canShare 없음");
+      return;
+    }
+    ["A", "B", "C", "D", "E"].forEach(function (v) {
+      var r = canShareLabel(v);
+      row(t, v, r);
+      log("canShare(" + v + ") = " + r);
+    });
+  }
+
+  // 동기 복사: 클릭 핸들러 안에서 share() 전에 바로 실행되도록 execCommand 사용
+  function copySync(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "0"; ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function onShare(v) {
+    if (!pngFile) { log("이미지가 아직 준비되지 않았습니다", "warn"); return; }
+    if (typeof navigator.share !== "function") { log(v + ": navigator.share 없음", "err"); return; }
+    var data = dataFor(v);
+
+    if (v === "E") {
+      var copied = copySync(summaryEl.value);
+      log("E: execCommand 복사 " + (copied ? "성공" : "실패"), copied ? "ok" : "warn");
+      if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+        // await 하면 사용자 제스처가 끊길 수 있어 기다리지 않고 바로 share 호출
+        navigator.clipboard.writeText(summaryEl.value).then(
+          function () { log("E: clipboard.writeText 성공", "ok"); },
+          function (e) { log("E: clipboard.writeText 실패 " + e.name + ": " + e.message, "err"); }
+        );
+      }
+    }
+
+    log(v + ": share 호출 → " + Object.keys(data).join(", "));
+    var started = Date.now();
+    navigator.share(data).then(function () {
+      log(v + ": 성공 (resolve, " + (Date.now() - started) + "ms). 이제 채팅방에 무엇이 도착했는지 확인", "ok");
+    }, function (e) {
+      if (e.name === "AbortError") log(v + ": AbortError (공유 시트 닫음/취소) " + e.message, "warn");
+      else log(v + ": " + e.name + ": " + e.message, "err");
+    });
+  }
+
+  document.querySelectorAll("button[data-v]").forEach(function (b) {
+    b.addEventListener("click", function () { onShare(b.getAttribute("data-v")); });
+  });
+
+  document.getElementById("copylog").addEventListener("click", function () {
+    var text = logEl.innerText + "\n\nUA: " + navigator.userAgent;
+    log(copySync(text) ? "로그 복사됨" : "로그 복사 실패", "warn");
+  });
+
+  summaryEl.addEventListener("change", renderCanShare);
+
+  makePng().then(function (blob) {
+    pngFile = new File([blob], FILE_NAME, { type: "image/png" });
+    document.getElementById("preview").src = URL.createObjectURL(blob);
+    log("PNG 준비됨: " + FILE_NAME + " (" + Math.round(blob.size / 1024) + " KB)", "ok");
+    renderCanShare();
+  }, function (e) {
+    log("PNG 생성 실패: " + e.message, "err");
+  });
+})();
+</script>
+</body>
+</html>

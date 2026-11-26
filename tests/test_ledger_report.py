@@ -1,0 +1,99 @@
+"""미납·월말 요약·통계·웹 묶음 (docs/spec.md 2.3, 4.4, 4.5). 가짜 데이터만."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+import pytest
+from factories import make_ledger, member
+
+from SageLedger.ledger import load_ledger, restore_latest_snapshot, save_ledger
+from SageLedger.ledger_report import (
+    build_bundle,
+    current_unpaid_through,
+    month_summary,
+    stats,
+    unpaid_months,
+    validate_bundle,
+)
+
+
+def paid(*months, amount=20000):
+    return {ym: {"date": f"{ym}-05", "amount": amount} for ym in months}
+
+
+def entry(seq, date, kind, category, amount):
+    return {"seq": seq, "date": date, "kind": kind, "category": category, "detail": "", "amount": amount}
+
+
+@pytest.fixture
+def ledger():
+    members = [member("m01", "회원일"),
+               member("m02", "회원이", joined="2026-03"),
+               member("m03", "회원삼", left="2026-03"),
+               member("m04", "회원사", history=[{"from": "2026-01", "status": "취직"},
+                                              {"from": "2026-04", "status": "미취직"}])]
+    deposits = {"m01": paid("2026-01", "2026-02", "2026-03"), "m02": paid("2026-03"),
+                "m03": paid("2026-01"), "m04": paid("2026-01", "2026-02", "2026-03")}
+    entries = [entry(1, "2026-02-28", "수입", "회비 정산", 80000),
+               entry(2, "2026-03-15", "지출", "식비", 30000),
+               entry(3, "2026-03-31", "수입", "이자", 100),
+               entry(4, "2026-04-02", "지출", "여행비", 50000)]
+    L = make_ledger(members, deposits=deposits, entries=entries, opening=10000)
+    L["imports"] = [{"file": "x.xlsx", "exported_at": "2026-03-31T23:00:00",
+                     "last_tx": "2026-03-31T00:00:00", "bank_balance": 60100}]
+    return L
+
+
+def test_current_month_is_not_unpaid_yet():
+    assert current_unpaid_through(datetime(2026, 4, 15)) == "2026-03"
+
+
+def test_unpaid_respects_joined_and_left(ledger):
+    assert unpaid_months(ledger, "2026-04") == {"m01": ["2026-04"], "m02": ["2026-04"],
+                                                "m03": ["2026-02"], "m04": ["2026-04"]}
+
+
+def test_month_summary_counts_target_month_only(ledger):
+    s = month_summary(ledger)
+    assert (s["month"], s["income"], s["expense"], s["balance"]) == ("2026-03", 100, 30000, 60100)
+    assert [(u["name"], u["months"]) for u in s["unpaid"]] == [("회원삼", 1)]
+    assert "⚠️ 미납   회원삼 1개월" in s["text"]
+
+
+def test_stats_monthly_and_members(ledger):
+    st = stats(ledger, "2026-04", unpaid_through="2026-04")
+    by_month = {m["month"]: m for m in st["monthly"]}
+    assert [m["month"] for m in st["monthly"]] == ["2026-02", "2026-03", "2026-04"]
+    assert by_month["2026-03"]["expense_by_category"] == {"식비": 30000}
+    assert by_month["2026-03"]["interest"] == 100
+    assert (by_month["2026-03"]["members_due"], by_month["2026-03"]["members_paid"]) == (3, 3)
+    assert by_month["2026-04"]["balance_end"] == 10100
+    m02 = next(m for m in st["members"] if m["member_id"] == "m02")
+    assert (m02["paid_months"], m02["total_paid"], m02["unpaid_months"]) == (1, 20000, 1)
+
+
+def test_bundle_hides_private_fields_and_matches_contract(ledger):
+    ledger["reviews"] = [{"when": None, "name": "(미매칭)", "amount": 1, "reason": "검토사유내용"}]
+    bundle = build_bundle(ledger, "# 회칙", datetime(2026, 4, 15), avatars=frozenset({"m01"}))
+    validate_bundle(bundle)
+    assert bundle["review_count"] == 1  # 개수만 나가고 내용은 PC 에만
+    text = json.dumps(bundle, ensure_ascii=False)
+    for private in ("취직", "미취직", "TEST_KAKAO_PW", "x.xlsx", "status", "검토사유내용", "(미매칭)"):
+        assert private not in text
+    m04 = next(m for m in bundle["members"] if m["id"] == "m04")
+    assert m04["dues"] == [{"from": "2026-01", "amount": 20000}, {"from": "2026-04", "amount": 10000}]
+    assert [c["balance"] for c in bundle["cashbook"]] == [90000, 60000, 60100, 10100]
+    # 통계는 기준일이 속한 달까지, 미납은 그 전 달까지 ("대기")
+    assert bundle["stats"]["monthly"][-1]["month"] == "2026-04"
+    assert [u["member_id"] for u in bundle["unpaid"]] == ["m03"]
+
+
+def test_save_keeps_snapshot_and_restore(tmp_path, ledger):
+    path = tmp_path / "test" / "ledger.json"
+    assert save_ledger(ledger, path) is None
+    changed = {**ledger, "reviews": [{"when": None, "name": "x", "amount": 0, "reason": "r"}]}
+    snap = save_ledger(changed, path, now=datetime(2026, 4, 1, 12))
+    assert snap.exists() and load_ledger(path)["reviews"]
+    restore_latest_snapshot(path)
+    assert load_ledger(path)["reviews"] == [] and not snap.exists()
