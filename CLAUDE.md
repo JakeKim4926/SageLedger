@@ -109,6 +109,7 @@ These guidelines are working if:
 
 ## 작업 규칙
 
+- `web/` 을 만들거나 고칠 때는 `web-conventions` 스킬의 폴더 구조·의존 방향을 따른다.
 - 데이터 규격(그룹 JSON, 업로드 묶음)을 바꿀 때는 `contract-change` 스킬을 따른다.
 - 계산 로직을 바꾸면 실제 데이터 회귀 검사(로컬 전용)로 기존 결과와 같은지 확인한다.
 - 기능 구현이나 규격 변경을 마치면 커밋 전에 `reviewer` 에이전트로 검토받는다.

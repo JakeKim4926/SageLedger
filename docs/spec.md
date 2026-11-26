@@ -454,9 +454,10 @@ PC가 올리는 단위는 **그룹별 버전 하나**다. KV는 여러 키를 �
 SageLedger/            # Python 계산 (기존 → JSON 기반으로 전환)
 app.py, pipeline.py    # PC 명령어 (기존 → 반영·관리 명령으로 확장)
 tests/                 # pytest (가짜 데이터만)
-web/
+web/                   # 내부 구조·의존 규칙: .claude/skills/web-conventions
+  src/shared/          # server·client 공용 (규격 타입, KST 시간, 금액 포맷)
   src/client/          # React 화면 (S1~S9)
-  src/server/          # Hono API
+  src/server/          # Hono API (routes → services → storage)
   src/durable-objects/ # 로그인 차단, 공유 상태
   tests/               # Vitest
   wrangler.jsonc
