@@ -1,0 +1,243 @@
+// API 통합 테스트: 인증, 그룹 차단, 로그인 차단, 업로드, 공유 흐름 (docs/spec.md 4.1, 4.4, 5장, 7.3).
+// 가짜 데이터만 쓴다 (contracts/examples/bundle.example.json, group id "test").
+
+import { SELF } from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import example from "../../contracts/examples/bundle.example.json";
+import { TEST } from "./constants";
+
+const BASE = "https://example.com";
+const PC = { Authorization: `Bearer ${TEST.uploadToken}` };
+let ipSeq = 0;
+const freshIp = () => `10.0.0.${++ipSeq}`;
+
+function call(path: string, init: RequestInit & { ip?: string; cookie?: string } = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("CF-Connecting-IP", init.ip ?? freshIp());
+  if (init.cookie) headers.set("Cookie", init.cookie);
+  if (init.method && init.method !== "GET" && init.cookie && !headers.has("Origin")) headers.set("Origin", BASE);
+  return SELF.fetch(`${BASE}${path}`, { ...init, headers });
+}
+
+async function login(password: string, ip = freshIp()) {
+  const res = await call("/api/login", {
+    method: "POST", ip, body: JSON.stringify({ password }), headers: { "Content-Type": "application/json" },
+  });
+  const cookie = (res.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+  return { res, cookie };
+}
+
+async function setup() {
+  for (const [g, pw] of [["test", "test-group-pw"], ["other", "other-group-pw"]] as const) {
+    expect((await call(`/api/pc/groups/${g}/password`, {
+      method: "PUT", headers: PC, body: JSON.stringify({ password: pw }),
+    })).status).toBe(200);
+  }
+  expect((await call("/api/pc/groups/test", { method: "PUT", headers: PC, body: JSON.stringify(example) })).status)
+    .toBe(200);
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("인증과 그룹 차단", () => {
+  it("세션 없이는 401, 모든 API 응답은 no-store", async () => {
+    const res = await call("/api/groups/test");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("그룹 비밀번호는 그 그룹만, 관리자는 전부", async () => {
+    await setup();
+    const group = await login("test-group-pw");
+    expect(group.res.status).toBe(200);
+    expect(group.res.headers.get("Set-Cookie")).toMatch(/HttpOnly; Secure; SameSite=Strict/i);
+    const own = await call("/api/groups/test", { cookie: group.cookie });
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual(example);
+    expect((await call("/api/groups/other", { cookie: group.cookie })).status).toBe(403);
+    expect((await call("/api/admin/dashboard", { cookie: group.cookie })).status).toBe(403);
+
+    const admin = await login(TEST.adminPassword);
+    expect((await call("/api/groups/test", { cookie: admin.cookie })).status).toBe(200);
+    const dash = await (await call("/api/admin/dashboard", { cookie: admin.cookie })).json<{ groups: { id: string }[] }>();
+    expect(dash.groups.map((g) => g.id)).toEqual(["other", "test"]);
+  });
+
+  it("틀린 비밀번호 401, 변조 쿠키 401", async () => {
+    await setup();
+    expect((await login("nope-nope")).res.status).toBe(401);
+    const { cookie } = await login("test-group-pw");
+    const [name, value] = cookie.split("=") as [string, string];
+    const [, sig] = value.split(".");
+    const forged = `${name}=${btoa(JSON.stringify({ g: "*", exp: 9e9, fp: "x" })).replace(/=+$/, "")}.${sig}`;
+    expect((await call("/api/groups/test", { cookie: forged })).status).toBe(401);
+  });
+
+  it("그룹 비밀번호를 바꾸면 기존 쿠키는 무효", async () => {
+    await setup();
+    const { cookie } = await login("test-group-pw");
+    await call("/api/pc/groups/test/password", { method: "PUT", headers: PC, body: JSON.stringify({ password: "new-test-pw" }) });
+    expect((await call("/api/groups/test", { cookie })).status).toBe(401);
+    expect((await login("new-test-pw")).res.status).toBe(200);
+  });
+
+  it("같은 IP 에서 5번 틀리면 차단, 차단 중엔 맞는 비밀번호도 429", async () => {
+    await setup();
+    const ip = freshIp();
+    for (let i = 0; i < 5; i++) expect((await login("wrong-pw-" + i, ip)).res.status).toBe(401);
+    const blocked = await login("test-group-pw", ip);
+    expect(blocked.res.status).toBe(429);
+    expect(blocked.res.headers.get("Retry-After")).toBe("900");
+  });
+
+  it("쿠키 인증 POST 는 다른 Origin 이면 403", async () => {
+    await setup();
+    const { cookie } = await login("test-group-pw");
+    const res = await call("/api/logout", { method: "POST", cookie, headers: { Origin: "https://evil.example" } });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("권한 경계", () => {
+  it("그룹 세션으로 다른 그룹 아바타 403, 관리자 공유 API 403", async () => {
+    await setup();
+    const { cookie } = await login("test-group-pw");
+    expect((await call("/api/groups/other/avatars/m01", { cookie })).status).toBe(403);
+    expect((await call("/api/admin/groups/test/share", { cookie })).status).toBe(403);
+  });
+
+  it("만료된 쿠키는 401 (7일)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
+    await setup();
+    const { cookie } = await login("test-group-pw");
+    vi.setSystemTime(new Date("2026-11-08T00:00:01Z"));
+    expect((await call("/api/groups/test", { cookie })).status).toBe(401);
+  });
+
+  it.each([
+    ["JSON 이 아닌 로그인", { "Content-Type": "text/plain" }, 415],
+    ["다른 출처의 로그인", { "Content-Type": "application/json", Origin: "https://evil.example" }, 403],
+  ])("%s 는 차단 횟수를 쓰지 않고 거절", async (_name, headers, status) => {
+    await setup();
+    const ip = freshIp();
+    for (let i = 0; i < 6; i++) {
+      const res = await call("/api/login", { method: "POST", ip, headers, body: JSON.stringify({ password: "x" }) });
+      expect(res.status).toBe(status);
+    }
+    expect((await login("test-group-pw", ip)).res.status).toBe(200);
+  });
+});
+
+describe("로그인 차단 세부", () => {
+  it("성공한 로그인은 그 시도분만 되돌린다 (4번 틀림 + 성공 + 1번 틀림 → 아직 401)", async () => {
+    await setup();
+    const ip = freshIp();
+    for (let i = 0; i < 4; i++) expect((await login("wrong-" + i, ip)).res.status).toBe(401);
+    expect((await login("test-group-pw", ip)).res.status).toBe(200);
+    expect((await login("wrong-5", ip)).res.status).toBe(401);
+    expect((await login("wrong-6", ip)).res.status).toBe(429);
+  });
+
+  it("동시에 보낸 틀린 요청도 한도(5)를 넘지 못한다", async () => {
+    await setup();
+    const ip = freshIp();
+    const results = await Promise.all(Array.from({ length: 10 }, (_, i) => login("wrong-" + i, ip)));
+    const counts = results.reduce((acc, r) => ({ ...acc, [r.res.status]: (acc[r.res.status] ?? 0) + 1 }), {} as Record<number, number>);
+    expect(counts).toEqual({ 401: 5, 429: 5 });
+  });
+
+  it("IPv6 는 /64 단위로 센다", async () => {
+    await setup();
+    for (let i = 1; i <= 5; i++) expect((await login("wrong", `2001:db8:1:2::${i}`)).res.status).toBe(401);
+    expect((await login("wrong", "2001:0db8:0001:0002:ffff::1")).res.status).toBe(429);
+  });
+});
+
+describe("PC 업로드", () => {
+  it.each([
+    ["대문자 그룹 ID", "/api/pc/groups/FIT/password", { password: "some-password" }],
+    ["콜론이 든 그룹 ID", "/api/pc/groups/a:b/capture", null],
+    ["잘못된 회원 ID", "/api/pc/groups/test/avatars/BAD", null],
+  ])("%s → 400", async (_name, path, body) => {
+    const res = await call(path, {
+      method: "PUT",
+      headers: { ...PC, "Content-Type": body ? "application/json" : "image/png" },
+      body: body ? JSON.stringify(body) : new Uint8Array([1]),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("토큰이 없거나 틀리면 401", async () => {
+    expect((await call("/api/pc/groups/test", { method: "PUT", body: "{}" })).status).toBe(401);
+    expect((await call("/api/pc/groups/test", {
+      method: "PUT", body: "{}", headers: { Authorization: "Bearer wrong" },
+    })).status).toBe(401);
+  });
+
+  it.each([
+    ["규격 버전이 다름", "test", { ...example, schema_version: 99 }],
+    ["그룹 ID 가 경로와 다름", "other", example],
+    ["JSON 이 아님", "test", "not json"],
+    ["JSON null", "test", "null"],
+  ])("%s → 400", async (_name, group, body) => {
+    const res = await call(`/api/pc/groups/${group}`, {
+      method: "PUT", headers: PC, body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("다른 그룹·관리자와 같은 비밀번호는 거부", async () => {
+    await setup();
+    for (const password of ["other-group-pw", TEST.adminPassword, "short"]) {
+      const res = await call("/api/pc/groups/test/password", { method: "PUT", headers: PC, body: JSON.stringify({ password }) });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("아바타 업로드 후 그룹 세션으로 조회", async () => {
+    await setup();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const up = await call("/api/pc/groups/test/avatars/m01", {
+      method: "PUT", headers: { ...PC, "Content-Type": "image/png" }, body: png,
+    });
+    expect(up.status).toBe(200);
+    const { cookie } = await login("test-group-pw");
+    const res = await call("/api/groups/test/avatars/m01", { cookie });
+    expect([res.status, res.headers.get("Content-Type")]).toEqual([200, "image/png"]);
+  });
+});
+
+describe("공유 흐름 (예시 묶음: 10월 정산, 10/31 23:00 내보냄)", () => {
+  async function adminCookie() {
+    await setup();
+    await call("/api/pc/groups/test/capture", {
+      method: "PUT", headers: { ...PC, "Content-Type": "image/png" }, body: new Uint8Array([1, 2, 3]),
+    });
+    return (await login(TEST.adminPassword)).cookie;
+  }
+
+  it("말일 전(10/20): 잠김 — 문구·캡처를 내주지 않고 완료 표시도 거부", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-20T12:00:00+09:00"));
+    const cookie = await adminCookie();
+    const s = await (await call("/api/admin/groups/test/share", { cookie })).json<{ share: { state: string }; summary: unknown }>();
+    expect([s.share.state, s.summary]).toEqual(["locked", null]);
+    expect((await call("/api/admin/groups/test/share/capture", { cookie })).status).toBe(404);
+    expect((await call("/api/admin/groups/test/share/done", { method: "POST", cookie })).status).toBe(409);
+  });
+
+  it("11/26: 10월 전송 가능 → [보냈어요] → 완료", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T09:00:00+09:00"));
+    const cookie = await adminCookie();
+    const s = await (await call("/api/admin/groups/test/share", { cookie })).json<{ share: { state: string; month: string }; summary: string }>();
+    expect([s.share.state, s.share.month]).toEqual(["ready", "2026-10"]);
+    expect(s.summary).toContain("10월 장부 정리 완료");
+    expect((await call("/api/admin/groups/test/share/capture", { cookie })).status).toBe(200);
+    const done = await (await call("/api/admin/groups/test/share/done", { method: "POST", cookie })).json<{ share: { state: string } }>();
+    expect(done.share.state).toBe("done");
+  });
+});

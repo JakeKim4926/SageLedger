@@ -1,0 +1,33 @@
+{
+  // SageLedger 웹 (docs/spec.md 7장). 비밀값은 `wrangler secret put` 으로 넣는다:
+  //   AUTH_SALT, ADMIN_HASH, SESSION_KEY, UPLOAD_TOKEN_HASH (모두 hex). 로컬은 .dev.vars (git 제외).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sageledger",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-11-01",
+  // 서비스 주소. sageastro.co.kr 영역이 같은 Cloudflare 계정에 있으면 배포 때 DNS 레코드를 자동으로 만든다.
+  "routes": [{ "pattern": "ledger.sageastro.co.kr", "custom_domain": true }],
+  // *.workers.dev 기본 주소와 미리보기 주소는 끈다 (주소는 하나만).
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    // API 만 Worker 를 먼저 거친다. 정적 파일 요청은 Worker 사용량에 잡히지 않는다.
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    // `wrangler kv namespace create LEDGER` 로 만든 저장소 (로컬 dev·테스트는 Miniflare 가 따로 흉내 낸다)
+    { "binding": "LEDGER", "id": "7d8bd810905c45cabb83149165345f6f" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "LOGIN_GUARD", "class_name": "LoginGuard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LoginGuard"] }],
+  "vars": {
+    "AUTH_ITERATIONS": "20000",
+    "MAX_FAILS": "5",
+    "FAIL_WINDOW_SEC": "900",
+    "BLOCK_SEC": "900",
+    "SESSION_TTL_SEC": "604800"
+  }
+}

@@ -1,0 +1,25 @@
+name = "sageledger-v2-auth-spike"
+main = "src/worker.js"
+compatibility_date = "2025-11-01"
+
+# Static files are served directly; anything that is not a file (e.g. /api/*) reaches the Worker.
+[assets]
+directory = "./public"
+
+[[kv_namespaces]]
+binding = "LEDGER"
+id = "local-only-placeholder"
+
+[[durable_objects.bindings]]
+name = "LOGIN_GUARD"
+class_name = "LoginGuard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LoginGuard"]
+
+[vars]
+MAX_FAILS = "5"
+FAIL_WINDOW_SEC = "900"
+BLOCK_SEC = "900"
+SESSION_TTL_SEC = "604800"

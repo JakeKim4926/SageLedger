@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>장부 보기</title>
+</head>
+<body>
+  <form id="login">
+    <input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+    <button>보기</button>
+  </form>
+  <p id="msg"></p>
+  <div id="groups"></div>
+  <pre id="out"></pre>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function show(group) {
+      const res = await fetch("/api/ledger" + (group ? "?group=" + encodeURIComponent(group) : ""));
+      $("out").textContent = res.ok ? JSON.stringify(await res.json(), null, 2) : "오류 " + res.status;
+    }
+
+    $("login").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: $("pw").value }),
+      });
+      $("pw").value = "";
+      $("groups").textContent = "";
+      $("out").textContent = "";
+      if (res.status === 429) return ($("msg").textContent = "시도가 너무 많습니다. 잠시 후 다시 시도하세요.");
+      if (!res.ok) return ($("msg").textContent = "비밀번호가 틀렸습니다.");
+      const info = await res.json();
+      $("msg").textContent = "";
+      if (info.admin) {
+        for (const g of info.groups) {
+          const b = document.createElement("button");
+          b.textContent = g;
+          b.onclick = () => show(g);
+          $("groups").append(b);
+        }
+      } else {
+        show();
+      }
+    });
+  </script>
+</body>
+</html>
