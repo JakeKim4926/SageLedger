@@ -10,8 +10,8 @@
 @import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
 
 /*
- * 상태 재현: 컴포넌트 목록에서 data-force="hover|active|focus" 를 주면 실제 마우스·키보드 상태와 같은 모양이 나와요.
- * 화면 코드는 그대로 hover:, active:, focus-visible: 를 쓰고, 목록 페이지만 data-force 를 붙여요.
+ * 상태 재현: 디자인 목록 페이지([data-catalog] 안)에서만 data-force="hover|active|focus" 가
+ * 실제 마우스·키보드 상태와 같은 모양을 내요. 서비스 화면에서는 이 속성을 붙여도 아무 효과가 없어요.
  */
 @custom-variant hover {
   @media (hover: hover) {
@@ -19,12 +19,12 @@
       @slot;
     }
   }
-  &[data-force~="hover"] {
+  &:where([data-catalog] *)[data-force~="hover"] {
     @slot;
   }
 }
-@custom-variant active (&:active, &[data-force~="active"]);
-@custom-variant focus-visible (&:focus-visible, &[data-force~="focus"]);
+@custom-variant active (&:active, &:where([data-catalog] *)[data-force~="active"]);
+@custom-variant focus-visible (&:focus-visible, &:where([data-catalog] *)[data-force~="focus"]);
 
 @theme static {
   /* ── 색 (공통) ───────────────────────────── */
@@ -85,6 +85,9 @@
   --text-table--line-height: 1.125rem;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
+  /* 입력칸: iOS Safari 는 16px 미만 입력칸을 누르면 화면을 확대해서 모든 폭에서 16px */
+  --text-input: 1rem;
+  --text-input--line-height: 1.5rem;
   /* 칸 안 보조 줄 (부모 글자 크기에 비례) */
   --text-sub: 0.86em;
   --text-sub--line-height: 1.1;
@@ -342,7 +345,7 @@
     line-height: var(--text-body--line-height);
   }
   :focus-visible,
-  [data-force~="focus"] {
+  :where([data-catalog] *)[data-force~="focus"] {
     outline: 2px solid var(--color-gold);
     outline-offset: 2px;
   }

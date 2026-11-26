@@ -122,7 +122,7 @@ export function DepositTable({ data, year, meId }: Props) {
                   data-r={r}
                   style={{ boxShadow: shadow(r, null, isCurrent) }}
                   className={`sticky left-0 z-10 h-(--sl-row-h) border-b border-b-line bg-bg px-2 text-left lg:px-3 ${
-                    isFuture ? 'font-normal text-fg-subtle' : hr ? 'font-bold' : 'font-semibold'
+                    isFuture ? 'font-normal text-fg-muted' : hr ? 'font-bold' : 'font-semibold'
                   }`}
                 >
                   <span className="flex flex-col leading-tight">

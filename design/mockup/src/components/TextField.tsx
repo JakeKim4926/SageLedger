@@ -36,7 +36,7 @@ export function TextField({ label, hideLabel, password, error, hint, force, disa
           disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className="h-(--sl-touch) min-w-0 flex-1 bg-transparent px-3.5 text-body text-fg outline-none placeholder:text-fg-muted disabled:text-fg-subtle"
+          className="h-(--sl-touch) min-w-0 flex-1 bg-transparent px-3.5 text-input text-fg outline-none placeholder:text-fg-muted disabled:text-fg-subtle"
           {...rest}
         />
         {password && (

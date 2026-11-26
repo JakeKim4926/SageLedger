@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useCopy } from '../lib/direction'
+import { lockScroll } from '../lib/scrollLock'
 import { Icon } from './Icon'
 
 interface Props {
@@ -18,17 +19,22 @@ interface Props {
 export function Dialog({ open, onClose, title, children, actions, inline = false }: Props) {
   const c = useCopy()
   const panel = useRef<HTMLDivElement>(null)
+  // 닫기 함수가 매번 새로 만들어져도 열림 효과(스크롤 잠금·포커스)가 다시 돌지 않게
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   useEffect(() => {
     if (!open || inline) return
     const prev = document.activeElement as HTMLElement | null
     panel.current?.querySelector<HTMLElement>('[data-autofocus], button')?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
     document.addEventListener('keydown', onKey)
+    const unlock = lockScroll()
     return () => {
       document.removeEventListener('keydown', onKey)
+      unlock()
       prev?.focus()
     }
-  }, [open, inline, onClose])
+  }, [open, inline])
 
   if (!open) return null
   const box = (

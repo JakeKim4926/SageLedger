@@ -97,7 +97,7 @@ export function TopBar({
           type="button"
           onClick={onMenu}
           aria-label={c.menu}
-          className="-mr-2 ml-auto inline-flex size-11 items-center justify-center rounded-md text-fg lg:hidden"
+          className="-mr-2 ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-md text-fg lg:hidden"
         >
           <Icon name="more" />
         </button>

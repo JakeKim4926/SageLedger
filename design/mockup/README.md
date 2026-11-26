@@ -11,7 +11,22 @@ npm install
 npm run dev        # http://localhost:5173 → 디자인 프리뷰 페이지
 npm run typecheck  # 타입 검사
 npm run build      # 타입 검사 + 빌드
+npm run qa         # 검수 (아래 '검수' 참고)
 ```
+
+## 검수
+
+`scripts/qa.mjs` 가 빌드된 시안을 띄워 자동으로 확인해요. 처음 한 번 `npx playwright install chromium webkit` 이 필요해요.
+
+| 명령 | 확인 범위 |
+|---|---|
+| `npm run qa` | Chromium, 확정안 |
+| `npm run qa -- --webkit` | + **WebKit(iPhone 13 에뮬레이션)** — 아이폰이 없을 때 iOS Safari 엔진으로 확인 (Windows 에서도 돌아가요) |
+| `npm run qa -- --all-dirs` | + A·B 비교안 |
+
+확인 항목: 6개 폭(360~1440)과 폰 가로 화면(844×390, 667×375)의 가로 넘침, 768 미만 폭의 44px 터치 영역, PC 1440 표 스크롤, axe-core 색 대비(WCAG AA), S9 캡처(준비 완료·높이·잘림), 화면 값 = 묶음 값(미납 칸·요약·잔액), iOS 위험 지점(입력칸 16px, 바텀 시트 뒤 화면 고정·스크롤 위치 복원). 하나라도 실패하면 종료 코드 1.
+
+에뮬레이션은 실기기를 대신하지 못해요(주소창이 줄었다 늘어나는 동작, 실제 키보드, 홈 바 영역). 실기기가 생기면 `npm run dev -- --host` 로 띄워 같은 와이파이의 폰으로 열어 보세요.
 
 ## 화면 주소
 

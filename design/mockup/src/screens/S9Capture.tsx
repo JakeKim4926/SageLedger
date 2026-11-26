@@ -144,7 +144,7 @@ export function S9Capture({ data }: { data: MockData }) {
                   <th
                     scope="row"
                     style={isTarget ? { boxShadow: 'inset 0 1px 0 var(--color-gold-line), inset 0 -1px 0 var(--color-gold-line)' } : undefined}
-                    className={`h-(--sl-cap-row-h) border-b border-b-line text-left ${isFuture ? 'font-normal text-fg-subtle' : 'font-semibold'}`}
+                    className={`h-(--sl-cap-row-h) border-b border-b-line text-left ${isFuture ? 'font-normal text-fg-muted' : 'font-semibold'}`}
                   >
                     {monthName(mo)}
                   </th>

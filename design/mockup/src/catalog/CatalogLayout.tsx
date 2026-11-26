@@ -14,7 +14,7 @@ const PAGES = [
 export function CatalogLayout({ page, title, intro, toc, children }: { page: string; title: string; intro: string; toc: { id: string; label: string }[]; children: ReactNode }) {
   const dir = useDirection()
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh" data-catalog>
       <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-bg px-(--sl-pad-page) py-2">
         <div className="flex items-center gap-2">
           <LogoMark size={28} />

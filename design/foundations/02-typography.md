@@ -17,7 +17,7 @@
 - A: `"Wanted Sans Variable", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`
 - B: `"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`
 
-공통: 한글 줄바꿈은 `word-break: keep-all`, 모든 숫자 영역은 `tabular-nums`.
+공통: 한글 줄바꿈은 `word-break: keep-all`, 모든 숫자 영역은 `tabular-nums`. **입력칸 글자는 모든 폭에서 16px** — iOS Safari 는 16px 미만 입력칸을 누르면 화면을 확대해요 (`--text-input`).
 
 ## 2. 크기·굵기 단계
 
