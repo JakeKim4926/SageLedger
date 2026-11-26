@@ -437,7 +437,11 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | | marked + DOMPurify | W7 회칙 렌더링, 위험한 HTML 제거 |
 | | tsc, ESLint, Vitest + `@cloudflare/vitest-plugin` | 타입·코드 검사, 실제 Workers 환경에서 API·인증·공유 상태 테스트 |
 | **공통** | JSON Schema (`contracts/`) | Python과 TypeScript가 같은 데이터 규격을 쓴다 |
-배포는 수동 (`wrangler deploy`). CI(GitHub Actions)는 나중에 필요해지면 붙인다.
+배포: 서비스 주소는 **`ledger.sageastro.co.kr`** (Worker 사용자 지정 도메인, `*.workers.dev` 주소는 끔).
+- 브랜치 흐름: 작업 브랜치 → `develop` → `main`. **`main` 에 push 하면** GitHub Actions(`.github/workflows/deploy-web.yml`)가 `web/` 검사(tsc·ESLint·Vitest)를 통과한 경우에만 `wrangler deploy` 한다. `web/`·`contracts/` 가 바뀐 push 에서만 돈다.
+- GitHub 저장소 Secrets: `CLOUDFLARE_API_TOKEN`(Workers 편집 권한), `CLOUDFLARE_ACCOUNT_ID`.
+- Worker 비밀값(`AUTH_SALT`, `ADMIN_HASH`, `SESSION_KEY`, `UPLOAD_TOKEN_HASH`)은 CI 에 두지 않고 Cloudflare 에 `wrangler secret put` 으로 한 번 넣는다.
+- 실제 데이터 회귀는 CI 에서 돌리지 않는다 (로컬 전용).
 
 쓰지 않는 것: D1 (웹에서 데이터를 바꾸지 않으므로 불필요), Pages Functions (Durable Object 정의가 안 됨), 카카오 공유 SDK, xlwings·pywinauto·pywin32 (Q4).
 
