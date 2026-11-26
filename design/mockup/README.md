@@ -24,7 +24,8 @@ npm run build      # 타입 검사 + 빌드
 | `?dir=a&screen=deposits&year=2025` | 연도 선택 |
 | `?dir=a&screen=home` | S2 홈 |
 | `?dir=a&screen=capture` | S9 캡처 전용 화면 (1200px) |
-| `…&fixture=stress` | 검수용: 긴 모임 이름 + 큰 금액(잔액 12,345,678원) |
+| `…&fixture=stress` | 검수용: 긴 모임 이름 + 큰 금액 |
+| `…&fixture=example` | 규격 예시 묶음 그대로 |
 
 기본은 **확정안**(`dir=c`)이에요. `dir=a`(친근), `dir=b`(전문가)는 Phase 2 비교용으로 남겨 뒀어요.
 
@@ -34,8 +35,8 @@ npm run build      # 타입 검사 + 빌드
 src/
   styles/tokens.css    디자인 토큰 — 유일한 기준 (Tailwind theme + CSS 변수)
   copy.ts              문구 (A 문장형 / B 라벨형)
-  fixtures/            가짜 데이터 — 기본(11/26), 캡처 시나리오(11/30), 검수용(stress)
-  lib/                 URL 상태, 방향, 표기, 표시용 파생값
+  fixtures/            업로드 묶음 규격 JSON (기본·11/30 캡처·검수용·규격 예시) + 타입
+  lib/                 URL 상태, 방향, 표기, 표시 도우미(계산 없음)
   components/          공통 컴포넌트 (상단 영역·메뉴·하단 탭, 세그먼트, 바텀 시트, 툴팁, 아바타 …)
   screens/             S2 홈, S3 입금(표·회원별), S9 캡처
   preview/             디자인 프리뷰 페이지
@@ -49,8 +50,17 @@ src/
 - 표 안의 바탕색은 미납(`bg-warn-tint`)과 내 이름 강조(`bg-gold-tint`) 두 가지뿐이에요.
 - 글꼴은 npm 패키지(`wanted-sans`, `pretendard`)의 가변 분할 woff2 를 써요. 둘 다 SIL OFL.
 
-## 가짜 데이터 메모
+## 가짜 데이터 — 업로드 묶음 규격 그대로
 
-- 기본(`fixtures/base.ts`): F. I. T, 회원1~12, 기준일 2026-11-26. 회원11 4월 가입, 회원3 9·10월 미납, 회원12 7~10월 미납, 회원8 6월에 6만 원 일시납, 회원5·10 월 1만 원, 회원7 긴 이름.
-- S9(`fixtures/capture-1130.ts`): 11/30 정산 시나리오. 회원3·12가 11/28·29에 2만 원씩 냈어요. 실제 규칙(spec 2.2, `planner.py`)은 "마지막으로 기입된 달의 다음 달부터 채우고 앞의 빈 달은 건너뜀"이라 회원3은 9월, 회원12는 7월이 채워져요. 미납은 브리프와 같은 "회원3 2개월, 회원12 4개월", 수입은 350,000원이에요.
-- 사진 아바타 4개는 실제 사람이 아닌 회색 실루엣 그림이에요.
+시안 데이터는 전부 **웹 업로드 묶음 규격**(`contracts/bundle.schema.json`, schema_version 1)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 더하는 것은 spec 이 허용한 표시용 합계(입금 표의 월 합계·총계)뿐이에요.
+
+| `?fixture=` | 파일 | 내용 |
+|---|---|---|
+| `base` (기본) | `src/fixtures/bundles/base.json` | 의뢰서 9장: F. I. T, 회원1~12, 기준일 11/26. 회원11 4월 가입, 회원3 9·10월 미납, 회원12 7~10월 미납, 회원8 6/2 에 3개월치(회비 단위로 6·7·8월에 2만 원씩), 회원5 월 1만 원, **회원10 7월부터 1만 원(상태 변경, `dues[]` 이력)**, 회원7 긴 이름, 회원6 2025년 3월 25,000원(예전 장부에서 옮긴 "회비와 다른 금액" 기록) |
+| (캡처 기본) | `src/fixtures/bundles/capture-1130.json` | 11/30 월말 정산. 회원3·12가 11/28·29에 2만 원씩 냄 → "마지막으로 기입된 달의 다음 달부터" 규칙대로 9월·7월이 채워짐. `summary` 미납 = 회원3 2개월, 회원12 4개월 |
+| `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리 |
+| `example` | `src/fixtures/contract/bundle.example.json` | `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월) |
+
+- 타입: `src/fixtures/types.ts` (규격과 같은 모양). 규격이 바뀌면 이 파일과 JSON 을 같이 고쳐요.
+- 사진 아바타: `has_avatar` 인 회원에게 회색 실루엣 그림을 넣어요. 실제로는 `/api/groups/:id/avatars/:memberId` 에서 받아요.
+- **4단계(`web/`)로 옮길 때**: `src/lib/ledger.ts` 의 표시 도우미(칸 모양, 그 달 회비, 표시용 합계)만 참고하고, 값은 항상 묶음에서 읽어요.

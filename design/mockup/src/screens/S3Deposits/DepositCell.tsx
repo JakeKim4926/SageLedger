@@ -3,16 +3,19 @@ import { useCopy } from '../../lib/direction'
 import { md, num } from '../../lib/format'
 import type { Cell } from '../../lib/ledger'
 
+/** 입금일이 비어 있는 기록(예전 장부에서 옮긴 것 등)은 "입금"으로 */
+const when = (cell: Cell) => (cell.date ? md(cell.date) : '입금')
+
 /** 입금 표 한 칸의 내용 (S3 표, S9 캡처 공용). 바탕색은 미납만 — 호출하는 쪽에서 cellTone 으로 */
 export function DepositCellContent({ cell }: { cell: Cell }) {
   const c = useCopy()
   switch (cell.kind) {
     case 'paid':
-      return <span>{md(cell.date!)}</span>
+      return <span>{when(cell)}</span>
     case 'paid-diff':
       return (
         <span className="flex flex-col items-center leading-none">
-          <span>{md(cell.date!)}</span>
+          <span>{when(cell)}</span>
           <span className="mt-0.5 text-sub font-semibold text-gold">{num(cell.amount)}</span>
         </span>
       )
@@ -38,9 +41,9 @@ export function cellLabel(member: Member, month: string, cell: Cell, unpaid: str
   const m = `${Number(month.slice(5))}월`
   switch (cell.kind) {
     case 'paid':
-      return `${member.name} ${m} ${md(cell.date!)} 입금`
+      return `${member.name} ${m} ${when(cell)} 입금`
     case 'paid-diff':
-      return `${member.name} ${m} ${md(cell.date!)} ${num(cell.amount)}원 입금`
+      return `${member.name} ${m} ${when(cell)} ${num(cell.amount)}원 입금`
     case 'unpaid':
       return `${member.name} ${m} ${unpaid}`
     case 'na':

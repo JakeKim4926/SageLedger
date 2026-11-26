@@ -7,12 +7,13 @@ import { Icon } from './Icon'
 
 interface Props {
   members: Member[]
+  avatars: Record<string, string>
   value: string | null
   onChange: (id: string | null) => void
 }
 
 /** 내 이름 선택 — PC는 드롭다운, 모바일은 바텀 시트 */
-export function MemberPicker({ members, value, onChange }: Props) {
+export function MemberPicker({ members, avatars, value, onChange }: Props) {
   const c = useCopy()
   const desktop = useIsDesktop()
   const [open, setOpen] = useState(false)
@@ -52,7 +53,7 @@ export function MemberPicker({ members, value, onChange }: Props) {
                 selected ? 'font-semibold text-fg' : 'text-fg hover:underline underline-offset-4'
               }`}
             >
-              <Avatar member={m} />
+              <Avatar member={m} src={avatars[m.id]} />
               <span className="min-w-0 flex-1 break-all">{m.name}</span>
               {selected && <Icon name="check" size={18} className="text-gold" />}
             </button>
@@ -86,7 +87,7 @@ export function MemberPicker({ members, value, onChange }: Props) {
       >
         {me ? (
           <>
-            <Avatar member={me} size="24px" />
+            <Avatar member={me} src={avatars[me.id]} size="24px" />
             <span className="text-fg-muted">{c.mePrefix}</span>
             <span className="max-w-32 truncate font-semibold">{me.name}</span>
           </>

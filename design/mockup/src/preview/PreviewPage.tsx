@@ -14,7 +14,11 @@ const SCREENS = [
   { id: 's2', label: 'S2 홈', q: 'screen=home&me=none' },
   { id: 's9', label: 'S9 캡처', q: 'screen=capture' },
   { id: 'stress-s2', label: '검수 · 긴 이름·큰 금액 S2', q: 'screen=home&me=none&fixture=stress' },
+  { id: 'stress-s3', label: '검수 · 큰 금액 S3', q: 'screen=deposits&me=none&fixture=stress' },
   { id: 'stress-s9', label: '검수 · 긴 이름·큰 금액 S9', q: 'screen=capture&fixture=stress' },
+  { id: 'example-s3', label: '규격 예시 S3', q: 'screen=deposits&me=none&fixture=example' },
+  { id: 'example-s2', label: '규격 예시 S2', q: 'screen=home&me=none&fixture=example' },
+  { id: 'example-s9', label: '규격 예시 S9', q: 'screen=capture&fixture=example' },
 ] as const
 
 const WIDTHS = [360, 390, 430, 768, 1280, 1440] as const
@@ -53,7 +57,7 @@ export function PreviewPage() {
   const [zoom, setZoom] = useState<Zoom>('0.5')
   const def = SCREENS.find((s) => s.id === screen)!
   const list: ('a' | 'b' | 'c')[] = dirs === 'cab' ? ['c', 'a', 'b'] : [dirs]
-  const isCapture = screen === 's9' || screen === 'stress-s9'
+  const isCapture = screen.endsWith('s9')
 
   return (
     <DirectionContext.Provider value="c">

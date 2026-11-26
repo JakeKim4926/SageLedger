@@ -1,14 +1,14 @@
 import { useState, type MouseEvent } from 'react'
 import { Avatar } from '../../components/Avatar'
 import { Tooltip } from '../../components/Tooltip'
-import type { LedgerFixture } from '../../fixtures/types'
+import type { MockData } from '../../fixtures/types'
 import { useCanHover, useCopy, useTraits } from '../../lib/direction'
 import { manwon, monthName, num } from '../../lib/format'
-import { currentMonth, yearGrid } from '../../lib/ledger'
+import { currentMonth, feeAt, feeHistory, monthsOf, yearGrid } from '../../lib/ledger'
 import { DepositCellContent, cellTone } from './DepositCell'
 
 interface Props {
-  fixture: LedgerFixture
+  data: MockData
   year: number
   meId: string | null
 }
@@ -21,13 +21,15 @@ type Hover = { r: number | null; c: number | null }
  * - PC 1440: 12명이 가로 스크롤 없이. 마우스 올린 행·열은 선으로 표시
  * - 표 안 바탕색은 미납·내 이름 강조 두 가지뿐
  */
-export function DepositTable({ fixture, year, meId }: Props) {
+export function DepositTable({ data, year, meId }: Props) {
   const c = useCopy()
   const t = useTraits()
   const canHover = useCanHover()
   const [hover, setHover] = useState<Hover>({ r: null, c: null })
-  const g = yearGrid(fixture, year)
-  const cur = currentMonth(fixture)
+  const cur = currentMonth(data.today)
+  const g = yearGrid(data.bundle, year, { today: data.today })
+  /** 머리에 보이는 월회비: 이번 달(지난 연도면 12월) 기준 */
+  const feeMonth = cur < monthsOf(year)[11] ? cur : monthsOf(year)[11]
   const colLines = t.colLines ? 'border-r border-r-line' : ''
 
   const onOver = (e: MouseEvent) => {
@@ -80,6 +82,7 @@ export function DepositTable({ fixture, year, meId }: Props) {
             {g.members.map((m, ci) => {
               const isMe = m.id === meId
               const hc = hover.c === ci
+              const fee = feeAt(m, feeMonth)
               return (
                 <th
                   key={m.id}
@@ -89,15 +92,15 @@ export function DepositTable({ fixture, year, meId }: Props) {
                   className={`sticky top-0 z-20 border-b border-b-ink px-1 pt-2 pb-2 align-bottom font-normal ${isMe ? `${meBorder} bg-gold-tint` : `bg-bg ${colLines}`}`}
                 >
                   <div className="flex flex-col items-center gap-1">
-                    <Avatar member={m} size="var(--sl-avatar-head)" />
+                    <Avatar member={m} src={data.avatars[m.id]} size="var(--sl-avatar-head)" />
                     <Tooltip
-                      text={`${m.name} · 월 ${manwon(m.fee)}`}
+                      text={`${m.name} · 월 ${feeHistory(m)}`}
                       className={`block w-full min-w-0 truncate rounded-sm px-0.5 text-center ${isMe || hc ? 'font-bold' : 'font-semibold'}`}
                     >
                       {m.name}
                     </Tooltip>
                     <span className="text-caption text-fg-muted">
-                      {isMe ? <span className="font-semibold text-gold">{c.meBadge}</span> : manwon(m.fee)}
+                      {isMe ? <span className="font-semibold text-gold">{c.meBadge}</span> : fee !== null ? manwon(fee) : '–'}
                     </span>
                   </div>
                 </th>

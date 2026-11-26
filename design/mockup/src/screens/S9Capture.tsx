@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { LogoMark, Wordmark } from '../components/Logo'
-import type { LedgerFixture } from '../fixtures/types'
+import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
 import { manwon, md, monthName, num, yearMonth } from '../lib/format'
-import { currentMonth, monthCash, unpaidList, yearGrid } from '../lib/ledger'
+import { feeAt, yearGrid } from '../lib/ledger'
 import { DepositCellContent, cellTone } from './S3Deposits/DepositCell'
 
 /** 묶음 안의 요소가 칸을 넘으면 step px씩 줄이고, 묶음 전체를 가장 작은 크기로 맞춰요 */
@@ -30,7 +30,8 @@ function fitTogether(els: HTMLElement[], minPx: number, step: number) {
  * 폰 카톡에서 약 1/3 크기로 보이므로: 상단 요약·미납은 확대 없이, 상세 표는 확대해서 보는 용도.
  * 글꼴까지 다 불러오면 data-capture-ready="true" (spec 7.2: Playwright가 이 표시를 기다려요).
  */
-export function S9Capture({ fixture }: { fixture: LedgerFixture }) {
+export function S9Capture({ data }: { data: MockData }) {
+  const b = data.bundle
   const c = useCopy()
   const t = useTraits()
   const [fontsReady, setFontsReady] = useState(false)
@@ -51,18 +52,23 @@ export function S9Capture({ fixture }: { fixture: LedgerFixture }) {
     setReady(true)
   }, [fontsReady])
 
-  const target = currentMonth(fixture)
+  // 요약·미납은 묶음의 summary 그대로 (월말 정산, 대상 월 포함)
+  const s = b.summary
+  const target = s?.month ?? data.today.slice(0, 7)
   const year = Number(target.slice(0, 4))
-  const cash = monthCash(fixture, target)
-  const unpaid = unpaidList(fixture)
-  const g = yearGrid(fixture, year)
+  const unpaid = s?.unpaid ?? []
+  const g = yearGrid(b, year, { today: data.today, unpaidThrough: target })
+  const feeOf = (m: (typeof g.members)[number]) => {
+    const f = feeAt(m, target)
+    return f === null ? '–' : manwon(f)
+  }
   const line = t.colLines ? 'border-r border-r-line' : ''
   const totalTop = t.doubleTotal ? 'border-t-[3px] border-double border-t-ink' : 'border-t-2 border-t-ink'
 
   const summary = [
-    { label: c.income, value: `+${num(cash.income)}`, tone: 'text-gold' },
-    { label: c.expense, value: `−${num(cash.expense)}`, tone: '' },
-    { label: c.balance, value: num(cash.balance), tone: '' },
+    { label: c.income, value: `+${num(s?.income ?? 0)}`, tone: 'text-gold' },
+    { label: c.expense, value: `−${num(s?.expense ?? 0)}`, tone: '' },
+    { label: c.balance, value: num(s?.balance ?? 0), tone: '' },
   ]
 
   return (
@@ -76,7 +82,7 @@ export function S9Capture({ fixture }: { fixture: LedgerFixture }) {
         <div className="flex items-center gap-4">
           <LogoMark size={56} />
           <div>
-            <p className="text-cap-title font-bold">{fixture.group.name}</p>
+            <p className="text-cap-title font-bold">{b.group.name}</p>
           </div>
         </div>
         <p className="text-cap-title font-semibold">{c.capture.settle(yearMonth(target))}</p>
@@ -101,7 +107,7 @@ export function S9Capture({ fixture }: { fixture: LedgerFixture }) {
         <Icon name={unpaid.length ? 'alert' : 'check'} size={48} className={unpaid.length ? 'shrink-0 text-warn' : 'shrink-0 text-gold'} />
         <p className="text-cap-unpaid">
           <span className={`font-bold ${unpaid.length ? 'text-warn' : ''}`}>{unpaid.length ? c.capture.unpaidTitle(unpaid.length) : c.capture.none}</span>
-          {unpaid.length > 0 && <span className="font-semibold"> · {unpaid.map((u) => `${u.member.name} ${u.months}개월`).join(', ')}</span>}
+          {unpaid.length > 0 && <span className="font-semibold"> · {unpaid.map((u) => `${u.name} ${u.months}개월`).join(', ')}</span>}
         </p>
       </section>
 
@@ -120,9 +126,9 @@ export function S9Capture({ fixture }: { fixture: LedgerFixture }) {
               {g.members.map((m) => (
                 <th key={m.id} className={`border-b-2 border-b-ink px-1 pb-2 align-top font-normal ${line}`}>
                   <div className="flex flex-col items-center gap-1">
-                    <Avatar member={m} size="var(--sl-cap-avatar)" />
+                    <Avatar member={m} src={data.avatars[m.id]} size="var(--sl-cap-avatar)" />
                     <span className="leading-tight font-semibold break-all">{m.name}</span>
-                    <span className="text-fg-muted">{manwon(m.fee)}</span>
+                    <span className="text-fg-muted">{feeOf(m)}</span>
                   </div>
                 </th>
               ))}
@@ -198,7 +204,7 @@ export function S9Capture({ fixture }: { fixture: LedgerFixture }) {
           </li>
         </ul>
         <span className="flex items-center gap-3 whitespace-nowrap">
-          {c.capture.footer(md(fixture.today))}
+          {c.capture.footer(md(data.today))}
           <Wordmark className="text-fg" />
         </span>
       </footer>

@@ -1,5 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from 'react'
-import type { LedgerFixture } from '../fixtures/types'
+import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
 import { md } from '../lib/format'
 import { hrefFor, navigate } from '../lib/url'
@@ -24,7 +24,8 @@ function go(e: MouseEvent, id: Tab) {
 }
 
 /** 상단 영역(모임 이름, 마지막 반영일, 메뉴) + PC 상단 메뉴 + 모바일 하단 탭 */
-export function AppShell({ fixture, active, children }: { fixture: LedgerFixture; active: Tab; children: ReactNode }) {
+export function AppShell({ data, active, children }: { data: MockData; active: Tab; children: ReactNode }) {
+  const group = data.bundle.group
   const c = useCopy()
   const { pill } = useTraits()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -36,8 +37,8 @@ export function AppShell({ fixture, active, children }: { fixture: LedgerFixture
           <div className="flex min-w-0 items-center gap-3">
             <LogoMark size={28} />
             <div className="min-w-0">
-              <p className="truncate text-card leading-tight" title={fixture.group.name}>{fixture.group.name}</p>
-              <p className="text-caption text-fg-muted">{c.reflected(md(fixture.reflectedAt))}</p>
+              <p className="truncate text-card leading-tight" title={group.name}>{group.name}</p>
+              <p className="text-caption text-fg-muted">{c.reflected(md(data.bundle.generated_at.slice(0, 10)))}</p>
             </div>
           </div>
 

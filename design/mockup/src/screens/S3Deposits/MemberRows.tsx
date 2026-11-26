@@ -1,9 +1,9 @@
 import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
-import type { LedgerFixture } from '../../fixtures/types'
+import type { MockData } from '../../fixtures/types'
 import { useCopy } from '../../lib/direction'
 import { manShort, manwon, won } from '../../lib/format'
-import { type Cell, yearGrid } from '../../lib/ledger'
+import { type Cell, currentMonth, feeAt, feeHistory, monthsOf, yearGrid } from '../../lib/ledger'
 import { cellLabel } from './DepositCell'
 
 function Mark({ cell }: { cell: Cell }) {
@@ -28,14 +28,18 @@ function Mark({ cell }: { cell: Cell }) {
  * 회원별 보기: 한 사람당 한 줄 (아바타 + 이름 + 12개월 상태).
  * 모바일 세로 화면에서 가로 스크롤 없이 한눈에.
  */
-export function MemberRows({ fixture, year, meId }: { fixture: LedgerFixture; year: number; meId: string | null }) {
+export function MemberRows({ data, year, meId }: { data: MockData; year: number; meId: string | null }) {
   const c = useCopy()
-  const g = yearGrid(fixture, year)
+  const b = data.bundle
+  const g = yearGrid(b, year, { today: data.today })
+  const cur = currentMonth(data.today)
+  const feeMonth = cur < monthsOf(year)[11] ? cur : monthsOf(year)[11]
   return (
     <div className="flex flex-col">
       <div
         aria-hidden="true"
-        className="sticky top-(--sl-topbar-h) z-10 grid grid-cols-12 gap-0.5 border-b border-b-ink bg-bg px-(--sl-pad-card) py-2 text-center text-caption font-semibold text-fg-muted lg:pl-[calc(var(--sl-pad-card)+17rem)]"
+        style={{ gridTemplateColumns: `repeat(${g.months.length}, minmax(0, 1fr))` }}
+        className="sticky top-(--sl-topbar-h) z-10 grid gap-0.5 border-b border-b-ink bg-bg px-(--sl-pad-card) py-2 text-center text-caption font-semibold text-fg-muted lg:pl-[calc(var(--sl-pad-card)+17rem)]"
       >
         {g.months.map((mo) => (
           <span key={mo}>{Number(mo.slice(5))}</span>
@@ -44,7 +48,9 @@ export function MemberRows({ fixture, year, meId }: { fixture: LedgerFixture; ye
       <ul className="flex flex-col">
         {g.members.map((m, ci) => {
           const isMe = m.id === meId
-          const unpaid = g.cells.filter((row) => row[ci].kind === 'unpaid').length
+          // 미납 개월 수는 PC가 판정한 묶음 값 (unpaid[].months)
+          const unpaid = b.unpaid.find((u) => u.member_id === m.id)?.months.length ?? 0
+          const fee = feeAt(m, feeMonth)
           return (
             <li
               key={m.id}
@@ -53,19 +59,21 @@ export function MemberRows({ fixture, year, meId }: { fixture: LedgerFixture; ye
               }`}
             >
               <div className="flex min-w-0 items-center gap-3 lg:w-64 lg:shrink-0">
-                <Avatar member={m} />
+                <Avatar member={m} src={data.avatars[m.id]} />
                 <div className="min-w-0">
                   <p className="text-body font-semibold break-all">
                     {m.name}
                     {isMe && <span className="ml-1.5 text-caption font-semibold text-gold">{c.meBadge}</span>}
                   </p>
                   <p className="text-caption text-fg-muted">
-                    월 {manwon(m.fee)} · {c.paidSum(won(g.memberTotals[ci]))}
+                    월 {m.dues.length > 1 ? feeHistory(m) : fee !== null ? manwon(fee) : '–'} · {c.paidSum(won(g.memberTotals[ci]))}
                     {unpaid > 0 && <span className="font-semibold text-warn"> · {c.unpaidMonths(unpaid)}</span>}
                   </p>
                 </div>
               </div>
-              <ol className="grid flex-1 grid-cols-12 gap-0.5" aria-label={`${m.name} 월별 납부`}>
+              <ol
+                className="grid flex-1 gap-0.5"
+                style={{ gridTemplateColumns: `repeat(${g.months.length}, minmax(0, 1fr))` }} aria-label={`${m.name} 월별 납부`}>
                 {g.cells.map((row, r) => {
                   const cell = row[ci]
                   return (

@@ -21,7 +21,6 @@ export interface Copy {
   recentTitle: string
   seeAll: string
   rulesTitle: string
-  rulesUpdated: (md: string) => string
   rulesMore: string
   depositsTitle: string
   year: string
@@ -68,7 +67,6 @@ const a: Copy = {
   recentTitle: '최근 입출금',
   seeAll: '전체 보기',
   rulesTitle: '회칙·공지',
-  rulesUpdated: (d) => `${d} 수정`,
   rulesMore: '회칙 보기',
   depositsTitle: '개인 입금 내역',
   year: '연도',

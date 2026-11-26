@@ -1,42 +1,103 @@
-/** spec.md 2.2 ledger.json 에서 화면에 필요한 부분만 (시안용) */
+/**
+ * 웹 업로드 묶음 (contracts/bundle.schema.json, schema_version 1) 의 TypeScript 모양.
+ * PC가 계산해서 올리고, 웹은 그리기만 해요 (spec 2.3).
+ * 규격이 바뀌면 이 파일과 fixtures/bundles/*.json 을 같이 고쳐요.
+ */
+export type YM = string // 'YYYY-MM'
+
+export interface DuesPoint {
+  /** 이 달부터 */
+  from: YM
+  amount: number
+}
+
 export interface Member {
   id: string
   name: string
-  /** 가입월 YYYY-MM. 이전 달은 "–" */
-  joined: string
-  /** 탈퇴월. 이 달부터 "–" */
-  left: string | null
-  /** 월회비 (시안에서는 상태 이력 대신 고정값) */
-  fee: number
-  /** 사진 주소. 없으면 이름 첫 글자 */
-  avatar: string | null
+  joined: YM | null
+  /** 탈퇴월 (이 달부터 회원 아님) */
+  left: YM | null
+  /** 월회비가 바뀌는 지점. 그 달 회비 = from 이 그 달 이하인 마지막 항목 */
+  dues: DuesPoint[]
+  /** 사진은 /api/groups/:id/avatars/:memberId 로 따로 받음 */
+  has_avatar: boolean
 }
 
-/** 키 = 회비가 충당하는 달. amount 0 은 몰아서 낸 입금이 채운 달 */
 export interface Deposit {
-  date: string
-  amount: number
+  /** 입금일 YYYY-MM-DD */
+  date: string | null
+  amount: number | null
 }
 
-export interface CashEntry {
-  seq: number
-  date: string
-  kind: '수입' | '지출'
-  category: string
-  detail: string
-  amount: number
+export interface CashRow {
+  seq: number | string | null
+  date: string | null
+  /** 수입 / 지출 */
+  kind: string | null
+  category: string | null
+  detail: string | null
+  amount: number | null
+  /** 그 행 직후 잔액 (PC 계산) */
+  balance: number
 }
 
-export interface LedgerFixture {
+export interface UnpaidMember {
+  member_id: string
+  name: string
+  /** 기준일이 속한 달 전까지의 미납 달 (이번 달은 '대기') */
+  months: YM[]
+}
+
+export interface Summary {
+  month: YM
+  income: number
+  expense: number
+  balance: number
+  /** 대상 월까지 포함한 미납 개월 수 */
+  unpaid: { member_id: string; name: string; months: number }[]
+  exported_at: string | null
+  text: string
+}
+
+export interface MonthlyStat {
+  month: YM
+  income: number
+  expense: number
+  dues_income: number
+  interest: number
+  expense_by_category: Record<string, number>
+  balance_end: number
+  members_due: number
+  members_paid: number
+}
+
+export interface Bundle {
+  schema_version: 1
+  generated_at: string
   group: { id: string; name: string }
-  /** 기준일 */
-  today: string
-  /** 마지막 반영일 */
-  reflectedAt: string
-  /** 미납 판정에 기준일이 속한 달을 포함할지 (월말 정산 캡처는 포함) */
-  currentMonthIsDue: boolean
   members: Member[]
-  deposits: Record<string, Record<string, Deposit>>
-  cashbook: { opening: number; entries: CashEntry[] }
-  rules: { preview: string; updatedAt: string }
+  dues: {
+    months: { first: YM; last: YM }
+    /** 회원ID -> { 'YYYY-MM'(회비가 충당하는 달): 입금 } */
+    deposits: Record<string, Record<YM, Deposit>>
+  }
+  cashbook: CashRow[]
+  unpaid: UnpaidMember[]
+  summary: Summary | null
+  stats: {
+    monthly: MonthlyStat[]
+    members: { member_id: string; paid_months: number; total_paid: number; unpaid_months: number }[]
+  }
+  /** 회칙·공지 마크다운 */
+  rules: string
+  last_import: { exported_at: string | null; last_tx: string; bank_balance: number | null } | null
+}
+
+/** 시안 전용: 묶음 + 보는 날짜 + 사진 자리 (실제 서비스에서는 기준일 = 오늘, 사진 = API) */
+export interface MockData {
+  id: string
+  bundle: Bundle
+  /** 기준일 YYYY-MM-DD */
+  today: string
+  avatars: Record<string, string>
 }

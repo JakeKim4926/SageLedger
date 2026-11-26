@@ -1,7 +1,5 @@
 import { useEffect } from 'react'
-import { base } from './fixtures/base'
-import { capture1130 } from './fixtures/capture-1130'
-import { stress, stressCapture } from './fixtures/stress'
+import { fixtures, type FixtureId } from './fixtures'
 import { DirectionContext, type Direction } from './lib/direction'
 import { useParam } from './lib/url'
 import { PreviewPage } from './preview/PreviewPage'
@@ -14,14 +12,14 @@ import { S9Capture } from './screens/S9Capture'
  * 주소 예: ?dir=a&screen=deposits&view=members&me=m01
  * - dir: c(확정안, 기본) | a(친근) | b(전문가) — a·b 는 비교용
  * - screen: preview(기본) | home | deposits | ledger | stats | rules | capture
- * - fixture: stress 이면 긴 모임 이름·큰 금액 검수용 데이터
+ * - fixture: base(기본) | stress(긴 이름·큰 금액) | example(규격 예시 그대로). 캡처 화면의 기본은 11/30 정산 데이터
  */
 export function App() {
   const [dirParam] = useParam('dir', 'c')
   const [screen] = useParam('screen', 'preview')
   const [fixtureParam] = useParam('fixture', 'base')
-  const isStress = fixtureParam === 'stress'
-  const fx = isStress ? stress : base
+  const chosen: FixtureId = fixtureParam in fixtures ? (fixtureParam as FixtureId) : 'base'
+  const fx = fixtures[chosen]
   const dir: Direction = dirParam === 'a' || dirParam === 'b' ? dirParam : 'c'
 
   useEffect(() => {
@@ -31,18 +29,18 @@ export function App() {
   let page
   switch (screen) {
     case 'home':
-      page = <S2Home fixture={fx} />
+      page = <S2Home data={fx} />
       break
     case 'deposits':
-      page = <S3Deposits fixture={fx} />
+      page = <S3Deposits data={fx} />
       break
     case 'ledger':
     case 'stats':
     case 'rules':
-      page = <Later fixture={fx} tab={screen} />
+      page = <Later data={fx} tab={screen} />
       break
     case 'capture':
-      page = <S9Capture fixture={isStress ? stressCapture : capture1130} />
+      page = <S9Capture data={chosen === 'base' ? fixtures.capture : fx} />
       break
     default:
       page = <PreviewPage />
