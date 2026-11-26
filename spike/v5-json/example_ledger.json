@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "group": "example",
+  "members": [
+    {"name": "홍길동", "active": true, "status": "취직", "monthly_due": 20000},
+    {"name": "김철수", "active": true, "status": "미취직", "monthly_due": 10000},
+    {"name": "박옛날", "active": false, "status": null, "monthly_due": null},
+    {"name": "이영희", "active": true, "status": "취직", "monthly_due": 20000}
+  ],
+  "dues": {
+    "months": {"first": "2026-01", "last": "2026-12"},
+    "deposits": {
+      "홍길동": {
+        "2026-01": {"date": "2026-01-05", "amount": 20000},
+        "2026-02": {"date": "2026-02-03", "amount": 20000},
+        "2026-03": {"date": "2026-02-03", "amount": 20000}
+      },
+      "김철수": {
+        "2026-01": {"date": "2026-01-10", "amount": 10000}
+      },
+      "박옛날": {
+        "2026-01": {"date": "2026-01-02", "amount": 20000, "amount_raw": "=(1+1)*10000"}
+      }
+    }
+  },
+  "cashbook": {
+    "opening_balance": 0,
+    "entries": [
+      {"seq": 1, "date": "2026-01-31", "kind": "수입", "category": "회비 정산", "detail": "2026년 1월 회비 정산", "amount": 50000},
+      {"seq": 2, "date": "2026-01-31", "kind": "수입", "category": "이자", "detail": "자동화 카카오뱅크 예금이자 2026-01-31", "amount": 12},
+      {"seq": 3, "date": "2026-02-14", "kind": "지출", "category": "식비 정산", "detail": "자동화 식당", "amount": 30000},
+      {"seq": 4, "date": "2026-02-28", "kind": "수입", "category": "회비 정산", "detail": "자동화 2026년 2월 회비 정산", "amount": 40000}
+    ]
+  },
+  "reviews": [
+    {"when": "2026-02-20 12:00", "name": "(미매칭)", "amount": 15000, "reason": "회원명단에서 '최모름' 를 찾지 못함 (내용: 최모름)"}
+  ],
+  "imports": [
+    {"source_file": "카카오뱅크_거래내역_예시.xlsx", "first_tx": "2026-02-01T09:00:00", "last_tx": "2026-02-28T10:00:00", "tx_count": 4, "bank_balance": 60012}
+  ]
+}
