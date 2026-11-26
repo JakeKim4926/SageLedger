@@ -35,13 +35,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from openpyxl import load_workbook  # noqa: E402
 
-from SageLedger.config import DEFAULT_DUES, load_group  # noqa: E402
+from SageLedger.config import load_group  # noqa: E402
 from SageLedger.config_loader import load_yaml  # noqa: E402
 from SageLedger.decryptor import ensure_readable_excel  # noqa: E402
 from SageLedger.kakao_parser import parse_kakaobank_transactions  # noqa: E402
 from SageLedger.ledger import ledger_balance  # noqa: E402
 from SageLedger.ledger_compute import apply_transactions  # noqa: E402
-from SageLedger.ledger_convert import convert  # noqa: E402
+from SageLedger.ledger_convert import convert, roster_and_tiers  # noqa: E402
 from SageLedger.planner import _numeric, build_plan  # noqa: E402
 
 _IF_RE = re.compile(r'^=IF\(([A-Z]+)(\d+)="수입",([A-Z]+)(\d+)\+([A-Z]+)(\d+),[A-Z]+\d+-[A-Z]+\d+\)$')
@@ -120,14 +120,6 @@ def compare_entries(a: list, b: list) -> tuple[int, int, list]:
             diffs.append({"row": i, "fields": bad, "excel": x, "json": y})
     total = max(len(a), len(b))
     return total - len(diffs), total, diffs
-
-
-def roster_and_tiers(groups_yml: Path, group: str) -> tuple[list[dict], dict]:
-    data = load_yaml(groups_yml)
-    tiers = {**DEFAULT_DUES, **(data.get("dues") or {})}
-    roster = [{"name": str(m["name"]).strip(), "status": str(m.get("status", "취직")).strip()}
-              for m in data["groups"][group]["members"]]
-    return roster, tiers
 
 
 def run_case(case: dict, wd: Path, mapping: dict, rules: dict) -> dict:

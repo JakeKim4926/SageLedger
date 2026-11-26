@@ -129,3 +129,46 @@ def test_cashbook_rows_and_balance():
 ])
 def test_exported_at_from_filename(name, expected):
     assert exported_at_from_filename(name) == expected
+
+
+def test_unmatched_deposit_can_be_assigned():
+    ledger = make_ledger([member("m01", "회원일"), member("m02", "회원이")])
+    asked = []
+
+    def owner(t, members, reason):
+        asked.append([m["id"] for m in members])
+        return "m02"
+
+    new, res = apply(ledger, [deposit("2026-01-10T10:00", "엄마이름", 20000)], resolve_unmatched=owner)
+    assert asked == [["m01", "m02"]]
+    assert slots(new, "m02") == {"2026-01": 20000} and res.reviews == []
+
+
+def test_category_answer_is_learned_and_not_asked_again():
+    ledger = make_ledger([member("m01", "회원일")])
+    asked = []
+
+    def category(t):
+        asked.append(t.description)
+        return ("교통비", "택시")
+
+    txs = [tx("2026-01-05T10:00", -8000, "일반이체", "OO택시 결제"),
+           tx("2026-01-06T10:00", -9000, "일반이체", "OO택시 결제")]
+    new, _ = apply(ledger, txs, resolve_category=category)
+    assert asked == ["OO택시 결제"]  # 두 번째는 배운 키워드로 자동 분류
+    assert [e["category"] for e in new["cashbook"]["entries"]] == ["교통비", "교통비"]
+    assert new["group"]["category_overrides"] == {"택시": "교통비"}
+
+    rerun, res = apply(new, txs, resolve_category=category)  # 이미 기록한 지출은 다시 묻지 않음
+    assert asked == ["OO택시 결제"] and res.transaction_written == 0
+
+
+def test_reapplying_overlap_does_not_reassign_unmatched_deposit():
+    ledger = make_ledger([member("m01", "회원일"), member("m02", "회원이")])
+    txs = [deposit("2026-01-10T10:00", "엄마이름", 20000)]
+    once, _ = apply(ledger, txs, source_file="a.xlsx", resolve_unmatched=lambda t, ms, r: "m01")
+    asked = []
+    twice, res = apply(once, txs, source_file="b.xlsx",
+                       resolve_unmatched=lambda t, ms, r: asked.append(1) or "m02")
+    assert asked == [] and (res.personal_written, res.reviews) == (0, [])
+    assert slots(twice, "m01") == {"2026-01": 20000} and slots(twice, "m02") == {}
