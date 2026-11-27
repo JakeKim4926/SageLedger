@@ -9,12 +9,14 @@ import { navigate, useParam } from '../lib/url'
 /**
  * 시안용 흉내: 실제로는 POST /api/login 이 판단해요.
  * - 401 → 틀림 / 429 + retry_after(초) → 차단. 서버는 남은 횟수를 알려 주지 않아서 화면도 세지 않아요.
- * - 시안 비밀번호: "fit-demo" → 홈. 그 밖에는 틀림. ?state=wrong|blocked|checking 으로 상태를 바로 볼 수 있어요.
+ * - 401 로 S1 에 돌아오면(쿠키 만료·비밀번호 변경) 안내 상자 — 만료인지 변경인지는 알 수 없어서 문구 하나 (expired)
+ * - 요청 자체가 실패(네트워크·5xx)하면 비밀번호 칸은 그대로 두고 안내 상자 (neterror)
+ * - 시안 비밀번호: "fit-demo" → 홈. 그 밖에는 틀림. ?state=wrong|blocked|checking|expired|neterror 로 상태를 바로 볼 수 있어요.
  */
 const DEMO_PASSWORD = 'fit-demo'
 const BLOCK_SEC = 15 * 60
 
-type State = 'idle' | 'checking' | 'wrong' | 'blocked'
+type State = 'idle' | 'checking' | 'wrong' | 'blocked' | 'neterror'
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, '0')}초`
 
@@ -23,10 +25,11 @@ export function S1Login() {
   const c = useCopy()
   const { cards } = useTraits()
   const [stateParam] = useParam('state', 'idle')
-  const initial: State = stateParam === 'wrong' || stateParam === 'blocked' || stateParam === 'checking' ? stateParam : 'idle'
+  const initial: State = stateParam === 'wrong' || stateParam === 'blocked' || stateParam === 'checking' || stateParam === 'neterror' ? stateParam : 'idle'
+  const [expired, setExpired] = useState(stateParam === 'expired')
   const [state, setState] = useState<State>(initial)
   const [left, setLeft] = useState(initial === 'blocked' ? BLOCK_SEC - 48 : 0)
-  const [password, setPassword] = useState(initial === 'idle' ? '' : 'wrong-pass')
+  const [password, setPassword] = useState(initial === 'idle' ? '' : initial === 'neterror' ? 'fit-demo' : 'wrong-pass')
 
   // 차단 남은 시간: 화면 안에서만 세요 (서버에 매초 묻지 않음)
   useEffect(() => {
@@ -42,8 +45,10 @@ export function S1Login() {
     e.preventDefault()
     if (!password || state === 'checking' || state === 'blocked') return
     setState('checking')
+    setExpired(false)
     window.setTimeout(() => {
-      if (password === DEMO_PASSWORD) navigate('home')
+      if (!navigator.onLine) setState('neterror')
+      else if (password === DEMO_PASSWORD) navigate('home')
       else setState('wrong')
     }, 600)
   }
@@ -61,6 +66,11 @@ export function S1Login() {
         </div>
 
         <form onSubmit={submit} className="flex flex-col gap-(--sl-gap-block)" noValidate>
+          {expired && (
+            <Notice tone="ok" icon="lock" title={c.login.expiredTitle}>
+              {c.login.expiredBody}
+            </Notice>
+          )}
           {blocked && (
             <Notice tone="warn" icon="lock" title={c.login.blockedTitle}>
               {c.login.blockedBody(mmss(left))}
@@ -83,6 +93,11 @@ export function S1Login() {
             error={state === 'wrong' ? c.login.wrong : undefined}
             placeholder={c.login.label}
           />
+          {state === 'neterror' && (
+            <Notice tone="warn" icon="alert" title={c.login.netTitle}>
+              {c.login.netBody}
+            </Notice>
+          )}
           <Button type="submit" variant="primary" disabled={!password || blocked || state === 'checking'} aria-busy={state === 'checking'} className="w-full">
             {state === 'checking' ? c.login.checking : c.login.submit}
           </Button>

@@ -1,7 +1,7 @@
 import { AdminShell } from '../components/AppShell'
 import { Badge } from '../components/Feedback'
 import { Icon } from '../components/Icon'
-import { ShareButton, type ShareState } from '../components/ShareButton'
+import { ShareButton, useCountdown, type ShareState } from '../components/ShareButton'
 import { dashboardRows, groupFixture, type DashboardRow } from '../fixtures/admin'
 import { useCopy, useTraits } from '../lib/direction'
 import { kstMdHm, md, monthName, num, pcMdHm } from '../lib/format'
@@ -95,7 +95,7 @@ function GroupCard({ row }: { row: DashboardRow }) {
         <dd className={`text-right font-semibold ${row.unpaid_members ? 'text-warn' : ''}`}>{c.dash.people(row.unpaid_members)}</dd>
       </dl>
 
-      <div className="mt-auto">
+      <div className="mt-auto flex flex-col gap-1.5">
         <ShareButton
           state={toButtonState(s.state)}
           month={month}
@@ -104,7 +104,25 @@ function GroupCard({ row }: { row: DashboardRow }) {
           onShare={openShare}
           onResend={openShare}
         />
+        {s.state === 'done' && s.next_opens_at && <NextCountdown month={nextMonth(s.month)} at={s.next_opens_at} />}
       </div>
     </li>
   )
+}
+
+/** 지난달을 보낸 뒤 이번 달 공유가 열리기까지 (spec 4.4 next_opens_at). 시각이 되면 실제로는 상태를 한 번 다시 받아와요 */
+function NextCountdown({ month, at }: { month: string; at: string }) {
+  const c = useCopy()
+  const left = useCountdown(at)
+  return (
+    <p className="flex items-center gap-1.5 text-caption text-fg-muted">
+      <Icon name="lock" size={16} />
+      {c.share.lockedUntil(monthName(month))} <span className="font-semibold text-fg">{left}</span>
+    </p>
+  )
+}
+
+const nextMonth = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }

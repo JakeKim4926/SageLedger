@@ -18,6 +18,10 @@ import { hrefFor, navigate, useParam } from '../lib/url'
  * - 어느 쪽이든 [보냈어요] 를 눌러야 완료 (공유창을 열거나 복사만 해서는 완료가 아님)
  * 시안에서는 클립보드 복사만 실제로 하고, 이미지 저장·공유창은 흉내만 내요.
  * 주소: group=<id>, device=phone|pc (없으면 마우스 기기 = PC)
+ * 4단계 요청 상태:
+ * - capture=none: 전송 가능인데 캡처가 아직 없음 → 점선 자리 + 공유 막기 (정상 운영에선 캡처가 묶음보다 먼저 올라와 생기지 않음)
+ * - files=no: 폰인데 이미지 파일 공유가 안 되는 브라우저 (navigator.canShare({ files }) === false) → PC 순서로
+ * - clipboard=fail: 복사 실패 → 문구를 전체 선택해 두고 안내. 실패한 복사는 행동으로 치지 않아요
  */
 export function S8Share() {
   const c = useCopy()
@@ -25,7 +29,13 @@ export function S8Share() {
   const canHover = useCanHover()
   const [groupId] = useParam('group', 'fit')
   const [deviceParam] = useParam('device', '')
+  const [captureParam] = useParam('capture', '')
+  const [filesParam] = useParam('files', '')
+  const [clipboardParam] = useParam('clipboard', '')
+  const noCapture = captureParam === 'none'
   const device = deviceParam === 'phone' || deviceParam === 'pc' ? deviceParam : canHover ? 'pc' : 'phone'
+  // 폰이라도 파일 공유가 안 되면 PC 와 같은 [이미지 저장] + [문구 복사]
+  const canShareFiles = device === 'phone' && filesParam !== 'no'
   const row = dashboardRows().find((r) => r.id === groupId)
   const fx = row ? groupFixture[row.id] : undefined
   const bundle = fx ? fixtures[fx].bundle : undefined
@@ -33,7 +43,8 @@ export function S8Share() {
   const [state, setState] = useState(row?.share.state ?? 'locked')
   const [doneAt, setDoneAt] = useState(row?.share.done_at ?? null)
   const [didAct, setDidAct] = useState<string[]>([])
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  const textBox = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (!toast) return
     const t = window.setTimeout(() => setToast(null), 2400)
@@ -52,13 +63,27 @@ export function S8Share() {
 
   const act = (key: string, message: string) => {
     setDidAct((d) => (d.includes(key) ? d : [...d, key]))
-    setToast(message)
+    setToast({ message, tone: 'success' })
   }
-  const copyText = async () => {
+  /** 복사 실패: 문구 상자를 전체 선택해 두고 직접 복사하라고 안내 */
+  const copyFailed = () => {
+    const el = textBox.current
+    if (el) {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(range)
+    }
+    setToast({ message: f.copyFailed, tone: 'error' })
+  }
+  const copyText = async (): Promise<boolean> => {
+    if (clipboardParam === 'fail') return false
     try {
       await navigator.clipboard.writeText(text)
+      return true
     } catch {
-      /* 시안: 복사를 못 하는 환경이어도 흐름은 이어가요 */
+      return false
     }
   }
 
@@ -91,11 +116,21 @@ export function S8Share() {
         ) : (
           <div className="grid grid-cols-1 items-start gap-(--sl-gap-block) lg:grid-cols-[minmax(0,1fr)_26rem]">
             <Section title={f.image}>
-              <CapturePreview fixture={fx!} label={f.image} />
-              <a href={`?screen=capture&fixture=${fx}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-fit items-center gap-1 text-caption font-semibold text-gold hover:underline underline-offset-4 lg:min-h-8">
-                {f.zoom}
-                <Icon name="chevron-right" size={16} />
-              </a>
+              {noCapture ? (
+                <div className="flex aspect-[1200/1270] max-h-96 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-control px-6 text-center">
+                  <Icon name="inbox" size={32} className="text-fg-subtle" />
+                  <p className="text-card">{f.noCaptureTitle}</p>
+                  <p className="text-body text-fg-muted">{f.noCaptureBody}</p>
+                </div>
+              ) : (
+                <>
+                  <CapturePreview fixture={fx!} label={f.image} />
+                  <a href={`?screen=capture&fixture=${fx}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-fit items-center gap-1 text-caption font-semibold text-gold hover:underline underline-offset-4 lg:min-h-8">
+                    {f.zoom}
+                    <Icon name="chevron-right" size={16} />
+                  </a>
+                </>
+              )}
             </Section>
 
             <div className="flex flex-col gap-(--sl-gap-block)">
@@ -107,22 +142,28 @@ export function S8Share() {
               )}
 
               <Section title={f.text}>
-                <p className="rounded-md border border-line px-4 py-3 text-body whitespace-pre-wrap">{text}</p>
+                <p ref={textBox} className="rounded-md border border-line px-4 py-3 text-body whitespace-pre-wrap select-text">
+                  {text}
+                </p>
               </Section>
 
               {state === 'ready' && (
                 <Section title={f.steps}>
                   <ol className="flex flex-col gap-3">
-                    {device === 'phone' ? (
+                    {canShareFiles ? (
                       <>
                         <Step n={1} done={didAct.includes('share')}>
                           <Button
                             variant="primary"
                             icon="share"
                             className="w-full"
+                            disabled={noCapture}
                             onClick={async () => {
-                              await copyText()
-                              act('share', `${f.copied} · ${f.shared}`)
+                              const ok = await copyText()
+                              // 이미지 공유는 했으니 행동으로 쳐요. 복사만 실패했으면 직접 복사하라고 안내
+                              setDidAct((d) => (d.includes('share') ? d : [...d, 'share']))
+                              if (ok) setToast({ message: `${f.copied} · ${f.shared}`, tone: 'success' })
+                              else copyFailed()
                             }}
                           >
                             {f.phoneCta}
@@ -135,7 +176,7 @@ export function S8Share() {
                     ) : (
                       <>
                         <Step n={1} done={didAct.includes('save')}>
-                          <Button icon="download" className="w-full" onClick={() => act('save', f.saved)}>
+                          <Button icon="download" className="w-full" disabled={noCapture} onClick={() => act('save', f.saved)}>
                             {f.pcSave}
                           </Button>
                         </Step>
@@ -143,16 +184,17 @@ export function S8Share() {
                           <Button
                             icon="copy"
                             className="w-full"
+                            disabled={noCapture}
                             onClick={async () => {
-                              await copyText()
-                              act('copy', f.copied)
+                              if (await copyText()) act('copy', f.copied)
+                              else copyFailed()
                             }}
                           >
                             {f.pcCopy}
                           </Button>
                         </Step>
                         <Step n={3}>
-                          <p className="text-body">{f.pcGuide}</p>
+                          <p className="text-body">{device === 'phone' ? f.phoneNoFilesGuide : f.pcGuide}</p>
                         </Step>
                       </>
                     )}
@@ -162,12 +204,12 @@ export function S8Share() {
                     <Button
                       variant="primary"
                       icon="check"
-                      disabled={didAct.length === 0}
+                      disabled={didAct.length === 0 || noCapture}
                       onClick={() => {
                         setDoneAt(new Date().toISOString())
                         setState('done')
                         setDidAct([])
-                        setToast(f.marked)
+                        setToast({ message: f.marked, tone: 'success' })
                       }}
                     >
                       {f.confirm}
@@ -180,7 +222,7 @@ export function S8Share() {
           </div>
         )}
       </div>
-      {toast && <Toast message={toast} />}
+      {toast && <Toast message={toast.message} tone={toast.tone} />}
     </AdminShell>
   )
 }
