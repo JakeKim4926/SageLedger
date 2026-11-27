@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { ChartCard } from '../components/ChartCard'
 import { Dialog } from '../components/Dialog'
 import { Badge, EmptyState, Notice, Skeleton, Toast } from '../components/Feedback'
+import { CheckSpinner, LoadingCard } from '../components/Loader'
 import { FilterChip } from '../components/FilterChip'
 import { Legend } from '../components/Legend'
 import { MemberPicker } from '../components/MemberPicker'
@@ -232,6 +233,24 @@ export function Components() {
             <div className="flex flex-col gap-2">
               <Toast inline message="문구를 복사했어요" />
               <Toast inline tone="error" message="복사하지 못했어요. 다시 눌러 주세요" />
+            </div>
+          </Specimen>
+          <Specimen label="화면 불러오는 중 — 로고 로더" note="0.3초 뒤 나타나요 · 3초 넘으면 문구가 바뀌어요 · 10초면 실패 화면. 연한 골격 위에 떠 있어요">
+            <div className="flex flex-wrap gap-4">
+              <LoadingCard stage="wait" inline />
+              <LoadingCard stage="slow" inline />
+            </div>
+          </Specimen>
+          <Specimen label="버튼 안 기다림" note="골드 체크가 그려지기를 반복 (움직임 줄이기면 멈춤)">
+            <div className="flex flex-wrap gap-3">
+              <Button variant="primary" disabled aria-busy>
+                <CheckSpinner />
+                확인하고 있어요
+              </Button>
+              <Button disabled aria-busy>
+                <CheckSpinner size={18} />
+                엑셀 만드는 중…
+              </Button>
             </div>
           </Specimen>
           <Specimen label="스켈레톤 (홈 불러오는 중)" className="w-80">

@@ -22,7 +22,7 @@
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
- *  13) 4단계 요청 상태: 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
+ *  13) 4단계 요청 상태: 로고 로더 단계(0.3초·3초·10초 실패), 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
  *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
@@ -70,11 +70,11 @@ const SCREENS = [
   ['S8 다시 보내기', 'screen=share&group=badminton&device=pc'],
   ['S8 반영 필요', 'screen=share&group=test'],
   ['관리자 모임 홈', 'screen=home&fixture=capture&admin=1&me=none'],
-  ['불러오는 중 S2', 'screen=home&state=loading'],
-  ['불러오는 중 S3', 'screen=deposits&state=loading'],
-  ['불러오는 중 S4', 'screen=ledger&state=loading'],
-  ['불러오는 중 S5', 'screen=stats&state=loading'],
-  ['불러오는 중 S6', 'screen=rules&state=loading'],
+  ['불러오는 중 S2', 'screen=home&state=loading&hold=1'],
+  ['불러오는 중 S3', 'screen=deposits&state=loading&hold=1'],
+  ['불러오는 중 S4', 'screen=ledger&state=loading&hold=1'],
+  ['불러오는 중 S5', 'screen=stats&state=loading&hold=1'],
+  ['불러오는 중 S6', 'screen=rules&state=loading&hold=1'],
   ['불러오기 실패', 'screen=home&state=error'],
   ['인터넷 끊김', 'screen=ledger&state=offline'],
   ['다른 모임 403', 'screen=home&state=forbidden'],
@@ -467,6 +467,16 @@ async function run(engineName, browser, mobileDevice) {
     const offs = await np.evaluate(() => ['이미지 저장', '문구 복사', '보냈어요'].map((t) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(t))?.disabled))
     check(offs.every(Boolean) && (await np.getByText('아직 캡처 이미지가 없어요').count()) === 1, `[${engineName}] S8 캡처 없음: 버튼 비활성 ${offs}`)
     await np.close()
+    // 로고 로더: 0.3초 뒤 나타나고, 3초 넘으면 문구가 바뀌고, 10초면 실패 화면
+    const lp = await open(browser, 'screen=home&state=loading', { width: 390, height: 844 })
+    await lp.waitForTimeout(400)
+    const shown = await lp.getByRole('status').filter({ hasText: '장부를 불러오고 있어요' }).isVisible()
+    await lp.waitForTimeout(3000)
+    const slow = await lp.getByText('조금 더 걸리고 있어요').isVisible()
+    await lp.waitForTimeout(7000)
+    const failed = new URL(lp.url()).searchParams.get('state') === 'error' && (await lp.getByRole('button', { name: '다시 시도' }).count()) === 1
+    check(shown && slow && failed, `[${engineName}] 로더 단계: 보임 ${shown}, 3초 ${slow}, 10초 실패 ${failed}`)
+    await lp.close()
     const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
     const next = await ap.locator('main ul > li', { hasText: '전송 완료' }).innerText()
     check(/12월 정산까지\s*D-\d+ \d\d:\d\d:\d\d/.test(next), `[${engineName}] S7 다음 달 카운트다운 없음`)

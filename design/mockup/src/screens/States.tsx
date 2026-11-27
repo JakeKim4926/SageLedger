@@ -1,8 +1,9 @@
 import { AppShell, BareShell, type Tab } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { EmptyState, Skeleton } from '../components/Feedback'
+import { LoadingCard, useLoadStage } from '../components/Loader'
 import { useCopy, useTraits } from '../lib/direction'
-import { navigate, setParams } from '../lib/url'
+import { navigate, setParams, useParam } from '../lib/url'
 
 /**
  * 그룹 화면(S2~S6)의 화면 전체 상태 (4단계 요청 1~6).
@@ -11,6 +12,7 @@ import { navigate, setParams } from '../lib/url'
  *   401 → S1 로 보내며 expired 안내 / 403 → forbidden / 404 "no data yet" → nodata
  * 없는 주소는 라우터에서 notfound.
  * 시안 주소: ?screen=<탭>&state=loading|error|offline|forbidden|nodata, ?screen=<없는 이름>
+ * 불러오는 중은 10초가 지나면 실패 화면으로 넘어가요. 계속 보려면 &hold=1
  */
 export type GroupState = 'loading' | 'error' | 'offline' | 'forbidden' | 'nodata'
 export const GROUP_STATES: GroupState[] = ['loading', 'error', 'offline', 'forbidden', 'nodata']
@@ -100,9 +102,16 @@ export function NotFound() {
   )
 }
 
-/** 처음 불러오는 중: 화면마다 실제 배치와 같은 자리에 스켈레톤 */
+/** 10초 넘게 못 받으면 실패 화면 (인터넷이 끊겼으면 끊김 문구) */
+const timeout = () => setParams({ state: navigator.onLine ? 'error' : 'offline' }, 'replace')
+
+/**
+ * 처음 불러오는 중: 화면마다 실제 배치와 같은 자리에 연한 골격(내용이 들어올 때 덜컹거리지 않게) +
+ * 가운데 로고 로더(지금 불러오고 있다는 안심). 다시 받아올 때는 이 화면 없이 이전 화면을 그대로 둬요.
+ */
 function LoadingBody({ tab }: { tab: Tab }) {
-  const c = useCopy()
+  const [hold] = useParam('hold', '')
+  const stage = useLoadStage(timeout, hold === '1')
   const { cards } = useTraits()
   const box = cards ? 'rounded-lg border border-line p-(--sl-pad-card)' : 'border-t border-line-strong pt-3'
   const page = 'mx-auto max-w-(--sl-content-max) px-(--sl-pad-page) pt-(--sl-gap-block) pb-(--sl-gap-section)'
@@ -204,8 +213,11 @@ function LoadingBody({ tab }: { tab: Tab }) {
     )
 
   return (
-    <div role="status" aria-busy="true" aria-label={c.states.loading}>
-      {body}
-    </div>
+    <>
+      <div aria-hidden="true" className="opacity-60">
+        {body}
+      </div>
+      <LoadingCard stage={stage} />
+    </>
   )
 }
