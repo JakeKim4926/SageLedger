@@ -80,7 +80,7 @@ export function S5Stats({ data }: { data: MockData }) {
           <div className="grid grid-cols-1 gap-(--sl-gap-block) lg:grid-cols-2">
             <BalanceChart rows={rows} />
             <IncomeExpenseChart rows={rows} />
-            <CategoryBars rows={rows} />
+            <CategoryBars rows={rows} year={period === 'this' ? data.today.slice(0, 4) : period === 'last' ? String(Number(data.today.slice(0, 4)) - 1) : null} />
             <PayRateChart rows={rows} today={data.today} />
             {/* 회원별 납부는 줄이 많아 PC 에서 두 칸 높이, 회원 수 추이는 마지막 줄 전체 */}
             <MemberBars data={data} className="lg:row-span-2" />
@@ -304,8 +304,8 @@ function BarRow({ href, onGo, lead, name, ratio, value, sub }: { href: string; o
   )
 }
 
-/** T4 지출 분류: 가로 막대 (많으면 상위 6개 + 그 밖) */
-function CategoryBars({ rows }: { rows: MonthlyStat[] }) {
+/** T4 지출 분류: 가로 막대 (많으면 상위 6개 + 그 밖). 누르면 입출금 그 분류 — 올해·작년을 보고 있었으면 그해 보기, 아니면 전체 기간 */
+function CategoryBars({ rows, year }: { rows: MonthlyStat[]; year: string | null }) {
   const c = useCopy()
   const cats = categoryTotals(rows)
   const max = Math.max(...cats.map((x) => x.amount), 1)
@@ -320,7 +320,8 @@ function CategoryBars({ rows }: { rows: MonthlyStat[] }) {
       ) : (
         <ul className="flex flex-col">
           {cats.map((x) => {
-            const extra: Record<string, string> = x.name ? { month: 'all', cat: x.name } : { month: 'all' }
+            const range: Record<string, string> = year ? { year } : { month: 'all' }
+            const extra: Record<string, string> = x.name ? { ...range, cat: x.name } : range
             return (
               <BarRow
                 key={x.name || 'folded'}

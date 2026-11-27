@@ -1276,10 +1276,10 @@
   },
   {
    "seq": 7,
-   "date": "2025-02-21",
+   "date": null,
    "kind": "지출",
    "category": "물품",
-   "detail": "모임 다과",
+   "detail": "모임 다과 (예전 장부, 날짜 없음)",
    "amount": 92500,
    "balance": 1988781
   },
@@ -1556,7 +1556,7 @@
   {
    "seq": 38,
    "date": "2025-10-26",
-   "kind": "지출",
+   "kind": null,
    "category": "기타",
    "detail": "가을 운동회 대관",
    "amount": 300000,
