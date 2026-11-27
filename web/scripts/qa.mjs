@@ -19,6 +19,7 @@
 //   8) S2 (--login=<그룹> 으로 g/<그룹> 을 검사할 때): 화면 값 = 묶음 값(잔액·미납·최근 입출금·반영일·"N월 회비"),
 //      빈 데이터 카드(입출금·회칙·통계 없음, 낼 회원 0명), 불러오는 중·불러오기 실패(+다시 시도 기다림·또 실패 토스트)·
 //      연결 끊김(+요청 없이 토스트)·장부 없음·403·401·관리자 배지·로그아웃.
+//      W8 엑셀: PC 버튼·폰 더보기로 받은 파일의 시트·값 = 묶음 값, 만드는 중(aria-disabled·포커스·문구), 실패 토스트·다시 누를 수 있음.
 //   9) S3 (--login=<그룹> 으로 g/<그룹>/deposits 를 검사할 때): 연도별 미납 칸 수 = unpaid[].months, 1440 표 가로 스크롤 0(12명 이하),
 //      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
 //  10) S4 (--login=<그룹> 으로 g/<그룹>/ledger 를 검사할 때): 기본 달 = 마지막 달, 줄 순번·요약 = 묶음 값, ‹ ›·달 고르기, 한 해(그해 줄·요약·연도 바꾸기),
@@ -37,6 +38,7 @@
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import ExcelJS from "exceljs";
 import { chromium, devices, webkit } from "playwright";
 import { DEV } from "./dev-constants.mjs";
 
@@ -492,6 +494,88 @@ if (login && login !== "admin" && paths.includes(`/g/${login}`)) {
     const after = await outCtx.request.get(`${DEV.baseUrl}/api/groups/${login}`);
     check(atLogin && last === null && after.status() === 401, `${tagOf(390, "로그아웃")}: S1 ${atLogin}, 기억 ${last}, 그 뒤 묶음 ${after.status()}`);
     await outCtx.close();
+  }
+
+  // W8 엑셀 내려받기: 받은 파일 = 묶음 값
+  const readXlsx = async (dl) => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(await dl.path());
+    return wb;
+  };
+  const checkWorkbook = async (dl, w) => {
+    const tag = tagOf(w, "엑셀 파일");
+    const name = dl.suggestedFilename();
+    check(name === `${bundle.group.name.replace(/[\\/:*?"<>|]/g, "_").trim()}_장부_${bundle.generated_at.slice(0, 10)}.xlsx`, `${tag}: 파일 이름 ${name}`);
+    const wb = await readXlsx(dl);
+    check(JSON.stringify(wb.worksheets.map((s) => s.name)) === JSON.stringify(["개인 입금 내역", "입출금 내역"]), `${tag}: 시트 ${wb.worksheets.map((s) => s.name)}`);
+    const dep = wb.getWorksheet("개인 입금 내역");
+    const head = dep.getRow(1).values.slice(1);
+    check(JSON.stringify(head) === JSON.stringify(["월", ...bundle.members.map((m) => m.name), "합계"]), `${tag}: 입금 머리 ${head.join(",")}`);
+    let unpaid = 0;
+    let paid = 0;
+    dep.eachRow((row, n) => {
+      if (n === 1 || n === dep.rowCount) return;
+      row.eachCell((c, col) => {
+        if (col === 1 || col === head.length) return;
+        if (c.value === "미납") unpaid++;
+        if (typeof c.value === "number") paid += c.value;
+      });
+    });
+    const want = bundle.unpaid.reduce((a, u) => a + u.months.length, 0);
+    const wantPaid = Object.values(bundle.dues.deposits).flatMap((d) => Object.values(d)).reduce((a, d) => a + (d.amount ?? 0), 0);
+    check(unpaid === want, `${tag}: 미납 칸 ${unpaid}개, unpaid[].months ${want}개`);
+    check(paid === wantPaid && dep.getRow(dep.rowCount).getCell(head.length).value === wantPaid, `${tag}: 낸 금액 합 ${paid}, 총계 ${dep.getRow(dep.rowCount).getCell(head.length).value}, 묶음 ${wantPaid}`);
+    const cash = wb.getWorksheet("입출금 내역");
+    const bals = [];
+    cash.eachRow((row, n) => n > 1 && bals.push(row.getCell(7).value));
+    check(JSON.stringify(bals) === JSON.stringify(bundle.cashbook.map((r) => r.balance)), `${tag}: 입출금 ${bals.length}줄·잔액이 묶음과 다름 (묶음 ${bundle.cashbook.length}줄)`);
+  };
+  {
+    // PC: 상단 버튼 → 만드는 중(라이브러리 받기를 붙잡아 둠) → 파일
+    const page = await open(context, home, 1440);
+    let release = () => {};
+    await page.route(/exceljs/, async (r) => {
+      await new Promise((res) => (release = res));
+      await r.continue();
+    });
+    const btn = page.getByRole("button", { name: "엑셀 내려받기" });
+    await btn.focus();
+    const downloading = page.waitForEvent("download", { timeout: 20000 }).catch(() => null);
+    await page.keyboard.press("Enter");
+    const busy = page.getByRole("button", { name: "엑셀 만드는 중…" });
+    const s = await busy.waitFor({ timeout: 3000 }).then(() => busy.evaluate((el) => ({ aria: el.getAttribute("aria-disabled"), focused: document.activeElement === el })), () => null);
+    check(s?.aria === "true" && s.focused, `${tagOf(1440, "엑셀 만드는 중")}: ${JSON.stringify(s)}`);
+    await inspect(page, tagOf(1440, "엑셀 만드는 중"), 1440, { focus: false });
+    release();
+    const dl = await downloading;
+    check(dl !== null, `${tagOf(1440, "엑셀")}: 파일을 못 받음`);
+    if (dl) await checkWorkbook(dl, 1440);
+    const toast = await page.getByText("엑셀 파일을 받았어요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(toast && (await btn.isEnabled()), `${tagOf(1440, "엑셀 다 만듦")}: 토스트 ${toast}`);
+    check(page.errors.length === 0, `${tagOf(1440, "엑셀")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  {
+    // 실패: 라이브러리를 못 받으면 오류 토스트, 버튼은 다시 누를 수 있고 실제로 다시 받아진다
+    const page = await open(context, home, 1440);
+    await page.route(/exceljs/, (r) => r.abort());
+    await page.getByRole("button", { name: "엑셀 내려받기" }).click();
+    const toast = await page.getByText("엑셀을 만들지 못했어요. 다시 눌러 주세요.").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(toast && (await page.getByRole("button", { name: "엑셀 내려받기" }).isEnabled()), `${tagOf(1440, "엑셀 실패")}: 토스트 ${toast}`);
+    // 연결이 돌아오면 다시 눌러 받을 수 있어야 한다 (실패한 라이브러리 받기가 남아 있으면 안 됨)
+    await page.unroute(/exceljs/);
+    const [again] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }).catch(() => null), page.getByRole("button", { name: "엑셀 내려받기" }).click()]);
+    check(again !== null, `${tagOf(1440, "엑셀 실패 뒤 다시")}: 다시 눌러도 파일을 못 받음`);
+    await page.close();
+  }
+  {
+    // 폰: 더보기 시트의 엑셀 줄
+    const page = await open(context, home, 390);
+    await page.getByRole("button", { name: "메뉴" }).click();
+    const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }).catch(() => null), page.getByRole("button", { name: "엑셀 내려받기" }).click()]);
+    check(dl !== null, `${tagOf(390, "엑셀")}: 더보기 시트에서 파일을 못 받음`);
+    if (dl) await checkWorkbook(dl, 390);
+    await page.close();
   }
 }
 

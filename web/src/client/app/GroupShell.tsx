@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BottomSheet } from "../components/ui/BottomSheet";
+import { CheckSpinner } from "../components/ui/CheckSpinner";
 import { Icon } from "../components/ui/Icon";
+import { Toast } from "../components/ui/Toast";
 import type { Bundle } from "../../shared/contract";
 import { BottomTabs } from "./BottomTabs";
 import { TopBar } from "./TopBar";
+import { useExcel } from "./useExcel";
 import { useLogout } from "./useLogout";
 
 export interface GroupShellProps {
@@ -20,6 +23,7 @@ export interface GroupShellProps {
 export function GroupShell({ groupId, bundle, loading, active, admin, children }: GroupShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const logout = useLogout();
+  const excel = useExcel(bundle);
   return (
     <div className="min-h-dvh pb-[calc(var(--sl-tabbar-h)+env(safe-area-inset-bottom))] lg:pb-0">
       <TopBar
@@ -30,6 +34,8 @@ export function GroupShell({ groupId, bundle, loading, active, admin, children }
         admin={admin}
         onMenu={() => setMenuOpen(true)}
         onLogout={() => void logout()}
+        excelMaking={excel.making}
+        onExcel={excel.run}
       />
       <main>{children}</main>
       <BottomTabs groupId={groupId} active={active} />
@@ -44,6 +50,19 @@ export function GroupShell({ groupId, bundle, loading, active, admin, children }
             </li>
           )}
           <li>
+            <button
+              type="button"
+              onClick={excel.run}
+              disabled={!bundle}
+              aria-disabled={excel.making || undefined}
+              aria-busy={excel.making || undefined}
+              className="flex min-h-12 w-full items-center gap-3 text-body text-fg disabled:text-fg-subtle aria-disabled:text-fg-subtle"
+            >
+              {excel.making ? <CheckSpinner size={20} /> : <Icon name="download" size={20} />}
+              {excel.making ? "엑셀 만드는 중…" : "엑셀 내려받기"}
+            </button>
+          </li>
+          <li className="border-t border-line">
             <button type="button" onClick={() => void logout()} className="flex min-h-12 w-full items-center gap-3 text-body text-fg">
               <Icon name="logout" size={20} />
               로그아웃
@@ -51,6 +70,7 @@ export function GroupShell({ groupId, bundle, loading, active, admin, children }
           </li>
         </ul>
       </BottomSheet>
+      <Toast tone={excel.toast?.tone} stamp={excel.toast?.at} message={excel.toast?.message ?? null} />
     </div>
   );
 }
