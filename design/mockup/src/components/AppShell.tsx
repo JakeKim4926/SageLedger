@@ -7,6 +7,7 @@ import { BottomSheet } from './BottomSheet'
 import { Button } from './Button'
 import { Badge, Skeleton, Toast } from './Feedback'
 import { Icon, type IconName } from './Icon'
+import { CheckSpinner } from './Loader'
 import { LogoMark } from './Logo'
 
 export type Tab = 'home' | 'deposits' | 'ledger' | 'stats' | 'rules'
@@ -154,7 +155,8 @@ export function TopBar({
               {c.dash.toDashboard}
             </a>
           )}
-          <Button variant="secondary" icon="download" onClick={onExcel} disabled={excel === 'making' || !data} aria-busy={excel === 'making'}>
+          <Button variant="secondary" onClick={onExcel} disabled={excel === 'making' || !data} aria-busy={excel === 'making'}>
+            <span className="inline-flex size-4.5 items-center justify-center">{excel === 'making' ? <CheckSpinner size={18} /> : <Icon name="download" size={18} />}</span>
             <ExcelLabel state={excel} />
           </Button>
           <Button variant="quiet">{c.logout}</Button>
@@ -250,7 +252,7 @@ export function AppShell({
               aria-busy={excel.state === 'making'}
               className="flex min-h-12 w-full items-center gap-3 text-body text-fg disabled:text-fg-subtle"
             >
-              <Icon name="download" size={20} />
+              {excel.state === 'making' ? <CheckSpinner size={20} /> : <Icon name="download" size={20} />}
               {excel.state === 'making' ? c.excelState.making : c.excel}
             </button>
           </li>
