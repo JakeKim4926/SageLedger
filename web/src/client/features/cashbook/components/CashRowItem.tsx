@@ -24,7 +24,7 @@ export function CashRowItem({ row, note, current = false }: CashRowItemProps) {
         current ? "rounded-sm ring-1 ring-gold-line" : ""
       }`}
     >
-      <span className="w-10 text-table text-fg-muted">{row.date ? shortDate(row.date) : ""}</span>
+      <span className="w-10 text-table text-fg-muted">{row.date ? shortDate(row.date) : "–"}</span>
       <span className="min-w-0">
         <span className="block truncate text-body">{row.detail}</span>
         <span className="text-caption text-fg-muted">

@@ -76,7 +76,7 @@ export function StatsPage() {
         <div className="grid grid-cols-1 gap-(--sl-gap-block) lg:grid-cols-2">
           <BalanceChart rows={rows} base={base} />
           <IncomeExpenseChart rows={rows} base={base} />
-          <CategoryBars rows={rows} base={base} />
+          <CategoryBars rows={rows} base={base} year={choice.period === "this" ? thisYear : choice.period === "last" ? thisYear - 1 : null} />
           <PayRateChart rows={rows} thisMonth={thisMonth} base={base} />
           {/* 회원별 납부는 줄이 많아 PC 에서 두 칸 높이, 회원 수 추이는 마지막 줄 전체 */}
           <MemberBars groupId={groupId} base={base} bundle={bundle} thisYear={thisYear} className="lg:row-span-2" />

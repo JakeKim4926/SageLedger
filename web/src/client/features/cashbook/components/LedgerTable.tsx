@@ -2,11 +2,11 @@ import { Amount } from "../../../components/ui/Amount";
 import type { CashbookRow } from "../../../../shared/contract";
 import { formatNumber } from "../../../../shared/money";
 import { shortDate, yearMonthLabel } from "../../../../shared/time";
-import { groupByMonth, isCurrentRow } from "../cashbook";
+import { groupByMonth, isCurrentRow, UNDATED } from "../cashbook";
 
 export interface LedgerTableProps {
   rows: CashbookRow[];
-  /** 전체 기간이면 달 제목 줄로 나눈다 */
+  /** 한 해·전체면 달 제목 줄로 나눈다 (날짜 없는 줄은 맨 아래 "날짜 없음") */
   grouped: boolean;
   /** 표시할 거래 순번 (?seq=) */
   seq: string | null;
@@ -68,7 +68,7 @@ export function LedgerTable({ rows, grouped, seq }: LedgerTableProps) {
                   colSpan={7}
                   className="h-(--sl-row-h) border-b border-b-line-strong px-3 pt-3 text-left text-caption font-semibold text-fg-muted"
                 >
-                  {yearMonthLabel(m)} · {rs.length}건
+                  {m === UNDATED ? "날짜 없음" : yearMonthLabel(m)} · {rs.length}건
                 </th>
               </tr>
             )}
@@ -78,8 +78,8 @@ export function LedgerTable({ rows, grouped, seq }: LedgerTableProps) {
               return (
                 <tr key={`${r.seq}-${i}`} data-seq={r.seq ?? undefined} aria-current={current || undefined}>
                   <td style={style} className={`${td} text-right text-fg-muted`}>{r.seq}</td>
-                  <td style={style} className={`${td} text-fg-muted`}>{r.date ? shortDate(r.date) : ""}</td>
-                  <td style={style} className={`${td} text-fg-muted`}>{r.kind}</td>
+                  <td style={style} className={`${td} text-fg-muted`}>{r.date ? shortDate(r.date) : "–"}</td>
+                  <td style={style} className={`${td} text-fg-muted`}>{r.kind ?? "–"}</td>
                   <td style={style} className={td}>{r.category}</td>
                   <td style={style} className={`${td} truncate`} title={r.detail ?? undefined}>
                     {r.detail}

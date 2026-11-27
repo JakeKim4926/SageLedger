@@ -21,8 +21,8 @@
 //      연결 끊김(+요청 없이 토스트)·장부 없음·403·401·관리자 배지·로그아웃.
 //   9) S3 (--login=<그룹> 으로 g/<그룹>/deposits 를 검사할 때): 연도별 미납 칸 수 = unpaid[].months, 1440 표 가로 스크롤 0(12명 이하),
 //      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
-//  10) S4 (--login=<그룹> 으로 g/<그룹>/ledger 를 검사할 때): 기본 달 = 마지막 달, 줄 순번·요약 = 묶음 값, ‹ ›·달 고르기·전체 기간(최근 달부터,
-//      달 제목 수), 분류 합계, ?seq= 줄 표시가 화면 안, 없는 분류·빈 장부·빈 달 문구, 불러오는 중.
+//  10) S4 (--login=<그룹> 으로 g/<그룹>/ledger 를 검사할 때): 기본 달 = 마지막 달, 줄 순번·요약 = 묶음 값, ‹ ›·달 고르기, 한 해(그해 줄·요약·연도 바꾸기),
+//      전체 기간(최근 달부터, 달 제목 수), 분류 합계, ?seq= 줄 표시가 화면 안, 날짜·구분 없는 줄, 없는 분류·빈 장부·빈 달·빈 해 문구, 불러오는 중.
 //  11) S5 (--login=<그룹> 으로 g/<그룹>/stats 를 검사할 때): 기간 4종의 T1 요약·T4 분류 줄·T8 순서와 링크·T2/T3/T5 링크·표로 보기 = 묶음 값,
 //      T6 회원별, 마우스로 차트 누르면 이동·T8 누르면 그 거래 표시, 폰 터치는 이동 없이 링크만, 빈 기록·빈 지출, 불러오는 중, 화면 코드 실패.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
@@ -627,13 +627,51 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
       check(await page.getByRole("button", { name: "이전 달" }).isDisabled(), `${tagOf(w, "달 고르기")}: 첫 달인데 "이전 달" 이 눌림`);
     }
 
-    // 전체 기간: 모든 줄, 달 제목 수 = 날짜 있는 달 수, 최근 달이 위
-    await page.getByRole("button", { name: "전체 기간" }).click();
+    // 한 해·전체: 달별로 나눠 최근 달이 위, 날짜 없는 줄은 맨 아래 묶음
+    const grouped = (rows) => [
+      ...[...new Set(rows.filter((r) => r.date).map((r) => r.date.slice(0, 7)))].reverse().flatMap((m) => seqsOf(rows.filter((r) => r.date?.startsWith(m)))),
+      ...seqsOf(rows.filter((r) => !r.date)),
+    ];
+    const scope = (name) => page.getByRole("group", { name: "보기 범위" }).getByRole("button", { name, exact: true });
+    // 누른 뒤 그 버튼이 눌린 상태가 될 때까지 (줄이 같은 묶음이면 줄 비교만으로는 화면이 바뀌기 전에 통과한다)
+    const choose = async (name) => {
+      await scope(name).click();
+      await page.locator('[role="group"][aria-label="보기 범위"] button[aria-pressed="true"]', { hasText: name }).waitFor({ timeout: 3000 }).catch(() => {});
+    };
+
+    // 한 해: 보던 달의 해, 그해 줄, 요약 = 그해 월별 통계 합 + 마지막 달 말 잔액
+    const yr = (month(page) ?? latest).slice(0, 4);
+    await choose("한 해");
+    const yearRows = bundle.cashbook.filter((r) => r.date?.startsWith(yr));
+    check((await seqsBecome(page, grouped(yearRows))) && new URL(page.url()).searchParams.get("year") === yr, `${tagOf(w, "한 해")}: ${yr} 줄이 묶음과 다름 (${page.url()})`);
+    const ys = bundle.stats.monthly.filter((s) => s.month.startsWith(yr));
+    // 요약: 항목(dt)마다 값(dd)을 정확히 비교 (다른 숫자 안에 든 숫자로 통과하지 않게)
+    const ysum = await page
+      .locator("main dl")
+      .first()
+      .locator(":scope > div")
+      .evaluateAll((els) => els.map((e) => [e.querySelector("dt")?.textContent?.trim(), e.querySelector("dd")?.textContent?.trim()]));
+    const yin = ys.reduce((s, m) => s + m.income, 0);
+    const yout = ys.reduce((s, m) => s + m.expense, 0);
+    const yWant = [
+      ["들어온 돈", yin === 0 ? "0원" : `+${nf.format(yin)}원`],
+      ["나간 돈", yout === 0 ? "0원" : `−${nf.format(yout)}원`],
+      [`${Number(ys.at(-1).month.slice(5))}월 말 잔액`, `${nf.format(ys.at(-1).balance_end)}원`],
+    ];
+    check(JSON.stringify(ysum) === JSON.stringify(yWant), `${tagOf(w, "한 해")}: 요약 ${JSON.stringify(ysum)} ≠ ${JSON.stringify(yWant)}`);
+    const otherYear = [...new Set(months.map((m) => m.slice(0, 4)))].find((y) => y !== yr);
+    if (otherYear) {
+      await page.getByRole("group", { name: "연도" }).getByRole("button", { name: otherYear, exact: true }).click();
+      check(await seqsBecome(page, grouped(bundle.cashbook.filter((r) => r.date?.startsWith(otherYear)))), `${tagOf(w, "한 해")}: ${otherYear} 로 안 바뀜`);
+    }
+    await inspect(page, tagOf(w, "한 해"), w, { focus: false });
+
+    // 전체 기간: 모든 줄, 달 제목 수 = 날짜 있는 달 수 (+ 날짜 없음 묶음), 최근 달이 위
+    await choose("전체");
+    check(await seqsBecome(page, grouped(bundle.cashbook)), `${tagOf(w, "전체 기간")}: 줄 순서가 최근 달부터가 아님`);
     check(month(page) === "all", `${tagOf(w, "전체 기간")}: 주소 ${month(page)}`);
-    check(await seqsBecome(page, [...new Set(bundle.cashbook.map((r) => r.date?.slice(0, 7) ?? ""))].reverse().flatMap((m) => seqsOf(bundle.cashbook.filter((r) => (r.date?.slice(0, 7) ?? "") === m)))),
-      `${tagOf(w, "전체 기간")}: 줄 순서가 최근 달부터가 아님`);
     const heads = w < 1024 ? await page.locator("main h2").count() : await page.locator('main th[scope="rowgroup"]').count();
-    const datedMonths = new Set(bundle.cashbook.filter((r) => r.date).map((r) => r.date.slice(0, 7))).size;
+    const datedMonths = new Set(bundle.cashbook.filter((r) => r.date).map((r) => r.date.slice(0, 7))).size + (bundle.cashbook.some((r) => !r.date) ? 1 : 0);
     check(heads === datedMonths, `${tagOf(w, "전체 기간")}: 달 제목 ${heads}개 ≠ ${datedMonths}개`);
     check((await summary(page)).includes(`${bundle.cashbook.length}건`), `${tagOf(w, "전체 기간")}: "${bundle.cashbook.length}건" 없음`);
     await inspect(page, tagOf(w, "전체 기간"), w, { focus: false });
@@ -718,6 +756,55 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
     check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
     await page.close();
   }
+  {
+    // 날짜·구분이 빈 줄 (design/states.md 18·19번): 묶음 끝에 한 줄 덧붙여 돌려준다
+    const odd = { seq: "QA1", date: null, kind: null, category: "식비", detail: "날짜 없는 검수 줄", amount: 1000, balance: bundle.cashbook.at(-1)?.balance ?? 0 };
+    const undatedN = bundle.cashbook.filter((r) => !r.date).length + 1; // 묶음에 원래 있던 날짜 없는 줄 + 검수 줄
+    for (const w of [390, 1440]) {
+      const page = await context.newPage();
+      page.errors = [];
+      page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+      await page.route(`**/api/groups/${login}`, async (r) => {
+        const res = await r.fetch();
+        const b = await res.json();
+        await r.fulfill({ response: res, json: { ...b, cashbook: [...b.cashbook, odd] } });
+      });
+      await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+      await page.goto(DEV.baseUrl + page0);
+      const note = await page.getByText(`날짜가 없는 거래 ${undatedN}건은 전체 기간에서 볼 수 있어요`).waitFor({ timeout: 5000 }).then(() => true, () => false);
+      check(note, `${tagOf(w, "날짜 없음")}: 한 달 보기에 안내가 없음`);
+      await page.goto(DEV.baseUrl + `${page0}?month=all`);
+      const row = page.locator('[data-seq="QA1"]');
+      await row.waitFor({ timeout: 5000 }).catch(() => {});
+      const t = (await row.innerText({ timeout: 2000 }).catch(() => "")).replace(/\s+/g, " ");
+      // 맨 아래 "날짜 없음 · 1건" 묶음, 날짜 "–", 금액은 지출처럼 −, PC 표 구분 칸 "–"
+      const lastHead = (await page.locator(w < 1024 ? "main h2" : 'main th[scope="rowgroup"]').last().innerText().catch(() => "")).trim();
+      check(lastHead === `날짜 없음 · ${undatedN}건`, `${tagOf(w, "날짜 없음")}: 마지막 묶음 제목 "${lastHead}"`);
+      check(t.includes("–") && t.includes("−1,000"), `${tagOf(w, "구분 없음")}: 줄 "${t}" 에 "–" 또는 "−1,000" 없음`);
+      if (w >= 1024) {
+        const kindCell = (await row.locator("td").nth(2).innerText().catch(() => "")).trim();
+        check(kindCell === "–", `${tagOf(w, "구분 없음")}: 구분 칸 "${kindCell}"`);
+      }
+      await inspect(page, tagOf(w, "날짜·구분 없음"), w, { focus: false });
+      check(page.errors.length === 0, `${tagOf(w, "날짜 없음")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+      await page.close();
+    }
+    const firstYear = months[0]?.slice(0, 4);
+    if (firstYear && firstYear !== latest?.slice(0, 4)) {
+      // 그해 줄이 0건인 한 해 보기 (예시 데이터로는 안 생겨서 줄을 지워 만든다)
+      const page = await context.newPage();
+      await page.route(`**/api/groups/${login}`, async (r) => {
+        const res = await r.fetch();
+        const b = await res.json();
+        await r.fulfill({ response: res, json: { ...b, cashbook: b.cashbook.filter((x) => !x.date?.startsWith(firstYear)) } });
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(DEV.baseUrl + `${page0}?year=${firstYear}`);
+      const empty = await page.getByText(`${firstYear}년에는 입출금이 없어요`).waitFor({ timeout: 5000 }).then(() => true, () => false);
+      check(empty, `${tagOf(390, "빈 해")}: "${firstYear}년에는 입출금이 없어요" 없음`);
+      await page.close();
+    }
+  }
 }
 // 11) S5 통계
 if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
@@ -786,7 +873,9 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
       check(catRows === (cats.length > 7 ? 7 : cats.length), `${tag} T4: 줄 ${catRows}개, 분류 ${cats.length}개`);
       if (cats[0]) {
         const href = await figure(page, "지출 분류").locator("ul a").first().getAttribute("href");
-        check(href === hrefOf("ledger", { month: "all", cat: cats[0][0] }), `${tag} T4: 첫 줄 링크 ${href}`);
+        // 올해·작년이면 그해 보기, 그 밖은 전체 기간 (design/states.md 17번)
+        const range = name === "this" ? { year: String(thisYear) } : name === "last" ? { year: String(thisYear - 1) } : { month: "all" };
+        check(href === hrefOf("ledger", { ...range, cat: cats[0][0] }), `${tag} T4: 첫 줄 링크 ${href}`);
       }
       // T8 큰 지출: 기간 안 지출 금액순
       const set = new Set(pd.rows.map((r) => r.month));
