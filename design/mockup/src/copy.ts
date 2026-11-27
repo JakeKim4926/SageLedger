@@ -133,7 +133,13 @@ export interface Copy {
     month: string
     prev: string
     next: string
-    all: string
+    period: string
+    periods: { month: string; year: string; all: string }
+    yearLabel: string
+    yearEnd: (month: string) => string
+    emptyYear: (year: string) => string
+    undated: string
+    undatedNote: (n: number) => string
     allCategories: string
     category: string
     cols: { seq: string; date: string; kind: string; category: string; detail: string; amount: string; balance: string }
@@ -321,7 +327,13 @@ const a: Copy = {
     month: '달 고르기',
     prev: '이전 달',
     next: '다음 달',
-    all: '전체 기간',
+    period: '보기 범위',
+    periods: { month: '한 달', year: '한 해', all: '전체' },
+    yearLabel: '연도',
+    yearEnd: (m) => `${m} 말 잔액`,
+    emptyYear: (y) => `${y}년에는 입출금이 없어요`,
+    undated: '날짜 없음',
+    undatedNote: (n) => `날짜가 없는 거래 ${n}건은 전체 기간에서 볼 수 있어요`,
     allCategories: '전체',
     category: '분류',
     cols: { seq: '순번', date: '날짜', kind: '구분', category: '분류', detail: '세부 내역', amount: '금액', balance: '잔액' },

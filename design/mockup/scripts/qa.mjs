@@ -14,7 +14,7 @@
  *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
  *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
  *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
- *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액,
+ *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액, S4 한 해 요약 = 그해 stats.monthly 합·마지막 달 잔액,
  *      S5 요약 = 올해 stats.monthly 합, 큰 지출 1위 = 올해 cashbook 지출 최댓값)
  *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시,
  *      납부율 → 입금 표 그 달 행에 골드 선
@@ -23,7 +23,7 @@
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
  *  13) 4단계 요청 상태: 말풍선(터치 탭 열고 닫기·마우스 올림), 입금일 없는 칸 읽기 문구, 회원별 보기 미납 = 그해, 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
- *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구
+ *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구, S4 날짜 없는 줄(전체 맨 아래 묶음·한 달 안내)·구분 없는 줄(부호 없음), S5 지출 분류 → 그해/전체 보기
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -57,6 +57,9 @@ const SCREENS = [
   ['S4 분류·거래', 'screen=ledger&month=2026-07&cat=여행비&seq=71'],
   ['S4 검수용', 'screen=ledger&month=2025-12&fixture=stress'],
   ['S4 규격 예시', 'screen=ledger&month=all&fixture=example'],
+  ['S4 한 해', 'screen=ledger&year=2025'],
+  ['S4 한 해 검수용', 'screen=ledger&year=2025&fixture=stress'],
+  ['S4 전체 검수용', 'screen=ledger&month=all&fixture=stress'],
   ['S5', 'screen=stats'],
   ['S5 작년', 'screen=stats&period=last'],
   ['S5 직접 지정', 'screen=stats&period=custom&from=2025-06&to=2025-09'],
@@ -534,6 +537,38 @@ async function run(engineName, browser, mobileDevice) {
         const cells = await mp2.locator('main li [aria-label$="미납"]').count()
         check(n === want, `[${engineName}] 회원별 보기 ${y}: 미납 표시 회원 ${n} ≠ ${want} (빨간 칸 ${cells})`)
         await mp2.close()
+      }
+    }
+    // S4 한 해 보기·날짜 없는 줄·구분 없는 줄, S5 지출 분류 → 그해 보기
+    {
+      const yr = bundles.base.stats.monthly.filter((m) => m.month.startsWith('2025'))
+      const yRows = bundles.base.cashbook.filter((r) => r.date?.startsWith('2025'))
+      const won = (n) => n.toLocaleString('ko-KR')
+      const yp = await open(browser, 'screen=ledger&year=2025', { width: 1440, height: 900 })
+      const sum = await yp.locator('main').innerText()
+      const inc = won(yr.reduce((s, m) => s + m.income, 0))
+      const exp = won(yr.reduce((s, m) => s + m.expense, 0))
+      const end = won(yr.at(-1).balance_end)
+      check(sum.includes(inc) && sum.includes(exp) && sum.includes(end), `[${engineName}] S4 한 해 2025: 요약 ${inc}/${exp}/${end} 이 화면에 없음`)
+      const n = await yp.locator('tbody tr[data-seq]').count()
+      check(n === yRows.length, `[${engineName}] S4 한 해 2025: 줄 ${n} ≠ 묶음 ${yRows.length}`)
+      const first = (await yp.locator('tbody th[scope="colgroup"]').first().innerText()).split(' · ')[0]
+      check(first === '2025년 12월', `[${engineName}] S4 한 해: 맨 위 묶음 "${first}" (최신 달이 위여야 함)`)
+      await yp.close()
+      const ap4 = await open(browser, 'screen=ledger&month=all&fixture=stress', { width: 390, height: 844 })
+      const last = await ap4.locator('main section').last().innerText()
+      check(/^날짜 없음 · 1건/.test(last.trim()) && last.includes('모임 다과'), `[${engineName}] S4 전체 stress: 맨 아래가 날짜 없음 묶음이 아님`)
+      await ap4.close()
+      const mp4 = await open(browser, 'screen=ledger&month=2025-10&fixture=stress', { width: 390, height: 844 })
+      check((await mp4.getByText('날짜가 없는 거래 1건은 전체 기간에서 볼 수 있어요').count()) === 1, `[${engineName}] S4 한 달 stress: 날짜 없는 거래 안내 없음`)
+      const row = await mp4.locator('main li[data-seq="38"]').innerText()
+      check(row.includes('300,000') && !/[+−-]\s*300,000/.test(row), `[${engineName}] S4 구분 없는 줄: 부호가 붙음 (${row.replace(/\s+/g, ' ')})`)
+      await mp4.close()
+      for (const [q, want] of [['screen=stats', 'year=2026'], ['screen=stats&period=last', 'year=2025'], ['screen=stats&period=all', 'month=all']]) {
+        const sp = await open(browser, q, { width: 1440, height: 900 })
+        const href = await sp.locator('figure', { hasText: '지출 분류' }).locator('a[href*="screen=ledger"]').first().getAttribute('href')
+        check(href?.includes(want) && href.includes('cat='), `[${engineName}] ${q}: 지출 분류 링크 ${href} 에 ${want} 없음`)
+        await sp.close()
       }
     }
     const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
