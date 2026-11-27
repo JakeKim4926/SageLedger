@@ -47,6 +47,7 @@
   /* ── 글자 단계 (모바일) — 태블릿·PC 값은 아래에서 덮어씀 ── */
   --tracking-*: initial;
   --tracking-label: 0.06em;
+  --tracking-logo: -0.02em;  /* 워드마크 */
 
   --text-*: initial;
   --text-display: 2rem;
@@ -211,6 +212,10 @@
   }
   button {
     cursor: pointer;
+  }
+  /* Edge 가 비밀번호 칸에 붙이는 자체 보기 버튼 — 화면의 보기 버튼(TextField)과 겹친다 */
+  input::-ms-reveal {
+    display: none;
   }
   button:disabled,
   [aria-disabled="true"] {

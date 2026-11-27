@@ -17,6 +17,7 @@ web/
       contract.ts        #   contracts/bundle.schema.json 에서 만든 타입
       time.ts            #   KST 기준 날짜·월말 계산
       money.ts           #   금액 포맷
+      api.ts             #   API 응답 모양 (server 가 보내고 client 가 읽는 것)
     server/              # Hono Worker
       index.ts           #   앱 생성, 미들웨어·라우트 등록만
       routes/            #   auth.ts, groups.ts, admin.ts, pc.ts — HTTP 입출력만
@@ -36,6 +37,7 @@ web/
       components/ui/     #   디자인 토큰 기반 공용 부품 (Button, Table, Sheet, Dialog, Toast …)
       lib/
         api.ts           #   모든 API 호출
+        session.ts       #   이 기기의 로그인 기억 (마지막으로 간 곳, 로그인 풀림 신호). 여러 기능이 같이 쓴다
       styles/tokens.css  #   디자인 토큰 (CSS 변수)
   test/                  # Vitest (@cloudflare/vitest-plugin, 실제 Workers 런타임)
   public/                # 그대로 복사되는 정적 파일 (파비콘·앱 아이콘만, 데이터 금지)
@@ -73,6 +75,7 @@ server:  routes → services → storage → shared
 - **계산하지 않는다.** 웹에서 하는 일은 표시용 합계, 포맷, 정렬·필터뿐이다. 회비 나누기·미납 판정·잔액 계산이 필요해 보이면 PC 쪽에서 데이터에 넣어야 할 것이다 → `contract-change` 스킬.
 - **"이번 달"은 묶음의 `generated_at` 기준** (spec 4.2 화면의 기준일). 화면에서 `new Date()` 로 이번 달을 정하지 않는다.
 - 표시 규칙(칸 상태 판정, 금액·날짜 포맷, 공유 버튼 상태 문구)은 컴포넌트에 쓰지 말고 `features/<기능>/<기능>.ts` 나 `shared` 의 순수 함수로 빼고 테스트한다.
+- 아이콘·로고의 `size` 숫자(16·18·20·24·48 등 시안 값)는 SVG 크기라 예외로 직접 쓴다.
 - **스타일은 토큰만.** 색·글꼴·간격·모서리는 `styles/tokens.css` 와 Tailwind theme 에 있는 값만 쓴다. 컴포넌트에 hex·px 값을 직접 적지 않는다 (Tailwind 임의 값 `bg-[#...]` 금지).
 - 반응형: 같은 컴포넌트에서 Tailwind 반응형 클래스로 배치만 바꾼다. 모바일용·PC용 컴포넌트를 따로 복제하지 않는다 (바텀 시트 ↔ 대화 상자처럼 부품이 달라지는 경우만 예외).
 - 접근성: 클릭되는 것은 `<button>`·`<a href>`, 입력은 `<label>` 과 함께, 아이콘만 있는 버튼은 `aria-label`. `div` 에 `onClick` 을 달지 않는다.

@@ -13,6 +13,9 @@
 //   4) 390·1440 에서 모든 글자 4.5:1 이상 (큰 글자도 예외 없음, 비활성 요소 제외)
 //   5) 390·1440 에서 Tab 으로 가는 모든 요소에 포커스 표시
 //   6) 콘솔 오류·페이지 오류 없음 (실패한 요청 — 예: 없는 아바타 404 — 도 콘솔 오류로 잡힌다)
+//   7) S1 (로그인 없이 / 를 검사할 때): 틀림·차단·연결 오류·로그인 풀림 상태에서 1~4, 그리고 실제 로그인 흐름
+//      (맞는 비밀번호 → /g/fit, 다시 / 를 열면 /g/fit). 틀림·차단·연결 오류는 /api/login 응답을 가로채 만든다
+//      (실제로 5번 틀리면 이 PC 의 IP 가 15분 막힌다).
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -152,29 +155,87 @@ if (login) {
   if (!res.ok()) throw new Error(`로그인 실패 ${res.status()} — npm run dev:seed 를 했는지 확인하세요.`);
 }
 
-for (const path of paths) {
-  for (const w of WIDTHS) {
-    const page = await open(context, path, w);
-    const tag = `[${engine} ${w}] ${path}`;
-    const ov = await overflowX(page);
-    check(ov === 0, `${tag}: 페이지 가로 넘침 ${ov}px`);
-    if (w < 768) {
-      const small = await smallTargets(page);
-      check(small.length === 0, `${tag}: 44px 미만 ${small.join(", ")}`);
-    }
-    if (w === 390 || w === 1440) {
-      const av = await a11yViolations(page);
-      check(av.length === 0, `${tag}: 접근성 규칙 위반 — ${av.slice(0, 3).join(" | ")}`);
-      const sv = await strictContrast(page);
-      check(sv.length === 0, `${tag}: 4.5:1 미만 글자 ${sv.length}곳 — ${sv.slice(0, 4).join(" | ")}`);
+/** 1~4 (+ focus 면 5). 포커스 검사는 새로고침하므로 상태를 만든 화면에서는 끈다. */
+async function inspect(page, tag, w, { focus }) {
+  const ov = await overflowX(page);
+  check(ov === 0, `${tag}: 페이지 가로 넘침 ${ov}px`);
+  if (w < 768) {
+    const small = await smallTargets(page);
+    check(small.length === 0, `${tag}: 44px 미만 ${small.join(", ")}`);
+  }
+  if (w === 390 || w === 1440) {
+    const av = await a11yViolations(page);
+    check(av.length === 0, `${tag}: 접근성 규칙 위반 — ${av.slice(0, 3).join(" | ")}`);
+    const sv = await strictContrast(page);
+    check(sv.length === 0, `${tag}: 4.5:1 미만 글자 ${sv.length}곳 — ${sv.slice(0, 4).join(" | ")}`);
+    if (focus) {
       await page.reload();
       await page.evaluate(() => document.fonts.ready);
       const fg = await focusGaps(page);
       check(fg.length === 0, `${tag}: 포커스 표시 없음 ${fg.slice(0, 4).join(" | ")}`);
     }
+  }
+}
+
+for (const path of paths) {
+  for (const w of WIDTHS) {
+    const page = await open(context, path, w);
+    const tag = `[${engine} ${w}] ${path}`;
+    await inspect(page, tag, w, { focus: true });
     check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
     await page.close();
   }
+}
+
+// 7) S1 상태와 로그인 흐름
+if (!login && paths.includes("/")) {
+  const S1_STATES = {
+    wrong: { text: "비밀번호가 맞지 않아요", route: (r) => r.fulfill({ status: 401, json: { error: "wrong password" } }) },
+    blocked: { text: "잠시 입력을 막았어요", route: (r) => r.fulfill({ status: 429, json: { error: "too many attempts", retry_after: 900 } }) },
+    neterror: { text: "지금은 확인할 수 없어요", route: (r) => r.abort() },
+  };
+  for (const [name, st] of Object.entries(S1_STATES)) {
+    for (const w of [320, 390, 1440]) {
+      const page = await open(context, "/", w);
+      await page.route("**/api/login", st.route);
+      await page.getByLabel("비밀번호", { exact: true }).fill("qa-password");
+      await page.keyboard.press("Enter");
+      const tag = `[${engine} ${w}] S1 ${name}`;
+      const shown = await page.getByText(st.text).waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(shown, `${tag}: "${st.text}" 가 안 보임`);
+      await inspect(page, tag, w, { focus: false });
+      // 가로챈 401·429·연결 실패는 브라우저가 "Failed to load resource" 로 남긴다 (의도한 응답이라 뺀다)
+      const errors = page.errors.filter((e) => !e.includes("Failed to load resource"));
+      check(errors.length === 0, `${tag}: 콘솔 오류 ${errors.slice(0, 3).join(" | ")}`);
+      await page.close();
+    }
+  }
+  for (const w of [320, 390, 1440]) {
+    const page = await open(context, "/", w);
+    // 그룹 화면이 401 을 받고 보내는 것과 같은 라우터 state (src/client/lib/session.ts EXPIRED_STATE).
+    // { usr, key, idx } 는 React Router 가 history.state 에 두는 내부 모양이라 라우터를 올리면 확인한다.
+    await page.evaluate(() => window.history.replaceState({ usr: { expired: true }, key: "qa", idx: 0 }, ""));
+    await page.reload();
+    const tag = `[${engine} ${w}] S1 expired`;
+    const shown = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(shown, `${tag}: "다시 로그인해 주세요" 가 안 보임`);
+    await inspect(page, tag, w, { focus: false });
+    check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+
+  // 실제 로그인 흐름 (새 기기처럼 빈 상태에서)
+  const fresh = await browser.newContext(useWebkit ? devices["iPhone 13"] : {});
+  const page = await open(fresh, "/", 390);
+  await page.getByLabel("비밀번호", { exact: true }).fill(DEV.groups.fit.password);
+  await page.keyboard.press("Enter");
+  const moved = await page.waitForURL("**/g/fit", { timeout: 5000 }).then(() => true, () => false);
+  check(moved, `[${engine}] S1 흐름: 맞는 비밀번호인데 /g/fit 로 가지 않음 (${page.url()}) — npm run dev:seed 를 했는지 확인`);
+  await page.goto(DEV.baseUrl + "/");
+  const back = await page.waitForURL("**/g/fit", { timeout: 5000 }).then(() => true, () => false);
+  check(back, `[${engine}] S1 흐름: 다시 / 를 열었는데 /g/fit 로 가지 않음`);
+  check(page.errors.length === 0, `[${engine}] S1 흐름: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+  await fresh.close();
 }
 await browser.close();
 
