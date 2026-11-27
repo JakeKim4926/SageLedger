@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon'
 import type { CashRow, MockData, MonthlyStat } from '../fixtures/types'
 import { useCopy, useIsDesktop, useTraits } from '../lib/direction'
 import { md, monthName, num, yearMonth } from '../lib/format'
-import { amountKind, monthStat } from '../lib/ledger'
+import { amountKind, categoryOf, monthStat } from '../lib/ledger'
 import { setParams, useParam } from '../lib/url'
 
 const ALL = 'all'
@@ -23,7 +23,7 @@ const UNDATED = '__undated'
  * S4 입출금 내역 (W5). 보기 범위: 한 달 / 한 해 / 전체.
  * - 한 달 안은 장부 순서(오래된 것 → 최근)라 잔액이 위에서 아래로 이어져요. 한 해·전체는 달 제목으로 나누고 최근 달이 위.
  * - 날짜가 없는 줄은 어느 달인지 몰라서 전체 보기 맨 아래 "날짜 없음" 묶음에만 있어요. 한 달·한 해에서는 아래에 안내 한 줄.
- * - 구분(kind)이 빈 줄은 금액을 부호 없이, 분류 합계에서 빼요.
+ * - 구분(kind)이 빈 줄은 PC 처럼 지출로 쳐요 (−차콜, 분류 합계에도 넣음). 구분 칸은 "–". 분류가 빈 줄은 "기타" 칩으로 묶어요.
  * - 주소: month=YYYY-MM|all, year=YYYY(한 해), cat=분류, seq=순번 (통계 화면에서 눌러 들어올 때 그 거래를 표시)
  * - 금액·잔액은 묶음 값 그대로. 화면에서 더하는 건 표시용 합계(분류 합계, 한 해 요약)뿐이에요.
  */
@@ -49,14 +49,14 @@ export function S4Ledger({ data }: { data: MockData }) {
 
   const prefix = view === 'month' ? month : view === 'year' ? year : ''
   const inPeriod = b.cashbook.filter((r) => view === 'all' || r.date?.startsWith(prefix))
-  const cats = [...new Set(inPeriod.map((r) => r.category).filter((x): x is string => !!x))]
+  const cats = [...new Set(inPeriod.map((r) => categoryOf(r.category)))]
   if (cat && !cats.includes(cat)) cats.push(cat)
-  const rows = cat ? inPeriod.filter((r) => r.category === cat) : inPeriod
-  const catSum = rows.reduce((s, r) => s + (r.kind === '수입' ? 1 : r.kind === '지출' ? -1 : 0) * (r.amount ?? 0), 0)
+  const rows = cat ? inPeriod.filter((r) => categoryOf(r.category) === cat) : inPeriod
+  const catSum = rows.reduce((s, r) => s + (r.kind === '수입' ? 1 : -1) * (r.amount ?? 0), 0)
   const stat = view === 'month' ? monthStat(b, month) : undefined
   const yearStats = view === 'year' ? b.stats.monthly.filter((m) => m.month.startsWith(year)) : []
   // 한 달·한 해에서는 날짜 없는 줄이 빠지니까 몇 건인지 알려 줘요
-  const undatedCount = view === 'all' ? 0 : b.cashbook.filter((r) => !r.date && (!cat || r.category === cat)).length
+  const undatedCount = view === 'all' ? 0 : b.cashbook.filter((r) => !r.date && (!cat || categoryOf(r.category) === cat)).length
 
   // 통계에서 특정 거래로 들어오면 그 줄을 화면 가운데로
   useEffect(() => {
@@ -131,7 +131,8 @@ function MonthStepper({ months, value, onChange, onStep }: { months: string[]; v
       <button type="button" className={btn} aria-label={c.ledger.prev} disabled={idx === 0} onClick={() => onStep(-1)}>
         <Icon name="chevron-left" size={20} />
       </button>
-      <label className="relative inline-flex min-h-(--sl-touch) items-center gap-1 px-1 text-body font-semibold lg:min-h-10">
+      {/* 선택창이 투명해서 키보드 포커스 테두리는 보이는 겉 영역에 그려요 */}
+      <label className="relative inline-flex min-h-(--sl-touch) items-center gap-1 rounded-md px-1 text-body font-semibold lg:min-h-10 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-gold">
         <span aria-hidden="true">{yearMonth(value)}</span>
         <Icon name="chevron-down" size={16} className="text-fg-muted" />
         {/* 보이는 글자 위에 투명한 기본 선택창을 겹쳐요 (글자 16px: iOS 확대 방지) */}
@@ -336,7 +337,7 @@ function LedgerTable({ rows, grouped, seq }: { rows: CashRow[]; grouped: boolean
                   <td className={`${td} text-right text-fg-muted`}>{r.seq}</td>
                   <td className={`${td} text-fg-muted`}>{r.date ? md(r.date) : '–'}</td>
                   <td className={`${td} text-fg-muted`}>{r.kind ?? '–'}</td>
-                  <td className={td}>{r.category}</td>
+                  <td className={td}>{r.category ?? '–'}</td>
                   <td className={`${td} truncate`} title={r.detail ?? undefined}>
                     {r.detail}
                   </td>

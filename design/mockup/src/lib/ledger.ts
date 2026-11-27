@@ -102,5 +102,11 @@ export function rulesPreview(md: string): string {
   return (line ?? '').replace(/^([-*>]|\d+\.)\s*/, '')
 }
 
-/** 금액 표시 종류: 수입 +골드, 지출 −차콜, 구분이 빈 줄은 부호 없이 중립 (더할지 뺄지 몰라서) */
-export const amountKind = (kind: string | null): 'income' | 'expense' | 'plain' => (kind === '수입' ? 'income' : kind === '지출' ? 'expense' : 'plain')
+/**
+ * 금액 표시 종류: 수입 +골드, 그 밖은 −차콜.
+ * PC 는 "수입"이 아닌 줄을 모두 빼요 (엑셀 =IF(구분="수입", +, −)). 구분이 빈 줄도 잔액이 줄어 있어서 지출처럼 보여요.
+ */
+export const amountKind = (kind: string | null): 'income' | 'expense' => (kind === '수입' ? 'income' : 'expense')
+
+/** 분류 칩·합계용 분류. PC 처럼 분류가 빈 줄은 "기타"로 묶어요 (화면의 분류 칸은 "–" 그대로) */
+export const categoryOf = (category: string | null): string => category || '기타'
