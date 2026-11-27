@@ -113,6 +113,7 @@ These guidelines are working if:
 ## 작업 규칙
 
 - `web/` 을 만들거나 고칠 때는 `web-conventions` 스킬의 폴더 구조·의존 방향을 따른다.
+- **디자인이 시안(`design/mockup`)에 없는 경우(화면 상태·모양·문구 등) Claude 가 정하지 않는다. 반드시 사용자를 통해 Claude Design 에 질문하고**, 시안에 들어온 뒤 구현한다.
 - 데이터 규격(그룹 JSON, 업로드 묶음)을 바꿀 때는 `contract-change` 스킬을 따른다.
 - 계산 로직을 바꾸면 `ledger-regression` 스킬로 실제 데이터 결과가 기존과 같은지 확인한다.
 - 기능 구현이나 규격 변경을 마치면 커밋 전에 `reviewer` 에이전트로 검토받는다.
