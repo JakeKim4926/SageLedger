@@ -125,7 +125,7 @@ server:  routes → services → storage → shared
 
 ### 화면 한 조각마다 도는 루프
 
-0. 계획 승인: 조각을 시작하기 전에 만들 것과 **시안에 없는 상태**(로딩·오류·빈 데이터·세션 만료 401 → S1, 묶음 없는 그룹, 시안에 없는 공유 상태 등)를 어떻게 할지 사용자에게 보여 주고 승인받는다 (CLAUDE.md §1).
+0. 계획 승인: 조각을 시작하기 전에 만들 것을 사용자에게 보여 주고 승인받는다 (CLAUDE.md §1). **시안에 없는 상태**(로딩·오류·빈 데이터·세션 만료 등)는 Claude 가 정하지 않는다 — 목록을 만들어 사용자를 통해 Claude Design 에 요청하고, 시안에 들어온 뒤 구현한다.
 1. 읽기: `docs/spec.md` 해당 절 + 시안 화면(`design/mockup/src/screens/`) + 시안 검수(`design/mockup/scripts/qa.mjs`)의 그 화면 항목
 2. 구현: 표시 규칙 순수 함수와 Vitest → `components/ui` → `features` → `pages`
 3. 자동 검사: `npm run check` → 개발 서버를 띄운 상태에서 `npm run qa -- --login=<그룹ID|admin> <화면 경로…>` (경로는 앞의 / 없이, 예: `deposits`). 검사 항목은 `scripts/qa.mjs` 머리말이 기준이다.
