@@ -6,3 +6,13 @@ const nf = new Intl.NumberFormat("ko-KR");
 export function formatNumber(n: number): string {
   return nf.format(n);
 }
+
+/** 20000 → "2만원" (회비 표시) */
+export function formatManwon(n: number): string {
+  return `${n / 10000}만원`;
+}
+
+/** 60000 → "6만" (회원별 보기 칸처럼 좁은 자리) */
+export function formatManShort(n: number): string {
+  return `${n / 10000}만`;
+}

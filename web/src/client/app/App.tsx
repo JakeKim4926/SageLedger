@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router";
+import { DepositsPage } from "../pages/DepositsPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { GroupLayout } from "./GroupLayout";
@@ -11,6 +12,7 @@ export function App() {
       <Route path="/" element={<LoginPage />} />
       <Route path="/g/:id" element={<GroupLayout />}>
         <Route index element={<HomePage />} />
+        <Route path="deposits" element={<DepositsPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

@@ -18,6 +18,8 @@
 //      (실제로 5번 틀리면 이 PC 의 IP 가 15분 막힌다).
 //   8) S2 (--login=<그룹> 으로 g/<그룹> 을 검사할 때): 화면 값 = 묶음 값(잔액·미납·최근 입출금·반영일),
 //      불러오는 중·불러오기 실패(+다시 시도)·연결 끊김·장부 없음·403·401·관리자 배지·로그아웃.
+//   9) S3 (--login=<그룹> 으로 g/<그룹>/deposits 를 검사할 때): 연도별 미납 칸 수 = unpaid[].months, 1440 표 가로 스크롤 0(12명 이하),
+//      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -366,6 +368,112 @@ if (login && login !== "admin" && paths.includes(`/g/${login}`)) {
     const after = await outCtx.request.get(`${DEV.baseUrl}/api/groups/${login}`);
     check(atLogin && last === null && after.status() === 401, `${tagOf(390, "로그아웃")}: S1 ${atLogin}, 기억 ${last}, 그 뒤 묶음 ${after.status()}`);
     await outCtx.close();
+  }
+}
+
+// 9) S3 개인 입금 내역
+if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
+  const page0 = `/g/${login}/deposits`;
+  const bundle = JSON.parse(readFileSync(new URL(DEV.groups[login].bundle, import.meta.url.replace(/scripts\/qa\.mjs$/, ""))));
+  const tagOf = (w, what) => `[${engine} ${w}] S3 ${what}`;
+  const thisMonth = bundle.generated_at.slice(0, 7);
+  const firstY = Number(bundle.dues.months.first.slice(0, 4));
+  const lastY = Number(bundle.dues.months.last.slice(0, 4));
+  const years = Array.from({ length: lastY - firstY + 1 }, (_, i) => firstY + i);
+  const isMember = (m, mo) => (m.joined === null || mo >= m.joined) && (m.left === null || mo < m.left);
+  const membersOf = (y) =>
+    bundle.members.filter((m) => Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`).some((mo) => isMember(m, mo)));
+
+  for (const y of years) {
+    const page = await open(context, `${page0}?year=${y}`, 1440);
+    await page.getByRole("region").waitFor();
+    const cells = await page.locator("td.bg-warn-tint").count();
+    const expected = bundle.unpaid.reduce((n, u) => n + u.months.filter((m) => m.startsWith(String(y))).length, 0);
+    check(cells === expected, `${tagOf(1440, y)}: 미납 칸 ${cells} ≠ 묶음 ${expected}`);
+    const ms = membersOf(y);
+    if (ms.length <= 12) {
+      const scroll = await page.evaluate(() => {
+        const r = document.querySelector('[role="region"]');
+        return r ? r.scrollWidth - r.clientWidth : -1;
+      });
+      check(scroll === 0, `${tagOf(1440, y)}: 표 가로 스크롤 ${scroll}px`);
+    }
+    const withAvatar = ms.filter((m) => m.has_avatar).length;
+    const loaded = await page.evaluate(() => [...document.querySelectorAll("thead img")].filter((i) => i.complete && i.naturalWidth > 0).length);
+    check(loaded === withAvatar, `${tagOf(1440, y)}: 아바타 ${loaded} / 사진 있는 회원 ${withAvatar}`);
+    check(page.errors.length === 0, `${tagOf(1440, y)}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  {
+    // 통계에서 고른 달: 그 행에 골드 선 (이번 달이 아닌, 장부 기간 안의 달)
+    const mo = bundle.dues.months.first === thisMonth ? bundle.dues.months.last : bundle.dues.months.first;
+    const page = await open(context, `${page0}?year=${mo.slice(0, 4)}&month=${mo}`, 1440);
+    await page.getByRole("region").waitFor();
+    const row = page.locator(`th[data-month="${mo}"]`);
+    const shadow = await row.evaluate((el) => getComputedStyle(el).boxShadow);
+    const marked = (await page.locator(`th[data-month="${mo}"][aria-current]`).count()) === 1;
+    check(marked && shadow.includes("inset"), `${tagOf(1440, "month")}: ${mo} 행 골드 선 없음 (${shadow})`);
+    await page.close();
+  }
+  for (const w of [390, 1440]) {
+    // 내 이름: 고르면 강조되고 새로고침해도 남는다 (이 기기에만)
+    const ctx = await browser.newContext(useWebkit ? devices["iPhone 13"] : {});
+    await ctx.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.groups[login].password }, headers: { Origin: DEV.baseUrl } });
+    const page = await open(ctx, page0, w);
+    const name = membersOf(Number(thisMonth.slice(0, 4)))[0]?.name;
+    await page.getByRole("button", { name: "내 이름 선택" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await page.reload();
+    await page.getByRole("region").waitFor();
+    const kept = (await page.getByRole("button", { name: new RegExp(`내 이름\\s*${name}`) }).count()) === 1;
+    const tinted = await page.locator("td.bg-gold-tint, th.bg-gold-tint").count();
+    check(kept && tinted > 0, `${tagOf(w, "내 이름")}: 기억 ${kept}, 강조 칸 ${tinted}`);
+    await inspect(page, tagOf(w, "내 이름"), w, { focus: false });
+    await ctx.close();
+  }
+  {
+    // 회원별 보기: 줄 수 = 그해 회원 수
+    const y = Number(thisMonth.slice(0, 4));
+    const page = await open(context, `${page0}?year=${y}&view=members`, 390);
+    const rows = await page.locator("li[data-member]").count();
+    check(rows === membersOf(y).length, `${tagOf(390, "회원별")}: 줄 ${rows} ≠ 회원 ${membersOf(y).length}`);
+    await page.close();
+  }
+  {
+    // 회원 머리 툴팁: 키보드로 열린다
+    const page = await open(context, page0, 1440);
+    await page.locator("thead th button").first().focus();
+    const tip = await page.getByRole("tooltip").innerText().catch(() => "");
+    check(tip.includes("월 "), `${tagOf(1440, "툴팁")}: 회비 이력 말풍선이 안 보임`);
+    await page.close();
+  }
+  {
+    // 폰: 한 번 누르면 열리고 다시 누르면 닫힌다 (누를 때 오는 mouseenter·focus 가 바로 닫지 않게)
+    const touch = await browser.newContext(useWebkit ? devices["iPhone 13"] : devices["Pixel 7"]);
+    await touch.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.groups[login].password }, headers: { Origin: DEV.baseUrl } });
+    const page = await touch.newPage();
+    await page.goto(DEV.baseUrl + page0);
+    await page.getByRole("region").waitFor();
+    const head = page.locator("thead th button").nth(1);
+    await head.tap();
+    const opened = await page.getByRole("tooltip").count();
+    await head.tap();
+    const closed = await page.getByRole("tooltip").count();
+    check(opened === 1 && closed === 0, `[${engine} 폰] S3 툴팁 터치: 누른 뒤 ${opened}개, 다시 누른 뒤 ${closed}개`);
+    await touch.close();
+  }
+  for (const w of [390, 1440]) {
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    await page.route(`**/api/groups/${login}`, () => new Promise(() => {}));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    const shown = await page.getByText("장부를 불러오고 있어요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(shown, `${tagOf(w, "loading")}: 로더가 안 보임`);
+    await inspect(page, tagOf(w, "loading"), w, { focus: false });
+    check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
+    await page.close();
   }
 }
 await browser.close();

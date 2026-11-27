@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 /** 선 아이콘 (design/mockup/src/components/Icon.tsx). 쓰는 것만 옮기고, 화면을 만들 때 필요한 것을 더한다. */
 export type IconName =
-  | "home" | "table" | "arrows" | "chart" | "book" | "more" | "logout" | "chevron-right" | "inbox" | "close"
+  | "home" | "table" | "arrows" | "chart" | "book" | "more" | "logout" | "chevron-right" | "chevron-down" | "inbox" | "close"
+  | "circle"
   | "check" | "alert" | "eye" | "eye-off" | "lock";
 
 const PATHS: Record<IconName, ReactNode> = {
@@ -25,6 +26,8 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />,
   "chevron-right": <path d="m9 6 6 6-6 6" />,
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
+  circle: <circle cx="12" cy="12" r="5" />,
   inbox: <path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,

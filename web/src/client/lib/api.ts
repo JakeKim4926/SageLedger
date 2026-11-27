@@ -46,6 +46,11 @@ export async function getGroup(id: string, signal?: AbortSignal): Promise<GroupR
   }
 }
 
+/** 회원 아바타 주소 (GET /api/groups/:id/avatars/:memberId, 쿠키로 확인). 사진이 있는 회원만 쓴다 */
+export function avatarUrl(groupId: string, memberId: string): string {
+  return `/api/groups/${encodeURIComponent(groupId)}/avatars/${encodeURIComponent(memberId)}`;
+}
+
 /** POST /api/logout. 실패하거나 5초 넘게 걸려도 화면은 S1 로 간다 (쿠키는 7일 뒤 끝난다) */
 export async function logout(): Promise<void> {
   const ctrl = new AbortController();
