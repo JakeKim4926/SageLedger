@@ -53,8 +53,8 @@ export function MemberRows({ data, year, meId, focusId = null }: { data: MockDat
       <ul className="flex flex-col">
         {g.members.map((m, ci) => {
           const isMe = m.id === meId
-          // 미납 개월 수는 PC가 판정한 묶음 값 (unpaid[].months)
-          const unpaid = b.unpaid.find((u) => u.member_id === m.id)?.months.length ?? 0
+          // 미납 개월 수: PC가 판정한 묶음 값(unpaid[].months) 중 보고 있는 해의 달만 — 같은 줄의 "낸 금액"(그해 합계), 빨간 칸 수와 기준을 맞춰요
+          const unpaid = b.unpaid.find((u) => u.member_id === m.id)?.months.filter((mo) => mo.startsWith(String(year))).length ?? 0
           const fee = feeAt(m, feeMonth)
           return (
             <li
