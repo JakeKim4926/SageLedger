@@ -21,6 +21,8 @@
 //      연결 끊김(+요청 없이 토스트)·장부 없음·403·401·관리자 배지·로그아웃.
 //   9) S3 (--login=<그룹> 으로 g/<그룹>/deposits 를 검사할 때): 연도별 미납 칸 수 = unpaid[].months, 1440 표 가로 스크롤 0(12명 이하),
 //      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
+//  10) S4 (--login=<그룹> 으로 g/<그룹>/ledger 를 검사할 때): 기본 달 = 마지막 달, 줄 순번·요약 = 묶음 값, ‹ ›·달 고르기·전체 기간(최근 달부터,
+//      달 제목 수), 분류 합계, ?seq= 줄 표시가 화면 안, 없는 분류·빈 장부·빈 달 문구, 불러오는 중.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -163,7 +165,7 @@ if (login) {
 /** 1~4 (+ focus 면 5). 포커스 검사는 새로고침하므로 상태를 만든 화면에서는 끈다. */
 async function inspect(page, tag, w, { focus }) {
   // 색 전환(예: 버튼이 비활성에서 돌아올 때)이 끝난 뒤 잰다. CSS 전환만: BusyLabel 이 숨겨 둔 스피너는 계속 돌아서 끝나지 않는다
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => {}))));  // 취소된 전환은 AbortError 로 끝난다
   const ov = await overflowX(page);
   check(ov === 0, `${tag}: 페이지 가로 넘침 ${ov}px`);
   if (w < 768) {
@@ -476,6 +478,9 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
       check(scroll === 0, `${tagOf(1440, y)}: 표 가로 스크롤 ${scroll}px`);
     }
     const withAvatar = ms.filter((m) => m.has_avatar).length;
+    await page // 사진을 다 받을 때까지 (못 받으면 아래 검사가 실패로 잡는다)
+      .waitForFunction((n) => [...document.querySelectorAll("thead img")].filter((i) => i.complete && i.naturalWidth > 0).length >= n, withAvatar, { timeout: 5000 })
+      .catch(() => {});
     const loaded = await page.evaluate(() => [...document.querySelectorAll("thead img")].filter((i) => i.complete && i.naturalWidth > 0).length);
     check(loaded === withAvatar, `${tagOf(1440, y)}: 아바타 ${loaded} / 사진 있는 회원 ${withAvatar}`);
     check(page.errors.length === 0, `${tagOf(1440, y)}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
@@ -512,6 +517,7 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     // 회원별 보기: 줄 수 = 그해 회원 수
     const y = Number(thisMonth.slice(0, 4));
     const page = await open(context, `${page0}?year=${y}&view=members`, 390);
+    await page.locator("li[data-member]").first().waitFor({ timeout: 5000 }).catch(() => {}); // 묶음을 받기 전에 세지 않게
     const rows = await page.locator("li[data-member]").count();
     check(rows === membersOf(y).length, `${tagOf(390, "회원별")}: 줄 ${rows} ≠ 회원 ${membersOf(y).length}`);
     await page.close();
@@ -539,6 +545,149 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     check(opened === 1 && closed === 0, `[${engine} 폰] S3 툴팁 터치: 누른 뒤 ${opened}개, 다시 누른 뒤 ${closed}개`);
     await touch.close();
   }
+  for (const w of [390, 1440]) {
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    await page.route(`**/api/groups/${login}`, () => new Promise(() => {}));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    const shown = await page.getByText("장부를 불러오고 있어요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(shown, `${tagOf(w, "loading")}: 로더가 안 보임`);
+    await inspect(page, tagOf(w, "loading"), w, { focus: false });
+    check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
+    await page.close();
+  }
+}
+// 10) S4 입출금 내역
+if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
+  const page0 = `/g/${login}/ledger`;
+  const bundle = JSON.parse(readFileSync(new URL(DEV.groups[login].bundle, import.meta.url.replace(/scripts\/qa\.mjs$/, ""))));
+  const tagOf = (w, what) => `[${engine} ${w}] S4 ${what}`;
+  const nf = new Intl.NumberFormat("ko-KR");
+  const months = bundle.stats.monthly.map((m) => m.month);
+  const latest = months.at(-1);
+  const rowsOf = (mo) => bundle.cashbook.filter((r) => r.date?.startsWith(mo));
+  const seqsOf = (rows) => rows.filter((r) => r.seq !== null).map((r) => String(r.seq));
+  const shownSeqs = (page) => page.locator("[data-seq]").evaluateAll((els) => els.map((e) => e.getAttribute("data-seq")));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // 주소를 바꾸면 라우터가 전환(transition)으로 그려서 조금 뒤에 바뀐다: 기대한 줄이 나올 때까지 3초 기다린다
+  const seqsBecome = async (page, want) => {
+    for (const end = Date.now() + 3000; Date.now() < end; await page.waitForTimeout(100)) if (same(await shownSeqs(page), want)) return true;
+    return false;
+  };
+  const month = (page) => new URL(page.url()).searchParams.get("month");
+  const summary = (page) => page.locator("main dl").first().innerText();
+
+  for (const w of [390, 1440]) {
+    // 기본 = 마지막 달(반영한 달): 줄 순번·요약 = 묶음 값
+    const page = await open(context, page0, w);
+    await page.getByRole("heading", { name: "입출금 내역", level: 1 }).waitFor();
+    // 불러오는 중에도 같은 이름의 숨은 제목이 있어서, 묶음을 받은 뒤에만 있는 요약(dl)을 기다린다
+    await page.locator("main dl").first().waitFor({ timeout: 5000 }).catch(() => {});
+    check(await seqsBecome(page, seqsOf(rowsOf(latest))), `${tagOf(w, "달")}: ${latest} 줄이 묶음과 다름`);
+    const lastRow = rowsOf(latest).filter((r) => r.seq !== null).at(-1);
+    if (lastRow) {
+      // 줄의 금액·잔액 = 묶음 값 (그 달 마지막 줄)
+      const t = await page.locator(`[data-seq="${lastRow.seq}"]`).innerText();
+      check(t.includes(nf.format(lastRow.balance)) && (lastRow.amount === null || t.includes(nf.format(lastRow.amount))),
+        `${tagOf(w, "줄 값")}: #${lastRow.seq} 금액 ${lastRow.amount}·잔액 ${lastRow.balance} 가 화면에 없음 (${t.replace(/s+/g, " ")})`);
+    }
+    const st = bundle.stats.monthly.at(-1);
+    const sum = await summary(page);
+    for (const v of [st.income, st.expense, st.balance_end]) check(sum.includes(nf.format(v)), `${tagOf(w, "요약")}: ${nf.format(v)} 없음 (${sum})`);
+    check((await page.getByLabel("달 고르기").inputValue()) === latest, `${tagOf(w, "달")}: 기본 달이 ${latest} 가 아님`);
+    check(await page.getByRole("button", { name: "다음 달" }).isDisabled(), `${tagOf(w, "달")}: 마지막 달인데 "다음 달" 이 눌림`);
+    await inspect(page, tagOf(w, "달"), w, { focus: false });
+
+    // ‹ › 와 기본 선택창: 주소에 남고 그 달 줄이 나온다
+    if (months.length > 1) {
+      await page.getByRole("button", { name: "이전 달" }).click();
+      const prev = months.at(-2);
+      check((await seqsBecome(page, seqsOf(rowsOf(prev)))) && month(page) === prev, `${tagOf(w, "이전 달")}: 주소 ${month(page)}, 줄이 ${prev} 와 다름`);
+      await page.getByLabel("달 고르기").selectOption(months[0]);
+      check((await seqsBecome(page, seqsOf(rowsOf(months[0])))) && month(page) === months[0], `${tagOf(w, "달 고르기")}: ${months[0]} 로 안 바뀜`);
+      check(await page.getByRole("button", { name: "이전 달" }).isDisabled(), `${tagOf(w, "달 고르기")}: 첫 달인데 "이전 달" 이 눌림`);
+    }
+
+    // 전체 기간: 모든 줄, 달 제목 수 = 날짜 있는 달 수, 최근 달이 위
+    await page.getByRole("button", { name: "전체 기간" }).click();
+    check(month(page) === "all", `${tagOf(w, "전체 기간")}: 주소 ${month(page)}`);
+    check(await seqsBecome(page, [...new Set(bundle.cashbook.map((r) => r.date?.slice(0, 7) ?? ""))].reverse().flatMap((m) => seqsOf(bundle.cashbook.filter((r) => (r.date?.slice(0, 7) ?? "") === m)))),
+      `${tagOf(w, "전체 기간")}: 줄 순서가 최근 달부터가 아님`);
+    const heads = w < 1024 ? await page.locator("main h2").count() : await page.locator('main th[scope="rowgroup"]').count();
+    const datedMonths = new Set(bundle.cashbook.filter((r) => r.date).map((r) => r.date.slice(0, 7))).size;
+    check(heads === datedMonths, `${tagOf(w, "전체 기간")}: 달 제목 ${heads}개 ≠ ${datedMonths}개`);
+    check((await summary(page)).includes(`${bundle.cashbook.length}건`), `${tagOf(w, "전체 기간")}: "${bundle.cashbook.length}건" 없음`);
+    await inspect(page, tagOf(w, "전체 기간"), w, { focus: false });
+    check(page.errors.length === 0, `${tagOf(w, "달")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+
+  {
+    // 분류: 고른 달에서 가장 많은 분류 → 그 줄만, "분류 N건 합계" = 표시용 합계
+    const rows = rowsOf(latest);
+    const counts = rows.reduce((m, r) => (r.category ? m.set(r.category, (m.get(r.category) ?? 0) + 1) : m), new Map());
+    const cat = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (cat) {
+      const page = await open(context, page0, 1440);
+      await page.getByRole("group", { name: "분류" }).getByRole("button", { name: cat, exact: true }).click();
+      const picked = rows.filter((r) => r.category === cat);
+      const total = picked.reduce((s, r) => s + (r.kind === "수입" ? 1 : -1) * (r.amount ?? 0), 0);
+      check(new URL(page.url()).searchParams.get("cat") === cat, `${tagOf(1440, "분류")}: 주소에 cat 없음`);
+      check(await seqsBecome(page, seqsOf(picked)), `${tagOf(1440, "분류")}: ${cat} 줄이 묶음과 다름`);
+      const sum = await summary(page);
+      check(sum.includes(`${cat} ${picked.length}건 합계`) && sum.includes(nf.format(Math.abs(total))), `${tagOf(1440, "분류")}: 합계 다름 (${sum})`);
+      await page.close();
+    }
+    const page = await open(context, `${page0}?cat=${encodeURIComponent("없는분류")}`, 390);
+    const empty = await page.getByText("이 기간에는 없는분류 내역이 없어요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(empty && (await page.getByRole("button", { name: "없는분류" }).getAttribute("aria-pressed")) === "true", `${tagOf(390, "분류")}: 없는 분류 안내·칩 없음`);
+    await page.close();
+  }
+
+  {
+    // ?seq=: 통계에서 고른 거래 → 그 줄에 골드 선, 화면 안으로 옮겨짐 (전체 기간 맨 아래 쪽인 첫 달의 첫 거래: 스크롤해야 보이는 줄)
+    const r = rowsOf(months[0]).find((x) => x.seq !== null);
+    if (r) {
+      for (const w of [390, 1440]) {
+        const page = await open(context, `${page0}?month=all&seq=${encodeURIComponent(r.seq)}`, w);
+        const row = page.locator(`[data-seq="${r.seq}"][aria-current]`);
+        await row.waitFor({ timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(200);
+        const marked = (await row.count()) === 1;
+        const box = marked ? await row.boundingBox() : null;
+        const vh = w < 768 ? 844 : 900;
+        check(marked && box && box.y >= 0 && box.y + box.height <= vh, `${tagOf(w, "seq")}: #${r.seq} 표시 ${marked}, 위치 ${box?.y}`);
+        await page.close();
+      }
+    }
+  }
+
+  // 빈 장부·빈 달 (묶음을 바꿔 돌려준다)
+  const EMPTY = {
+    fresh: { edit: (b) => ({ ...b, cashbook: [], stats: { ...b.stats, monthly: [] } }), text: "아직 입출금 내역이 없어요" },
+    emptyMonth: { edit: (b) => ({ ...b, cashbook: b.cashbook.filter((r) => !r.date?.startsWith(latest)) }), text: "이 달에는 입출금이 없어요" },
+  };
+  for (const [name, v] of Object.entries(EMPTY)) {
+    for (const w of [390, 1440]) {
+      const page = await context.newPage();
+      page.errors = [];
+      page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+      await page.route(`**/api/groups/${login}`, async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: v.edit(await res.json()) });
+      });
+      await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+      await page.goto(DEV.baseUrl + page0);
+      const shown = await page.getByText(v.text).waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(shown, `${tagOf(w, name)}: "${v.text}" 없음`);
+      await inspect(page, tagOf(w, name), w, { focus: false });
+      check(page.errors.length === 0, `${tagOf(w, name)}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+      await page.close();
+    }
+  }
+
   for (const w of [390, 1440]) {
     const page = await context.newPage();
     page.errors = [];

@@ -42,6 +42,11 @@ export function monthName(ym: YearMonth): string {
   return `${Number(ym.slice(5, 7))}월`;
 }
 
+/** "2026-11" → "2026년 11월" */
+export function yearMonthLabel(ym: YearMonth): string {
+  return `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월`;
+}
+
 /** "2026-11-26…" → "11/26" */
 export function shortDate(text: string): string {
   return `${Number(text.slice(5, 7))}/${Number(text.slice(8, 10))}`;
