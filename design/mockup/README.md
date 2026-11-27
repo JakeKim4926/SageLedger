@@ -86,7 +86,7 @@ src/
 
 ## 가짜 데이터 — 업로드 묶음 규격 그대로
 
-시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 1 + `review_count`)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
+시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 2: `summary.unpaid[].months` 가 미납 달 목록)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요 (미납 칸도 빈칸을 판정하지 않고 S3 는 `unpaid[].months`, S9 는 `summary.unpaid[].months` 목록의 달만 그려요). 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
 - 규격(`contracts/`)은 시안 쪽에서 고치지 않아요. 바꿀 게 생기면 요청으로 남겨요.
 
 | `?fixture=` | 파일 | 내용 |

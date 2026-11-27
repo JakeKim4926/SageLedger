@@ -13,7 +13,7 @@
  *   3) PC 1440에서 입금 표 가로 스크롤 없음
  *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
  *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
- *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
+ *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid[].months 개수 합, S2 잔액 = 마지막 cashbook 잔액,
  *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액, S4 한 해 요약 = 그해 stats.monthly 합·마지막 달 잔액,
  *      S5 요약 = 올해 stats.monthly 합, 큰 지출 1위 = 올해 cashbook 지출 최댓값)
  *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시,
@@ -351,7 +351,7 @@ async function run(engineName, browser, mobileDevice) {
     await page.goto(`${BASE}?screen=capture&fixture=${fx}`)
     await page.waitForSelector('[data-capture-ready="true"]')
     const cells = await page.locator('td.bg-warn-tint').count()
-    const expected = s9.summary.unpaid.reduce((s, u) => s + u.months, 0)
+    const expected = s9.summary.unpaid.reduce((s, u) => s + u.months.length, 0)
     check(cells === expected, `[${engineName}] S9 ${fx}: 미납 칸 ${cells} ≠ summary ${expected}`)
     await page.close()
     // S4: 묶음의 마지막 달을 PC 표·폰 목록 둘 다로
