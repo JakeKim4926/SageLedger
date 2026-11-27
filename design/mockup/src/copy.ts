@@ -16,7 +16,10 @@ export interface Copy {
   unpaidNoneTitle: string
   unpaidNoneBody: string
   unpaidMore: string
-  progressTitle: string
+  progressTitle: (month: string) => string
+  progressNoDue: string
+  progressEmpty: string
+  recentEmpty: string
   progressText: (paid: number, total: number) => string
   recentTitle: string
   seeAll: string
@@ -194,7 +197,10 @@ const a: Copy = {
   unpaidNoneTitle: '미납 없음',
   unpaidNoneBody: '지난달까지 모두 냈어요',
   unpaidMore: '입금 표에서 보기',
-  progressTitle: '이번 달 회비',
+  progressTitle: (m) => `${m} 회비`,
+  progressNoDue: '이번 달은 회비를 낼 회원이 없어요',
+  progressEmpty: '아직 회비 기록이 없어요',
+  recentEmpty: '아직 입출금 내역이 없어요',
   progressText: (p, t) => `${t}명 중 ${p}명이 냈어요`,
   recentTitle: '최근 입출금',
   seeAll: '전체 보기',
@@ -380,7 +386,7 @@ const b: Copy = {
   unpaidNoneTitle: '미납 없음',
   unpaidNoneBody: '지난달 기준',
   unpaidMore: '입금 표',
-  progressTitle: '이번 달 납부',
+  progressTitle: (m) => `${m} 납부`,
   progressText: (p, t) => `${p} / ${t}명`,
   recentTitle: '최근 입출금',
   rulesTitle: '회칙·공지',

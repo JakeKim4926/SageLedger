@@ -29,6 +29,8 @@ const SCREENS = [
   { id: 's8-done', label: 'S8 · 이미 보냄(다시 보내기)', q: 'screen=share&group=badminton' },
   { id: 's8-closed', label: 'S8 · 반영 필요', q: 'screen=share&group=test' },
   { id: 'admin-group', label: '관리자로 본 모임 홈', q: 'screen=home&fixture=capture&admin=1&me=none' },
+  { id: 's2-fresh', label: 'S2 · 막 시작한 모임 (입출금·회비·회칙 없음)', q: 'screen=home&fixture=fresh' },
+  { id: 's2-nodue', label: 'S2 · 그달 낼 회원 0명', q: 'screen=home&fixture=nodue' },
   { id: 'st-loading', label: '상태 · 불러오는 중 (S2)', q: 'screen=home&state=loading&hold=1' },
   { id: 'st-loading-timeout', label: '상태 · 불러오는 중 → 10초 뒤 실패', q: 'screen=home&state=loading' },
   { id: 'st-loading-s3', label: '상태 · 불러오는 중 (S3)', q: 'screen=deposits&state=loading&hold=1' },

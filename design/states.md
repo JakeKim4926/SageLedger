@@ -15,6 +15,18 @@
 | 5 | 없는 화면 주소 (라우터) | 메뉴 없는 틀(로고만, 로그아웃 없음), 안내 + [처음으로] | `states.notFoundTitle` "없는 화면이에요" / `notFoundBody` "주소를 다시 확인해 주세요." / `toStart` "처음으로" | `?screen=nope` |
 | 6 | `GET /api/groups/:id` 404 `"no data yet"` | 모임 이름도 묶음에 있어서 몰라요. 메뉴 없는 틀(로고 + 로그아웃), 탭 없이 안내만 | `states.noDataTitle` "아직 올라온 장부가 없어요" / `noDataBody` "총무가 PC에서 장부를 처음 올리면 여기서 볼 수 있어요." | `?screen=home&state=nodata` |
 
+## S2 홈 — 데이터가 빈 카드
+
+"이번 달" 은 브라우저 시각이 아니라 **묶음의 `generated_at` 이 속한 달**이에요 (spec 4.2). PC 가 `stats.monthly` 를 늘 그 달까지 만들어서, 12월 1일에 열어도 마지막 반영이 11/30 이면 11월 숫자가 나와요. 그래서 회비 카드 제목도 "이번 달 회비" 가 아니라 그 달 이름이에요.
+
+| # | 언제 | 모양 | 문구 (`copy.ts`) | 시안 주소 |
+|---|---|---|---|---|
+| 13 | `rules` 가 빈 문자열 | 회칙 카드 제목은 그대로, 본문 자리에 회색 한 줄. "회칙 보기" 링크 숨김 | `rules.empty` "아직 회칙이 없어요" (S6 빈 상태와 같은 문구) | `?screen=home&fixture=fresh` |
+| 14 | `cashbook` 0건 | 최근 입출금 카드 안에 작은 아이콘 + 회색 한 줄. "전체 보기" 링크 숨김. S4 전체 기간도 같은 문구 | `recentEmpty` "아직 입출금 내역이 없어요" | `?screen=home&fixture=fresh`, `?screen=ledger&fixture=fresh` |
+| 15 | 회비 카드 제목 | 그 달 이름 (반영한 달과 오늘이 다른 달일 수 있어서) | `progressTitle("11월")` "11월 회비" | `?screen=home` |
+| 15 | 그달 `members_due` 가 0 | 막대 없이 회색 한 줄 | `progressNoDue` "이번 달은 회비를 낼 회원이 없어요" | `?screen=home&fixture=nodue` |
+| 15 | `stats.monthly` 가 빈 배열 (막 시작한 모임) | 막대 없이 회색 한 줄 | `progressEmpty` "아직 회비 기록이 없어요" | `?screen=home&fixture=fresh` |
+
 ## S1 로그인
 
 | # | 언제 | 모양 | 문구 | 시안 주소 |

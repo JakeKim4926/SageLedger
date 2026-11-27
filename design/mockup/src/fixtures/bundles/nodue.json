@@ -1,0 +1,285 @@
+{
+ "schema_version": 1,
+ "generated_at": "2026-11-26T09:20:00",
+ "group": {
+  "id": "nodue",
+  "name": "다음 달부터 걷는 모임"
+ },
+ "members": [
+  {
+   "id": "m01",
+   "name": "회원1",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m02",
+   "name": "회원2",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": true
+  },
+  {
+   "id": "m03",
+   "name": "회원3",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m04",
+   "name": "회원4",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": true
+  },
+  {
+   "id": "m05",
+   "name": "회원5",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 10000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m06",
+   "name": "회원6",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": true
+  },
+  {
+   "id": "m07",
+   "name": "회원일곱번째긴이름",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m08",
+   "name": "회원8",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m09",
+   "name": "회원9",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": true
+  },
+  {
+   "id": "m10",
+   "name": "회원10",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    },
+    {
+     "from": "2026-07",
+     "amount": 10000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m11",
+   "name": "회원11",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  },
+  {
+   "id": "m12",
+   "name": "회원12",
+   "joined": "2026-12",
+   "left": null,
+   "dues": [
+    {
+     "from": "2024-01",
+     "amount": 20000
+    }
+   ],
+   "has_avatar": false
+  }
+ ],
+ "dues": {
+  "months": {
+   "first": "2026-11",
+   "last": "2026-12"
+  },
+  "deposits": {
+   "m01": {},
+   "m02": {},
+   "m03": {},
+   "m04": {},
+   "m05": {},
+   "m06": {},
+   "m07": {},
+   "m08": {},
+   "m09": {},
+   "m10": {},
+   "m11": {},
+   "m12": {}
+  }
+ },
+ "cashbook": [],
+ "unpaid": [],
+ "summary": null,
+ "stats": {
+  "monthly": [
+   {
+    "month": "2026-11",
+    "income": 0,
+    "expense": 0,
+    "dues_income": 0,
+    "interest": 0,
+    "expense_by_category": {},
+    "balance_end": 0,
+    "members_due": 0,
+    "members_paid": 0
+   }
+  ],
+  "members": [
+   {
+    "member_id": "m01",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m02",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m03",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m04",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m05",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m06",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m07",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m08",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m09",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m10",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m11",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   },
+   {
+    "member_id": "m12",
+    "paid_months": 0,
+    "total_paid": 0,
+    "unpaid_months": 0
+   }
+  ]
+ },
+ "review_count": 0,
+ "rules": "",
+ "last_import": null
+}

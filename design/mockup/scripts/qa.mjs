@@ -83,6 +83,10 @@ const SCREENS = [
   ['S1 로그인 풀림', 'screen=login&state=expired'],
   ['S1 연결 오류', 'screen=login&state=neterror'],
   ['S8 캡처 없음', 'screen=share&group=fit&device=pc&capture=none'],
+  ['S2 막 시작한 모임', 'screen=home&fixture=fresh'],
+  ['S2 낼 회원 0명', 'screen=home&fixture=nodue'],
+  ['S4 막 시작한 모임', 'screen=ledger&fixture=fresh'],
+  ['S5 막 시작한 모임', 'screen=stats&fixture=fresh'],
   ['S8 폰 파일 공유 불가', 'screen=share&group=fit&device=phone&files=no'],
   ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
@@ -482,6 +486,11 @@ async function run(engineName, browser, mobileDevice) {
     check(/12월 정산까지\s*D-\d+ \d\d:\d\d:\d\d/.test(next), `[${engineName}] S7 다음 달 카운트다운 없음`)
     await ap.close()
     for (const [q, text] of [
+      ['screen=home&fixture=fresh', '아직 회비 기록이 없어요'],
+      ['screen=home&fixture=fresh', '아직 입출금 내역이 없어요'],
+      ['screen=home&fixture=fresh', '아직 회칙이 없어요'],
+      ['screen=home&fixture=nodue', '이번 달은 회비를 낼 회원이 없어요'],
+      ['screen=home&me=none', '11월 회비'],
       ['screen=home&state=error', '장부를 불러오지 못했어요'],
       ['screen=ledger&state=offline', '인터넷에 연결되어 있지 않아요'],
       ['screen=home&state=forbidden', '이 모임 장부는 볼 수 없어요'],
