@@ -28,6 +28,7 @@ description: SageLedger 웹(Worker + 화면)을 ledger.sageastro.co.kr 에 로�
    cd <임시 폴더>/deploy-main/web
    npm ci
    npm run check      # tsc + ESLint + Vitest. 실패하면 멈추고 보고
+   # 보안 헤더·CSP 는 develop 에 합치기 전 npm run qa:csp 로 확인했는지 본다 (로컬 KV·개발 서버가 필요해 이 임시 폴더에서는 돌리지 않는다)
    npx wrangler whoami   # Cloudflare 로그인·계정 확인 (안 돼 있으면 사용자에게 wrangler login 을 부탁)
    ```
 3. 사용자에게 배포 승인 받기 (커밋, 바뀐 것, 검사 결과, 계정)
@@ -51,6 +52,7 @@ description: SageLedger 웹(Worker + 화면)을 ledger.sageastro.co.kr 에 로�
 | 없는 화면 주소 (`/deposits` 등) | 200, 같은 화면 HTML (SPA) |
 | `GET /capture` (S9 를 만든 뒤) | 200, 로그인 없이 열림, 데이터 없음 |
 | 화면 JS·CSS 파일 | 가짜 데이터(`회원1` 등 fixture 이름)·비밀값 이름이 들어 있지 않음 |
+| `GET /` 응답 헤더 | `Content-Security-Policy`(`frame-ancestors 'none'` 포함)·`X-Content-Type-Options: nosniff`·`Referrer-Policy: same-origin` 이 있음 (`web/public/_headers`, spec 5장) |
 
 **사용자에게 부탁하는 것 (spec 7.5)**: 실제 폰에서 로그인 → 장부 조회 → 다른 그룹 주소로 바꿔 403 확인. 관리자 로그인 → 대시보드. 새로 만든 화면은 폰(아이폰·안드로이드)과 PC 에서 한 번씩.
 

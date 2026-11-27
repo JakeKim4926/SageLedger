@@ -25,6 +25,8 @@
 //      전체 기간(최근 달부터, 달 제목 수), 분류 합계, ?seq= 줄 표시가 화면 안, 날짜·구분 없는 줄, 없는 분류·빈 장부·빈 달·빈 해 문구, 불러오는 중.
 //  11) S5 (--login=<그룹> 으로 g/<그룹>/stats 를 검사할 때): 기간 4종의 T1 요약·T4 분류 줄·T8 순서와 링크·T2/T3/T5 링크·표로 보기 = 묶음 값,
 //      T6 회원별, 마우스로 차트 누르면 이동·T8 누르면 그 거래 표시, 폰 터치는 이동 없이 링크만, 빈 기록·빈 지출, 불러오는 중, 화면 코드 실패.
+//  12) S6 (--login=<그룹> 으로 g/<그룹>/rules 를 검사할 때): 본문(제목·소제목·표 줄·인용) = 마크다운, 위험한 글(스크립트·이벤트·javascript:·틀·style·그림·입력칸)
+//      이 남지 않고 실행되지 않음, 다른 사이트 링크 rel, 큰 제목 없으면 숨은 제목, 빈 회칙, 불러오는 중.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -1040,6 +1042,115 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
     await retry.click();
     const toasted = await page.getByText("아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.").waitFor({ timeout: 2000 }).then(() => true, () => false);
     check(toasted && !navigated, `${tagOf(390, "화면 코드 실패")}: 연결 없음 다시 시도 — 토스트 ${toasted}, 새로 불러옴 ${navigated}`);
+    await page.close();
+  }
+}
+
+// 12) S6 회칙·공지
+if (login && login !== "admin" && paths.includes(`/g/${login}/rules`)) {
+  const page0 = `/g/${login}/rules`;
+  const bundle = JSON.parse(readFileSync(new URL(DEV.groups[login].bundle, import.meta.url.replace(/scripts\/qa\.mjs$/, ""))));
+  const tagOf = (w, what) => `[${engine} ${w}] S6 ${what}`;
+  const md = bundle.rules;
+  const lines = md.split("\n");
+  // 마크다운에서 센 기대값 (코드 블록이 없는 개발 회칙 기준)
+  const want = {
+    h1: lines.filter((l) => /^# /.test(l)).length,
+    h2: lines.filter((l) => /^## /.test(l)).length,
+    tableRows: lines.filter((l) => /^\|/.test(l) && !/^\|[-| :]+\|$/.test(l)).length,
+    quotes: md.split(/\n{2,}/).filter((b) => b.startsWith(">")).length,
+  };
+  const withRules = async (w, rules) => {
+    const page = await context.newPage();
+    page.errors = [];
+    page.dialogs = 0;
+    page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    page.on("dialog", (d) => {
+      page.dialogs++;
+      void d.dismiss();
+    });
+    if (rules !== undefined)
+      await page.route(`**/api/groups/${login}`, async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: { ...(await res.json()), rules } });
+      });
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    // 본문 또는 빈 상태 (불러오는 중 카드도 같은 글자 스타일이라 문구로 기다린다)
+    await page.locator("main article").or(page.getByText("아직 회칙이 없어요")).first().waitFor({ timeout: 10000 }).catch(() => {});
+    return page;
+  };
+  for (const w of [390, 1440]) {
+    // 회칙 본문 = 묶음 마크다운 (제목·소제목·표 줄·인용)
+    const page = await withRules(w);
+    const art = page.locator("main article");
+    const got = {
+      h1: await art.locator("h1").count(),
+      h2: await art.locator("h2").count(),
+      tableRows: await art.locator("tr").count(),
+      quotes: await art.locator("blockquote").count(),
+    };
+    check(JSON.stringify(got) === JSON.stringify(want), `${tagOf(w, "본문")}: ${JSON.stringify(got)} ≠ 마크다운 ${JSON.stringify(want)}`);
+    if (want.h1 > 0) check((await page.locator("h1.sr-only").count()) === 0, `${tagOf(w, "본문")}: 회칙에 큰 제목이 있는데 숨은 제목도 있음`);
+    await inspect(page, tagOf(w, "본문"), w, { focus: false });
+    check(page.errors.length === 0, `${tagOf(w, "본문")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  {
+    // 위험한 글: 스크립트·이벤트·javascript: 링크·틀·style·그림·입력칸이 남지 않고 실행되지 않는다. 다른 사이트 링크는 rel
+    // 항목마다 빈 줄로 나눈다 (원시 HTML 줄 바로 뒤의 마크다운은 HTML 덩어리로 묶여 마크다운으로 바뀌지 않는다)
+    const evil = [
+      "## 공지",
+      "<script>alert(1)</script>",
+      '<img src="x" onerror="alert(2)">',
+      "![외부 그림](https://example.com/a.png)",
+      "[위험한 링크](javascript:alert(3)) [대문자](JaVaScRiPt:alert(5))",
+      '<iframe src="https://example.com"></iframe>',
+      '<p style="color:red" onclick="alert(4)" aria-hidden="true" data-seq="1">글자</p>',
+      '<form action="https://example.com"><input name="pw"><button>보내기</button></form>',
+      "```\n코드 블록\n```",
+      "#### 작은 제목",
+      "[다른 사이트](https://example.com/rules) · [우리 화면](/g/test)",
+    ].join("\n\n");
+    const page = await withRules(390, evil);
+    const art = page.locator("main article");
+    const bad = await art.evaluate((el) => [
+      ...["script", "img", "iframe", "form", "input", "button", "pre", "code", "h4", "[style]", "[onclick]", "[onerror]", "[aria-hidden]", "[data-seq]"].filter((s) => el.querySelector(s)),
+      ...[...el.querySelectorAll("a")].filter((a) => a.protocol === "javascript:").map(() => "javascript: 링크"),
+    ]);
+    check(bad.length === 0, `${tagOf(390, "위험한 글")}: 남은 요소 ${bad.join(", ")}`);
+    // 마크다운 그림·링크가 실제로 마크다운으로 바뀌었는지 (글자 그대로 남았으면 위 검사가 빈 검사가 된다)
+    const raw = await art.innerText();
+    check(!raw.includes("![") && !raw.includes("](javascript") && raw.includes("위험한 링크") && raw.includes("코드 블록"),
+      `${tagOf(390, "위험한 글")}: 마크다운이 그대로 남음 또는 글자가 사라짐 (${raw.replace(/\s+/g, " ").slice(0, 120)})`);
+    await page.waitForTimeout(300);
+    check(page.dialogs === 0, `${tagOf(390, "위험한 글")}: 대화상자 ${page.dialogs}번 뜸 (스크립트 실행)`);
+    const ext = await art.locator('a[href="https://example.com/rules"]').getAttribute("rel");
+    const own = await art.locator('a[href="/g/test"]').getAttribute("rel");
+    check(ext === "noopener noreferrer" && own === null, `${tagOf(390, "링크")}: 다른 사이트 rel "${ext}", 우리 화면 rel "${own}"`);
+    check((await page.locator("h1.sr-only", { hasText: "회칙·공지" }).count()) === 1, `${tagOf(390, "숨은 제목")}: 큰 제목 없는 회칙인데 숨은 제목이 없음`);
+    await page.close();
+  }
+  for (const w of [390, 1440]) {
+    // 빈 회칙
+    const page = await withRules(w, "  \n");
+    const empty = await page.getByText("아직 회칙이 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(empty && (await page.getByText("총무가 PC에서 회칙을 올리면 여기에 보여요.").isVisible()), `${tagOf(w, "빈 회칙")}: 빈 상태가 안 보임`);
+    await inspect(page, tagOf(w, "빈 회칙"), w, { focus: false });
+    await page.close();
+  }
+  for (const w of [390, 1440]) {
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    await page.route(`**/api/groups/${login}`, () => new Promise(() => {}));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    const shown = await page.getByText("장부를 불러오고 있어요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(shown, `${tagOf(w, "loading")}: 로더가 안 보임`);
+    await inspect(page, tagOf(w, "loading"), w, { focus: false });
+    check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
     await page.close();
   }
 }

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import example from "../../contracts/examples/bundle.example.json";
 import { currentBalance, duesView, recentRows, thisMonthStat, unpaidLine } from "../src/client/features/home/home";
-import { rulesPreview } from "../src/client/features/rules/rules";
+import { hasTitle, rulesPreview } from "../src/client/features/rules/rules";
 import { getGroup } from "../src/client/lib/api";
 import type { Bundle } from "../src/shared/contract";
 import { formatNumber } from "../src/shared/money";
@@ -46,6 +46,15 @@ describe("홈 표시 규칙", () => {
   it("회칙 첫 줄 미리보기", () => {
     expect(rulesPreview("# 회칙\n\n- 월회비: 2만 원\n- 둘째 줄")).toBe("월회비: 2만 원");
     expect(rulesPreview("")).toBe("");
+  });
+  it("회칙 큰 제목이 있는지 (없으면 숨은 제목)", () => {
+    // 정리된 HTML 로 판정 (renderRules 의 결과)
+    expect(hasTitle("<h1>회칙</h1>\n<p>본문</p>")).toBe(true);
+    expect(hasTitle("<h1><strong>F. I. T</strong> 회칙</h1>")).toBe(true);
+    expect(hasTitle("<blockquote><h1>인용 안 제목</h1></blockquote>")).toBe(true);
+    expect(hasTitle("<h2>회비</h2><p>본문</p>")).toBe(false);
+    expect(hasTitle("<h1></h1><p>그림만 있던 제목이 지워짐</p>")).toBe(false);
+    expect(hasTitle("")).toBe(false);
   });
 });
 

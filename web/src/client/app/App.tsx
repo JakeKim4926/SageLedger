@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router";
+import { RulesSkeleton } from "../features/rules/components/RulesSkeleton";
 import { StatsSkeleton } from "../features/stats/components/StatsSkeleton";
 import { DepositsPage } from "../pages/DepositsPage";
 import { LedgerPage } from "../pages/LedgerPage";
@@ -13,6 +14,14 @@ import { ScreenLoadFailed } from "./ScreenLoadFailed";
 const StatsPage = lazy(() =>
   import("../pages/StatsPage").then(
     (m) => ({ default: m.StatsPage }),
+    () => ({ default: ScreenLoadFailed }),
+  ),
+);
+
+// 회칙은 마크다운 변환·정리 라이브러리(marked·DOMPurify)를 쓰는 화면이라 같은 방식으로 따로 받는다
+const RulesPage = lazy(() =>
+  import("../pages/RulesPage").then(
+    (m) => ({ default: m.RulesPage }),
     () => ({ default: ScreenLoadFailed }),
   ),
 );
@@ -38,6 +47,21 @@ export function App() {
               }
             >
               <StatsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="rules"
+          element={
+            <Suspense
+              fallback={
+                <>
+                  <h1 className="sr-only">회칙·공지</h1>
+                  <RulesSkeleton />
+                </>
+              }
+            >
+              <RulesPage />
             </Suspense>
           }
         />

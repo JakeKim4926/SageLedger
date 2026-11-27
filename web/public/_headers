@@ -1,0 +1,6 @@
+# 화면 파일(정적 자산) 보안 헤더 — docs/spec.md 5장 보안 표. /api/* 는 Worker 가 응답한다.
+# 스타일은 인라인 허용 (React·차트가 style 속성을 씀). 그림은 우리 주소와 data:·blob: 만 (회칙의 외부 그림은 DOMPurify 가 지움).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin

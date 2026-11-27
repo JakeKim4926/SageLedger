@@ -143,7 +143,8 @@ server:  routes → services → storage → shared
 
 1. `reviewer` 전체 체크리스트로 `develop...HEAD` 검토
 2. `npm run qa -- --webkit ...` (WebKit + iPhone 에뮬레이션) 한 번
-3. 사용자에게 합칠 내용과 화면을 보여 주고 확인받은 뒤 합친다. 배포는 `deploy` 스킬 (main 에 push 하는 것도 배포 승인을 받은 뒤에만).
+3. `npm run build && npm run qa:csp` — 빌드한 화면에 보안 헤더가 붙고 S1~S6 에 CSP 위반이 없는지 (개발 서버는 `public/_headers` 를 적용하지 않아 `npm run qa` 로는 못 본다). 화면을 더하면 `scripts/qa-csp.mjs` 의 화면 목록에도 넣는다
+4. 사용자에게 합칠 내용과 화면을 보여 주고 확인받은 뒤 합친다. 배포는 `deploy` 스킬 (main 에 push 하는 것도 배포 승인을 받은 뒤에만).
 
 공유 버튼 4상태처럼 서버 시각으로 정해지는 상태는 Vitest(`test/shareState.test.ts`)로 확인하고, 화면은 그 시각의 상태 하나만 본다.
 
