@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import example from "../../contracts/examples/bundle.example.json";
-import { currentBalance, recentRows, thisMonthStat, unpaidLine } from "../src/client/features/home/home";
+import { currentBalance, duesView, recentRows, thisMonthStat, unpaidLine } from "../src/client/features/home/home";
 import { rulesPreview } from "../src/client/features/rules/rules";
 import { getGroup } from "../src/client/lib/api";
 import type { Bundle } from "../src/shared/contract";
@@ -19,6 +19,17 @@ describe("홈 표시 규칙", () => {
   it("이번 달은 generated_at 의 달", () => {
     expect(thisMonthStat(bundle)?.month).toBe(monthOfKst(bundle.generated_at));
     expect(thisMonthStat({ ...bundle, stats: { ...bundle.stats, monthly: [] } })).toBeUndefined();
+  });
+  it("회비 카드: 그 달 이름, 통계 없음·낼 회원 0명·진행", () => {
+    const b: Bundle = {
+      ...bundle,
+      generated_at: "2026-11-26T09:00:00",
+      stats: { ...bundle.stats, monthly: [{ ...bundle.stats.monthly[0]!, month: "2026-11", members_due: 12, members_paid: 8 }] },
+    };
+    expect(duesView(b)).toEqual({ monthLabel: "11월", kind: "progress", paid: 8, total: 12 });
+    const nodue = { ...b, stats: { ...b.stats, monthly: [{ ...b.stats.monthly[0]!, members_due: 0, members_paid: 0 }] } };
+    expect(duesView(nodue)).toEqual({ monthLabel: "11월", kind: "nodue" });
+    expect(duesView({ ...b, stats: { ...b.stats, monthly: [] } })).toEqual({ monthLabel: "11월", kind: "empty" });
   });
   it("미납 한 줄", () => {
     expect(unpaidLine([

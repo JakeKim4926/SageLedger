@@ -20,10 +20,10 @@ export default tseslint.config(
   {
     files: ["scripts/**"], // Node 로 실행하는 도구 스크립트
     languageOptions: {
-      // fetch: dev-seed. window·document·getComputedStyle·SVGElement: qa 의 page.evaluate 안 (브라우저에서 실행)
+      // fetch: dev-seed. window·document·getComputedStyle·SVGElement·CSSTransition: qa 의 page.evaluate 안 (브라우저에서 실행)
       globals: {
         console: "readonly", process: "readonly", Buffer: "readonly", fetch: "readonly", URL: "readonly", Intl: "readonly",
-        window: "readonly", document: "readonly", getComputedStyle: "readonly", SVGElement: "readonly",
+        window: "readonly", document: "readonly", getComputedStyle: "readonly", SVGElement: "readonly", CSSTransition: "readonly",
       },
     },
   },

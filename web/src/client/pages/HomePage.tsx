@@ -17,6 +17,8 @@ const linkCls =
 export function HomePage() {
   const { groupId, bundle } = useGroupBundle();
   const base = `/g/${encodeURIComponent(groupId)}`;
+  const recent = bundle ? recentRows(bundle, 3) : [];
+  const hasRules = Boolean(bundle?.rules.trim());
   return (
     <>
       <h1 className="sr-only">홈</h1>
@@ -35,30 +37,45 @@ export function HomePage() {
             title="최근 입출금"
             className="lg:col-span-7"
             action={
-              <Link to={`${base}/ledger`} className={linkCls}>
-                전체 보기
-                <Icon name="chevron-right" size={16} />
-              </Link>
+              recent.length > 0 && (
+                <Link to={`${base}/ledger`} className={linkCls}>
+                  전체 보기
+                  <Icon name="chevron-right" size={16} />
+                </Link>
+              )
             }
           >
-            <ul className="flex flex-col">
-              {recentRows(bundle, 3).map((r, i) => (
-                <CashRowItem key={`${r.seq}-${i}`} row={r} />
-              ))}
-            </ul>
+            {recent.length === 0 ? (
+              <p className="flex items-center gap-2 text-body text-fg-muted">
+                <Icon name="inbox" size={20} className="shrink-0 text-fg-subtle" />
+                아직 입출금 내역이 없어요
+              </p>
+            ) : (
+              <ul className="flex flex-col">
+                {recent.map((r, i) => (
+                  <CashRowItem key={`${r.seq}-${i}`} row={r} />
+                ))}
+              </ul>
+            )}
           </Section>
 
           <Section
             title="회칙·공지"
             className="lg:col-span-5"
             action={
-              <Link to={`${base}/rules`} className={linkCls}>
-                회칙 보기
-                <Icon name="chevron-right" size={16} />
-              </Link>
+              hasRules && (
+                <Link to={`${base}/rules`} className={linkCls}>
+                  회칙 보기
+                  <Icon name="chevron-right" size={16} />
+                </Link>
+              )
             }
           >
-            <p className="line-clamp-2 text-body">{rulesPreview(bundle.rules)}</p>
+            {hasRules ? (
+              <p className="line-clamp-2 text-body">{rulesPreview(bundle.rules)}</p>
+            ) : (
+              <p className="text-body text-fg-muted">아직 회칙이 없어요</p>
+            )}
           </Section>
         </div>
       )}

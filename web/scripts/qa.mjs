@@ -16,8 +16,9 @@
 //   7) S1 (로그인 없이 / 를 검사할 때): 틀림·차단·연결 오류·로그인 풀림 상태에서 1~4, 그리고 실제 로그인 흐름
 //      (맞는 비밀번호 → /g/fit, 다시 / 를 열면 /g/fit). 틀림·차단·연결 오류는 /api/login 응답을 가로채 만든다
 //      (실제로 5번 틀리면 이 PC 의 IP 가 15분 막힌다).
-//   8) S2 (--login=<그룹> 으로 g/<그룹> 을 검사할 때): 화면 값 = 묶음 값(잔액·미납·최근 입출금·반영일),
-//      불러오는 중·불러오기 실패(+다시 시도)·연결 끊김·장부 없음·403·401·관리자 배지·로그아웃.
+//   8) S2 (--login=<그룹> 으로 g/<그룹> 을 검사할 때): 화면 값 = 묶음 값(잔액·미납·최근 입출금·반영일·"N월 회비"),
+//      빈 데이터 카드(입출금·회칙·통계 없음, 낼 회원 0명), 불러오는 중·불러오기 실패(+다시 시도 기다림·또 실패 토스트)·
+//      연결 끊김(+요청 없이 토스트)·장부 없음·403·401·관리자 배지·로그아웃.
 //   9) S3 (--login=<그룹> 으로 g/<그룹>/deposits 를 검사할 때): 연도별 미납 칸 수 = unpaid[].months, 1440 표 가로 스크롤 0(12명 이하),
 //      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
@@ -161,6 +162,8 @@ if (login) {
 
 /** 1~4 (+ focus 면 5). 포커스 검사는 새로고침하므로 상태를 만든 화면에서는 끈다. */
 async function inspect(page, tag, w, { focus }) {
+  // 색 전환(예: 버튼이 비활성에서 돌아올 때)이 끝난 뒤 잰다. CSS 전환만: BusyLabel 이 숨겨 둔 스피너는 계속 돌아서 끝나지 않는다
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
   const ov = await overflowX(page);
   check(ov === 0, `${tag}: 페이지 가로 넘침 ${ov}px`);
   if (w < 768) {
@@ -272,8 +275,50 @@ if (login && login !== "admin" && paths.includes(`/g/${login}`)) {
     const ga = bundle.generated_at;
     const reflected = `${Number(ga.slice(5, 7))}/${Number(ga.slice(8, 10))} 반영`;
     check((await page.locator("header").innerText()).includes(reflected), `${tagOf(1440, "값")}: "${reflected}" 없음`);
+    const duesTitle = `${Number(ga.slice(5, 7))}월 회비`; // 회비 카드 제목은 generated_at 의 달 이름 (states.md 15번)
+    check(main.includes(duesTitle), `${tagOf(1440, "값")}: 회비 카드 제목 "${duesTitle}" 없음`);
     check(page.errors.length === 0, `${tagOf(1440, "값")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
     await page.close();
+  }
+
+  // 빈 데이터 카드 (design/states.md 13~15번): 실제 묶음을 받아 일부만 바꿔 돌려준다
+  const genMonth = bundle.generated_at.slice(0, 7);
+  const EMPTY = {
+    fresh: {
+      edit: (b) => ({ ...b, cashbook: [], rules: "", stats: { ...b.stats, monthly: [] } }),
+      texts: ["아직 입출금 내역이 없어요", "아직 회칙이 없어요", "아직 회비 기록이 없어요"],
+      hidden: ["전체 보기", "회칙 보기"],
+    },
+    nodue: {
+      edit: (b) => ({
+        ...b,
+        stats: { ...b.stats, monthly: b.stats.monthly.map((s) => (s.month === genMonth ? { ...s, members_due: 0, members_paid: 0 } : s)) },
+      }),
+      texts: ["이번 달은 회비를 낼 회원이 없어요"],
+      hidden: [],
+    },
+  };
+  for (const [name, v] of Object.entries(EMPTY)) {
+    for (const w of [390, 1440]) {
+      const page = await context.newPage();
+      page.errors = [];
+      page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+      page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+      await page.route(`**/api/groups/${login}`, async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: v.edit(await res.json()) });
+      });
+      await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+      await page.goto(DEV.baseUrl + home);
+      await page.getByText("지금 모임 잔액").waitFor();
+      const main = await text(page);
+      for (const t of v.texts) check(main.includes(t), `${tagOf(w, name)}: "${t}" 없음`);
+      for (const t of v.hidden) check((await page.getByRole("link", { name: t }).count()) === 0, `${tagOf(w, name)}: "${t}" 링크가 보임`);
+      check((await page.getByRole("progressbar").count()) === 0, `${tagOf(w, name)}: 회비 막대가 보임`);
+      await inspect(page, tagOf(w, name), w, { focus: false });
+      check(page.errors.length === 0, `${tagOf(w, name)}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+      await page.close();
+    }
   }
 
   // 화면 전체 상태: 묶음 응답을 가로채 만든다 (403 은 실제 다른 그룹으로)
@@ -309,10 +354,42 @@ if (login && login !== "admin" && paths.includes(`/g/${login}`)) {
         check(failed, `${tagOf(w, "loading")}: 10초 뒤 실패 화면으로 가지 않음`);
       }
       if (name === "error" && w === 390) {
+        // 다시 시도 (states.md 16번): 기다리는 동안 실패 화면 그대로 + 버튼만 기다림(폭 그대로) → 또 실패하면 토스트 → 성공하면 홈
+        let release = () => {};
         await page.unroute(api);
-        await page.getByRole("button", { name: "다시 시도" }).click();
+        await page.route(api, async (r) => {
+          await new Promise((res) => (release = res));
+          await r.fulfill({ status: 500, json: { error: "x" } });
+        });
+        const btn = page.getByRole("button", { name: "다시 시도" });
+        const before = (await btn.boundingBox())?.width;
+        await btn.click();
+        const busy = page.getByRole("button", { name: "다시 불러오고 있어요" });
+        const waiting = await busy.waitFor({ timeout: 2000 }).then(() => true, () => false);
+        check(waiting && (await busy.isDisabled()), `${tagOf(w, "다시 시도")}: 기다리는 동안 비활성 "다시 불러오고 있어요" 가 아님`);
+        check(waiting && (await busy.boundingBox())?.width === before, `${tagOf(w, "다시 시도")}: 기다리는 동안 버튼 폭이 바뀜`);
+        check(await page.getByText("장부를 불러오지 못했어요").first().isVisible(), `${tagOf(w, "다시 시도")}: 기다리는 동안 실패 화면이 사라짐`);
+        if (waiting) await inspect(page, tagOf(w, "다시 시도 기다림"), w, { focus: false });
+        release();
+        const toast = page.getByText("아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+        const toasted = await toast.waitFor({ timeout: 3000 }).then(() => true, () => false);
+        check(toasted, `${tagOf(w, "다시 시도")}: 또 실패했는데 토스트가 안 보임`);
+        check(await btn.waitFor({ timeout: 3000 }).then(() => btn.isEnabled(), () => false), `${tagOf(w, "다시 시도")}: 또 실패한 뒤 버튼이 돌아오지 않음`);
+        if (toasted) await inspect(page, tagOf(w, "다시 시도 토스트"), w, { focus: false });
+        const gone = await toast.waitFor({ state: "detached", timeout: 4000 }).then(() => true, () => false);
+        check(gone, `${tagOf(w, "다시 시도")}: 토스트가 사라지지 않음`);
+        await page.unroute(api);
+        await btn.click();
         const ok = await page.getByText("지금 모임 잔액").waitFor({ timeout: 5000 }).then(() => true, () => false);
         check(ok, `${tagOf(w, "다시 시도")}: 눌러도 홈이 안 나옴`);
+      }
+      if (name === "offline" && w === 390) {
+        // 연결이 없으면 요청 없이 바로 토스트
+        let asked = 0;
+        page.on("request", (q) => q.url().includes(`/api/groups/${login}`) && asked++);
+        await page.getByRole("button", { name: "다시 시도" }).click();
+        const toasted = await page.getByText("아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.").waitFor({ timeout: 2000 }).then(() => true, () => false);
+        check(toasted && asked === 0, `${tagOf(w, "연결 끊김 다시 시도")}: 토스트 ${toasted ? "보임" : "안 보임"}, 요청 ${asked}건`);
       }
       await page.close();
     }
