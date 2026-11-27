@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 export interface TooltipProps {
@@ -7,22 +7,48 @@ export interface TooltipProps {
   className?: string;
 }
 
+/** 지금 열린 말풍선을 닫는 함수 (한 번에 하나만 열리게) */
+let closeOpen: (() => void) | null = null;
+
 /**
  * 말풍선 (design/mockup/src/components/Tooltip.tsx). 마우스: 올리면 열리고 떼면 닫힘(클릭해도 그대로),
  * 키보드: 포커스로 열림, 터치·펜·Enter: 누를 때마다 열고 닫기.
  * 폰에서 누르면 브라우저가 mouseenter·focus·click 을 연달아 보내서, 입력 방식(pointerType)으로 나눈다.
- * 스크롤 영역에 잘리지 않게 body 에 고정 위치로 그린다.
+ * 한 번에 하나만 열리고, 바깥을 누르거나·스크롤하거나·Esc 를 누르면 닫힌다 (iOS 는 탭해도 포커스가 안 옮겨져서 blur 로는 안 닫힌다).
+ * 키보드로 연 것만 스크롤하면 따라간다 (Tab 이 화면을 스크롤해서). 스크롤 영역에 잘리지 않게 body 에 고정 위치로 그린다.
  */
 export function Tooltip({ text, children, className = "" }: TooltipProps) {
   const id = useId();
   const ref = useRef<HTMLButtonElement>(null);
   const lastPointer = useRef(""); // 마지막으로 누른 입력 방식 (click 에는 pointerType 이 없어서 pointerdown 에서 기억)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const hide = useCallback(() => setPos(null), []);
   const show = useCallback(() => {
     const r = ref.current?.getBoundingClientRect();
-    if (r) setPos({ x: r.left + r.width / 2, y: r.bottom + 6 });
-  }, []);
-  const hide = useCallback(() => setPos(null), []);
+    if (!r) return;
+    if (closeOpen !== hide) closeOpen?.();
+    closeOpen = hide;
+    setPos({ x: r.left + r.width / 2, y: r.bottom + 6 });
+  }, [hide]);
+  const open = pos !== null;
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => !ref.current?.contains(e.target as Node) && hide();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && hide();
+    // 키보드로 연 건 Tab 이 화면을 스크롤해도 따라가고, 손가락·마우스로 연 건 스크롤하면 닫는다
+    const scroll = () => (ref.current?.matches(":focus-visible") ? show() : hide());
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("scroll", scroll, true);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("scroll", scroll, true);
+      document.removeEventListener("keydown", esc);
+      if (closeOpen === hide) closeOpen = null;
+    };
+  }, [open, hide, show]);
+
   return (
     <>
       <button
@@ -42,7 +68,6 @@ export function Tooltip({ text, children, className = "" }: TooltipProps) {
           }
           lastPointer.current = "";
         }}
-        onKeyDown={(e) => e.key === "Escape" && hide()}
         className={className}
       >
         {children}

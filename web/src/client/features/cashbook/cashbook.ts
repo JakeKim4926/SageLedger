@@ -55,9 +55,14 @@ export function rowsInPeriod(b: Bundle, p: LedgerPeriod): CashbookRow[] {
   return p.view === "all" ? b.cashbook : b.cashbook.filter((r) => r.date?.startsWith(p.key));
 }
 
+/** 칩·합계용 분류. PC 처럼 분류가 빈 줄은 "기타"로 묶는다 (화면의 분류 칸은 "–" 그대로) */
+export function categoryOf(category: string | null): string {
+  return category || "기타";
+}
+
 /** 분류 칩: 그 범위에 나온 순서. 주소로 받은 분류가 없으면 끝에 덧붙인다 (0건 안내를 보이게) */
 export function categoriesOf(rows: CashbookRow[], selected: string | null): string[] {
-  const cats = [...new Set(rows.map((r) => r.category).filter((c): c is string => !!c))];
+  const cats = [...new Set(rows.map((r) => categoryOf(r.category)))];
   if (selected && !cats.includes(selected)) cats.push(selected);
   return cats;
 }
@@ -98,7 +103,7 @@ export function yearSummary(b: Bundle, p: LedgerPeriod): YearSummary | undefined
 /** 한 달·한 해에서 빠지는 날짜 없는 줄 수 (분류를 골랐으면 그 분류만). 전체 기간이면 0 */
 export function undatedCount(b: Bundle, p: LedgerPeriod, category: string | null): number {
   if (p.view === "all") return 0;
-  return b.cashbook.filter((r) => !r.date && (!category || r.category === category)).length;
+  return b.cashbook.filter((r) => !r.date && (!category || categoryOf(r.category) === category)).length;
 }
 
 /** 통계에서 눌러 들어온 거래인지 (?seq=). 순번 없는 줄은 표시하지 않는다 */

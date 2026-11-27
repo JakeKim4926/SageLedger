@@ -143,8 +143,16 @@ async function focusGaps(page) {
       if (!el || el === document.body) return null;
       const again = el.hasAttribute("data-qa-seen");
       el.setAttribute("data-qa-seen", "");
-      const st = getComputedStyle(el);
-      const vis = (st.outlineStyle !== "none" && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== "none");
+      const ring = (e) => {
+        const st = getComputedStyle(e);
+        return (st.outlineStyle !== "none" && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== "none");
+      };
+      const shown = (e) => {
+        for (let x = e; x; x = x.parentElement) if (parseFloat(getComputedStyle(x).opacity) === 0) return false;
+        return true;
+      };
+      // 투명한 요소(겹친 기본 선택창)는 자기 테두리가 안 보인다. 그때는 보이는 바로 위 요소의 테두리를 본다 (시안 qa 와 같게)
+      const vis = shown(el) ? ring(el) : !!el.parentElement && shown(el.parentElement) && ring(el.parentElement);
       return { again, vis, id: `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 12)}"` };
     });
     if (!r || r.again) break;
@@ -211,12 +219,27 @@ if (!login && paths.includes("/")) {
   for (const [name, st] of Object.entries(S1_STATES)) {
     for (const w of [320, 390, 1440]) {
       const page = await open(context, "/", w);
-      await page.route("**/api/login", st.route);
+      let asked = 0;
+      await page.route("**/api/login", (r) => {
+        asked++;
+        return st.route(r);
+      });
       await page.getByLabel("비밀번호", { exact: true }).fill("qa-password");
       await page.keyboard.press("Enter");
       const tag = `[${engine} ${w}] S1 ${name}`;
       const shown = await page.getByText(st.text).waitFor({ timeout: 3000 }).then(() => true, () => false);
       check(shown, `${tag}: "${st.text}" 가 안 보임`);
+      if (name === "checking") {
+        // 확인 중 버튼: aria-disabled(누름 무시)이고 disabled 가 아니며, 버튼에서 Enter 를 눌러도 포커스가 남고 요청이 더 가지 않는다
+        // (useLogin 에도 같은 막음이 있어 요청 수만으로는 Button busy 를 따로 검증하지 못한다 — 그래서 속성·포커스를 같이 본다)
+        const btn = page.getByRole("button", { name: "확인하고 있어요" });
+        await btn.focus();
+        await page.keyboard.press("Enter");
+        const s = await btn.evaluate((el) => ({ aria: el.getAttribute("aria-disabled"), disabled: el.hasAttribute("disabled"), focused: document.activeElement === el }));
+        await page.getByLabel("비밀번호", { exact: true }).press("Enter");
+        await page.waitForTimeout(200);
+        check(s.aria === "true" && !s.disabled && s.focused && asked === 1, `${tag}: 버튼 ${JSON.stringify(s)}, 로그인 요청 ${asked}번 (aria-disabled·포커스 유지·요청 1번이어야 함)`);
+      }
       await inspect(page, tag, w, { focus: false });
       // 가로챈 401·429·연결 실패는 브라우저가 "Failed to load resource" 로 남긴다 (의도한 응답이라 뺀다)
       const errors = page.errors.filter((e) => !e.includes("Failed to load resource"));
@@ -362,17 +385,29 @@ if (login && login !== "admin" && paths.includes(`/g/${login}`)) {
       if (name === "error" && w === 390) {
         // 다시 시도 (states.md 16번): 기다리는 동안 실패 화면 그대로 + 버튼만 기다림(폭 그대로) → 또 실패하면 토스트 → 성공하면 홈
         let release = () => {};
+        let retries = 0;
         await page.unroute(api);
         await page.route(api, async (r) => {
+          retries++;
           await new Promise((res) => (release = res));
           await r.fulfill({ status: 500, json: { error: "x" } });
         });
         const btn = page.getByRole("button", { name: "다시 시도" });
         const before = (await btn.boundingBox())?.width;
-        await btn.click();
+        // 키보드로 누른다 (엔진에 따라 마우스 클릭은 버튼에 포커스를 주지 않아 포커스 유지 확인이 흔들린다)
+        await btn.focus();
+        await page.keyboard.press("Enter");
         const busy = page.getByRole("button", { name: "다시 불러오고 있어요" });
         const waiting = await busy.waitFor({ timeout: 2000 }).then(() => true, () => false);
-        check(waiting && (await busy.isDisabled()), `${tagOf(w, "다시 시도")}: 기다리는 동안 비활성 "다시 불러오고 있어요" 가 아님`);
+        // 기다리는 동안: aria-disabled(누름 무시) + 포커스는 그 버튼에 그대로 (disabled 면 포커스를 잃는다)
+        const state = waiting
+          ? await busy.evaluate((el) => ({ aria: el.getAttribute("aria-disabled"), disabled: el.hasAttribute("disabled"), focused: document.activeElement === el }))
+          : null;
+        check(state?.aria === "true" && !state.disabled && state.focused, `${tagOf(w, "다시 시도")}: 기다리는 동안 ${JSON.stringify(state)} (aria-disabled·포커스 유지여야 함)`);
+        // 기다리는 중에 다시 눌러도 요청은 1번 (GroupLayout 에도 같은 막음이 있어 Button busy 만 따로 검증하지는 못한다 — 속성·포커스는 위에서 본다)
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(200);
+        check(retries === 1, `${tagOf(w, "다시 시도")}: 기다리는 중에 다시 누르니 요청 ${retries}번`);
         check(waiting && (await busy.boundingBox())?.width === before, `${tagOf(w, "다시 시도")}: 기다리는 동안 버튼 폭이 바뀜`);
         check(await page.getByText("장부를 불러오지 못했어요").first().isVisible(), `${tagOf(w, "다시 시도")}: 기다리는 동안 실패 화면이 사라짐`);
         if (waiting) await inspect(page, tagOf(w, "다시 시도 기다림"), w, { focus: false });
@@ -539,6 +574,16 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     await page.locator("thead th button").first().focus();
     const tip = await page.getByRole("tooltip").innerText().catch(() => "");
     check(tip.includes("월 "), `${tagOf(1440, "툴팁")}: 회비 이력 말풍선이 안 보임`);
+    // Esc 로 닫힌다
+    await page.keyboard.press("Escape");
+    check((await page.getByRole("tooltip").count()) === 0, `${tagOf(1440, "툴팁")}: Esc 로 안 닫힘`);
+    // 한 번에 하나만: 키보드로 연 채 다른 머리에 마우스를 올리면 앞의 것이 닫힌다 (바깥 누르기가 없는 경로)
+    await page.locator("thead th button").first().focus();
+    await page.locator("thead th button").nth(2).hover();
+    const tips = await page.getByRole("tooltip").count();
+    check(tips === 1, `${tagOf(1440, "툴팁 하나만")}: 키보드로 연 채 다른 머리에 올리니 ${tips}개`);
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => document.activeElement?.blur());
     // 마우스: 올리면 열리고, 클릭해도 닫히지 않는다 (키보드로 연 첫 말풍선은 포커스를 빼서 닫고)
     await page.evaluate(() => document.activeElement?.blur());
     const head = page.locator("thead th button").nth(1);
@@ -562,6 +607,21 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     await head.tap();
     const closed = await page.getByRole("tooltip").count();
     check(opened === 1 && closed === 0, `[${engine} 폰] S3 툴팁 터치: 누른 뒤 ${opened}개, 다시 누른 뒤 ${closed}개`);
+    // 한 번에 하나만: 다른 머리를 누르면 앞의 것이 닫히고 새 것이 열린다 (그 말풍선이 새 머리의 이력인지까지)
+    const head2 = page.locator("thead th button").nth(2);
+    await head.tap();
+    await head2.tap();
+    const one = await page.getByRole("tooltip").count();
+    const describes = (await head2.getAttribute("aria-describedby")) !== null && (await head.getAttribute("aria-describedby")) === null;
+    check(one === 1 && describes, `[${engine} 폰] S3 툴팁 하나만: ${one}개, 새 머리에 연결 ${describes}`);
+    // 바깥을 누르면 닫힌다 (iOS 는 탭해도 포커스가 안 옮겨져 blur 로는 안 닫혀서)
+    await page.locator("h1").first().tap();
+    check((await page.getByRole("tooltip").count()) === 0, `[${engine} 폰] S3 툴팁 바깥 탭: 안 닫힘`);
+    // 손가락으로 연 건 스크롤하면 닫힌다
+    await head.tap();
+    await page.evaluate(() => window.scrollBy(0, 40));
+    await page.waitForTimeout(150);
+    check((await page.getByRole("tooltip").count()) === 0, `[${engine} 폰] S3 툴팁 스크롤: 안 닫힘`);
     await touch.close();
   }
   for (const w of [390, 1440]) {
@@ -760,7 +820,7 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
   }
   {
     // 날짜·구분이 빈 줄 (design/states.md 18·19번): 묶음 끝에 한 줄 덧붙여 돌려준다
-    const odd = { seq: "QA1", date: null, kind: null, category: "식비", detail: "날짜 없는 검수 줄", amount: 1000, balance: bundle.cashbook.at(-1)?.balance ?? 0 };
+    const odd = { seq: "QA1", date: null, kind: null, category: null, detail: "날짜·구분·분류 없는 검수 줄", amount: 1000, balance: bundle.cashbook.at(-1)?.balance ?? 0 };
     const undatedN = bundle.cashbook.filter((r) => !r.date).length + 1; // 묶음에 원래 있던 날짜 없는 줄 + 검수 줄
     for (const w of [390, 1440]) {
       const page = await context.newPage();
@@ -775,6 +835,13 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
       await page.goto(DEV.baseUrl + page0);
       const note = await page.getByText(`날짜가 없는 거래 ${undatedN}건은 전체 기간에서 볼 수 있어요`).waitFor({ timeout: 5000 }).then(() => true, () => false);
       check(note, `${tagOf(w, "날짜 없음")}: 한 달 보기에 안내가 없음`);
+      // 달 고르기: 투명한 선택창에 키보드 포커스가 가면 보이는 겉 영역(label)에 골드 테두리
+      await page.getByLabel("달 고르기").focus();
+      const ring = await page.getByLabel("달 고르기").evaluate((el) => {
+        const s = getComputedStyle(el.closest("label"));
+        return { style: s.outlineStyle, width: s.outlineWidth };
+      });
+      check(ring.style !== "none" && ring.width !== "0px", `${tagOf(w, "달 고르기 포커스")}: 겉 영역 테두리 ${JSON.stringify(ring)}`);
       await page.goto(DEV.baseUrl + `${page0}?month=all`);
       const row = page.locator('[data-seq="QA1"]');
       await row.waitFor({ timeout: 5000 }).catch(() => {});
@@ -785,8 +852,22 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
       check(t.includes("–") && t.includes("−1,000"), `${tagOf(w, "구분 없음")}: 줄 "${t}" 에 "–" 또는 "−1,000" 없음`);
       if (w >= 1024) {
         const kindCell = (await row.locator("td").nth(2).innerText().catch(() => "")).trim();
-        check(kindCell === "–", `${tagOf(w, "구분 없음")}: 구분 칸 "${kindCell}"`);
+        const catCell = (await row.locator("td").nth(3).innerText().catch(() => "")).trim();
+        check(kindCell === "–" && catCell === "–", `${tagOf(w, "구분·분류 없음")}: 구분 칸 "${kindCell}", 분류 칸 "${catCell}"`);
       }
+      // 분류가 빈 줄은 칩·합계에서 "기타"로 묶인다 (PC 와 같게)
+      await page.getByRole("group", { name: "분류" }).getByRole("button", { name: "기타", exact: true }).click();
+      const inEtc = await row.waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(inEtc, `${tagOf(w, "분류 없음")}: "기타" 칩에 분류 없는 줄이 없음`);
+      // "기타" 합계에 분류 없는 줄도 들어간다 (수입 아니면 −, PC 와 같게)
+      const etc = [...bundle.cashbook, odd].filter((r) => (r.category || "기타") === "기타");
+      const etcSum = etc.reduce((s, r) => s + (r.kind === "수입" ? 1 : -1) * (r.amount ?? 0), 0);
+      const etcWant = [`기타 ${etc.length}건 합계`, etcSum === 0 ? "0원" : `${etcSum > 0 ? "+" : "−"}${nf.format(Math.abs(etcSum))}원`];
+      // 그 줄은 칩을 누르기 전에도 보일 수 있어서, 칩이 눌린 상태가 된 뒤에 합계를 읽는다
+      await page.locator('[role="group"][aria-label="분류"] button[aria-pressed="true"]', { hasText: "기타" }).waitFor({ timeout: 3000 }).catch(() => {});
+      await page.locator("main dl dt", { hasText: "건 합계" }).waitFor({ timeout: 3000 }).catch(() => {});
+      const etcGot = await page.locator("main dl").first().locator(":scope > div").first().evaluate((e) => [e.querySelector("dt")?.textContent?.trim(), e.querySelector("dd")?.textContent?.trim()]);
+      check(JSON.stringify(etcGot) === JSON.stringify(etcWant), `${tagOf(w, "분류 없음")}: "기타" 합계 ${JSON.stringify(etcGot)} ≠ ${JSON.stringify(etcWant)}`);
       await inspect(page, tagOf(w, "날짜·구분 없음"), w, { focus: false });
       check(page.errors.length === 0, `${tagOf(w, "날짜 없음")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
       await page.close();
@@ -881,7 +962,7 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
       }
       // T8 큰 지출: 기간 안 지출 금액순
       const set = new Set(pd.rows.map((r) => r.month));
-      const top = bundle.cashbook.filter((r) => r.kind === "지출" && r.amount !== null && r.date && set.has(r.date.slice(0, 7))).sort((a, b) => b.amount - a.amount).slice(0, 5);
+      const top = bundle.cashbook.filter((r) => r.kind !== "수입" && r.amount !== null && r.date && set.has(r.date.slice(0, 7))).sort((a, b) => b.amount - a.amount).slice(0, 5);
       const topLinks = figure(page, "큰 지출 TOP 5").locator("ol a");
       const hrefs = await topLinks.evaluateAll((els) => els.map((e) => e.getAttribute("href")));
       const wantHrefs = top.map((r) => hrefOf("ledger", { month: r.date.slice(0, 7), seq: String(r.seq) }));
@@ -919,6 +1000,19 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
       check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
       await page.close();
     }
+  }
+  {
+    // 직접 지정의 달 고르기: 투명한 선택창에 키보드 포커스가 가면 보이는 겉 영역(label)에 골드 테두리
+    const page = await open(context, `${page0}?period=custom`, 1440);
+    await ready(page);
+    const sel = page.getByLabel("시작 달");
+    await sel.focus();
+    const ring = await sel.evaluate((el) => {
+      const s = getComputedStyle(el.closest("label"));
+      return { style: s.outlineStyle, width: s.outlineWidth };
+    });
+    check(ring.style !== "none" && ring.width !== "0px", `${tagOf(1440, "달 고르기 포커스")}: 겉 영역 테두리 ${JSON.stringify(ring)}`);
+    await page.close();
   }
   for (const w of WIDTHS) {
     // 공통 검사를 차트가 다 그려진 뒤 7개 폭에서 (앞의 공통 반복은 따로 불러오는 화면이 그려지기 전에 잴 수 있다)
@@ -978,6 +1072,23 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
     const href = await fig.getByRole("link", { name: /입출금 보기/ }).getAttribute("href");
     check(stayed && href !== `/g/${login}/ledger?month=${months.at(-1)}`, `[${engine} 폰] S5 차트 터치: 이동 ${!stayed}, 링크 ${href}`);
     await touch.close();
+  }
+  {
+    // T8: 구분·분류가 빈 줄도 지출로 들어가고 분류 자리는 "–" (가장 큰 금액으로 덧붙여 1위로)
+    const page = await context.newPage();
+    const big = { seq: "QA8", date: `${thisMonth}-02`, kind: null, category: null, detail: "구분 없는 큰 지출", amount: 99_999_999, balance: 0 };
+    await page.route(`**/api/groups/${login}`, async (r) => {
+      const res = await r.fetch();
+      const b = await res.json();
+      await r.fulfill({ response: res, json: { ...b, cashbook: [...b.cashbook, big] } });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(DEV.baseUrl + page0);
+    await ready(page);
+    const first = figure(page, "큰 지출 TOP 5").locator("ol a").first();
+    const t = (await first.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    check(t.includes("구분 없는 큰 지출") && t.trim().endsWith("99,999,999") && t.includes("· –"), `${tagOf(1440, "T8 구분·분류 없음")}: 1위 "${t}"`);
+    await page.close();
   }
   // 빈 기록·빈 지출 (묶음을 바꿔 돌려준다)
   const EMPTY = {

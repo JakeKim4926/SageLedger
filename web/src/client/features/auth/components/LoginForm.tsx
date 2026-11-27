@@ -75,8 +75,8 @@ export function LoginForm({ expired }: LoginFormProps) {
       <Button
         type="submit"
         variant="primary"
-        disabled={!password || blocked || state === "checking"}
-        aria-busy={state === "checking"}
+        disabled={!password || blocked}
+        busy={state === "checking"}
         className="w-full"
       >
         {state === "checking" ? (

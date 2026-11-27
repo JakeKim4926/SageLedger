@@ -126,7 +126,7 @@ export function GroupLayout() {
         title={offline ? "인터넷에 연결되어 있지 않아요" : "장부를 불러오지 못했어요"}
         body={offline ? "연결되면 다시 시도해 주세요." : "잠시 뒤 다시 시도해 주세요."}
         action={
-          <Button variant="primary" onClick={() => void retry()} disabled={retrying === id} aria-busy={retrying === id}>
+          <Button variant="primary" onClick={() => void retry()} busy={retrying === id}>
             <BusyLabel idle="다시 시도" busy="다시 불러오고 있어요" isBusy={retrying === id} />
           </Button>
         }

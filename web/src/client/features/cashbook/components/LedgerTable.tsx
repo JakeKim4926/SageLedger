@@ -80,7 +80,7 @@ export function LedgerTable({ rows, grouped, seq }: LedgerTableProps) {
                   <td style={style} className={`${td} text-right text-fg-muted`}>{r.seq}</td>
                   <td style={style} className={`${td} text-fg-muted`}>{r.date ? shortDate(r.date) : "–"}</td>
                   <td style={style} className={`${td} text-fg-muted`}>{r.kind ?? "–"}</td>
-                  <td style={style} className={td}>{r.category}</td>
+                  <td style={style} className={td}>{r.category ?? "–"}</td>
                   <td style={style} className={`${td} truncate`} title={r.detail ?? undefined}>
                     {r.detail}
                   </td>

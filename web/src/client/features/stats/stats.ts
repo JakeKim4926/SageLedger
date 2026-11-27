@@ -88,11 +88,11 @@ export function categoryTotals(rows: MonthlyStat[], keep = 6): CategoryTotal[] {
   return out;
 }
 
-/** T8 기간 안 지출 줄을 금액순으로 n건 */
+/** T8 기간 안 지출 줄을 금액순으로 n건. PC 처럼 "수입"이 아닌 줄(구분이 빈 줄 포함)을 지출로 친다 */
 export function topExpenses(cashbook: CashbookRow[], months: YearMonth[], n = 5): CashbookRow[] {
   const set = new Set(months);
   return cashbook
-    .filter((r) => r.kind === "지출" && r.amount !== null && r.date && set.has(r.date.slice(0, 7)))
+    .filter((r) => r.kind !== "수입" && r.amount !== null && r.date && set.has(r.date.slice(0, 7)))
     .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0))
     .slice(0, n);
 }

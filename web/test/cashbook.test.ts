@@ -5,6 +5,7 @@ import example from "../../contracts/examples/bundle.example.json";
 import {
   ALL,
   categoriesOf,
+  categoryOf,
   displaySum,
   emptyText,
   groupByMonth,
@@ -89,6 +90,10 @@ describe("분류", () => {
   it("나온 순서, 주소로 받은 없는 분류는 끝에", () => {
     expect(categoriesOf(rows, null)).toEqual(["식비", "회비", "기타"]);
     expect(categoriesOf(rows, "회식")).toEqual(["식비", "회비", "기타", "회식"]);
+    // 분류가 빈 줄은 PC 처럼 "기타"로 묶는다
+    expect(categoryOf(null)).toBe("기타");
+    expect(categoryOf("")).toBe("기타");
+    expect(categoriesOf([row({ category: null }), row({ category: "식비" }), row({ category: "기타" })], null)).toEqual(["기타", "식비"]);
   });
   it("표시용 합계: 수입 +, 그 밖(구분 없음 포함) −", () => {
     expect(displaySum(rows)).toBe(-7000 + 20000 - 50000 + 30000 - 10000 - 3000);

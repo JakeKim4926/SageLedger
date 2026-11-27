@@ -20,7 +20,8 @@ export function MonthStepper({ months, value, onChange }: MonthStepperProps) {
       <button type="button" className={btn} aria-label="이전 달" disabled={idx <= 0} onClick={() => step(-1)}>
         <Icon name="chevron-left" size={20} />
       </button>
-      <label className="relative inline-flex min-h-(--sl-touch) items-center gap-1 px-1 text-body font-semibold lg:min-h-10">
+      {/* 선택창이 투명해서 키보드 포커스 테두리는 보이는 겉 영역에 그린다 */}
+      <label className="relative inline-flex min-h-(--sl-touch) items-center gap-1 rounded-md px-1 text-body font-semibold lg:min-h-10 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-gold">
         <span aria-hidden="true">{yearMonthLabel(value)}</span>
         <Icon name="chevron-down" size={16} className="text-fg-muted" />
         {/* 보이는 글자 위에 투명한 기본 선택창을 겹친다 (글자 16px: iOS 확대 방지) */}

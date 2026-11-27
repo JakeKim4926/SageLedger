@@ -5,6 +5,7 @@ import { FilterChip } from "../components/ui/FilterChip";
 import { Segmented } from "../components/ui/Segmented";
 import {
   categoriesOf,
+  categoryOf,
   displaySum,
   emptyText,
   LEDGER_VIEWS,
@@ -56,7 +57,7 @@ export function LedgerPage() {
   const period = readPeriod(months, params.get("month"), params.get("year"));
   const cat = params.get("cat") || null;
   const inPeriod = rowsInPeriod(bundle, period);
-  const rows = cat ? inPeriod.filter((r) => r.category === cat) : inPeriod;
+  const rows = cat ? inPeriod.filter((r) => categoryOf(r.category) === cat) : inPeriod;
   const undated = undatedCount(bundle, period, cat);
   const set = (next: Record<string, string | null>) =>
     setParams((p) => {

@@ -27,7 +27,7 @@ export function TopExpenses({ bundle, months, base }: { bundle: Bundle; months: 
                   <span className="min-w-0">
                     <span className="block truncate text-body group-hover:underline group-hover:underline-offset-4">{r.detail}</span>
                     <span className="text-caption text-fg-muted">
-                      {date.slice(0, 4)}. {shortDate(date)} · {r.category}
+                      {date.slice(0, 4)}. {shortDate(date)} · {r.category ?? "–"}
                     </span>
                   </span>
                   <Amount value={r.amount ?? 0} kind="expense" unit={false} className="text-body font-semibold" />

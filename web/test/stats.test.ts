@@ -88,6 +88,8 @@ describe("T7·T8·T9", () => {
     const row = (seq: number, date: string, kind: string, amount: number): CashbookRow => ({ seq, date, kind, category: "식비", detail: "x", amount, balance: 0 });
     const cb = [row(1, "2026-01-03", "지출", 10), row(2, "2026-01-09", "수입", 999), row(3, "2026-02-01", "지출", 30), row(4, "2025-12-01", "지출", 50)];
     expect(topExpenses(cb, ["2026-01", "2026-02"]).map((r) => r.seq)).toEqual([3, 1]);
+    // PC 처럼 "수입"이 아닌 줄(구분이 빈 줄)도 지출
+    expect(topExpenses([...cb, row(5, "2026-02-10", null as unknown as string, 40)], ["2026-02"]).map((r) => r.seq)).toEqual([5, 3]);
   });
   it("연도 비교: 올해·작년 1~12월, 없는 달은 null", () => {
     const y = yearCompare(bundle(), 2026);

@@ -28,7 +28,7 @@ export function CashRowItem({ row, note, current = false }: CashRowItemProps) {
       <span className="min-w-0">
         <span className="block truncate text-body">{row.detail}</span>
         <span className="text-caption text-fg-muted">
-          {row.category}
+          {row.category ?? "–"}
           {note && ` · ${note}`}
         </span>
       </span>
