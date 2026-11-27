@@ -480,7 +480,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | `GET /api/groups/:id` | 그룹 쿠키 또는 관리자 쿠키 | 그룹 묶음 (장부, 통계, 회칙) |
 | `GET /api/groups/:id/avatars/:memberId` | 그룹 쿠키 또는 관리자 쿠키 | 아바타 |
 | `GET /api/admin/dashboard` | 관리자 쿠키 | A1 |
-| `GET /api/admin/groups/:id/share` | 관리자 쿠키 | 공유 상태(`next_opens_at` 포함), 전송 가능·완료일 때만 요약 문구 |
+| `GET /api/admin/groups/:id/share` | 관리자 쿠키 | 모임 이름(장부가 없으면 null), 공유 상태(`next_opens_at` 포함), 전송 가능·완료일 때만 요약 문구 |
 | `GET /api/admin/groups/:id/share/capture` | 관리자 쿠키 | 캡처 이미지 (전송 가능·완료일 때만) |
 | `POST /api/admin/groups/:id/share/done` | 관리자 쿠키 | 공유 완료 표시 |
 | `PUT /api/pc/groups/:id/capture` | 업로드 토큰 | 캡처 업로드 (묶음보다 먼저) |

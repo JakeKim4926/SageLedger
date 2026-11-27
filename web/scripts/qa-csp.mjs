@@ -1,11 +1,12 @@
 // 빌드한 화면의 보안 헤더·CSP 확인 (개발 서버는 public/_headers 를 적용하지 않아 npm run qa 로는 못 본다).
 //
 //   npm run dev                     (다른 창, npm run dev:seed 까지 — 로컬 KV 를 같이 쓴다)
-//   npm run build && npm run qa:csp vite preview 를 띄워 S1~S6 을 열고, 헤더가 있는지·콘솔에 CSP 위반이 없는지 본다
+//   npm run build && npm run qa:csp vite preview 를 띄워 S1~S8 을 열고, 헤더가 있는지·콘솔에 CSP 위반이 없는지 본다
 //
 // 화면을 새로 만들거나(W8 엑셀, S9 캡처) 라이브러리를 더했을 때, develop 에 합치기 전에 돌린다 (deploy 스킬).
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { DEV } from "./dev-constants.mjs";
 
@@ -13,6 +14,16 @@ const PORT = 4173;
 const base = `http://localhost:${PORT}`;
 const failures = [];
 const check = (ok, msg) => ok || failures.push(msg);
+/** 미리보기가 막 뜬 직후에는 Worker 준비가 덜 돼 첫 요청이 500 일 수 있어 몇 번 더 시도한다 */
+const loginTo = async (ctx, password) => {
+  let res;
+  for (let i = 0; i < 5; i++) {
+    res = await ctx.request.post(`${base}/api/login`, { data: { password }, headers: { Origin: base } });
+    if (res.status() < 500) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return res;
+};
 
 // 셸 없이 node 로 바로 띄운다 (끝낼 때 미리보기 서버가 남지 않게)
 const preview = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"], { stdio: ["ignore", "pipe", "pipe"] });
@@ -51,7 +62,7 @@ try {
     await page.close();
   }
   const ctx = await browser.newContext();
-  const res = await ctx.request.post(`${base}/api/login`, { data: { password: DEV.groups.fit.password }, headers: { Origin: base } });
+  const res = await loginTo(ctx, DEV.groups.fit.password);
   check(res.status() === 200, `로그인 ${res.status()} (npm run dev:seed 를 했는지 확인)`);
   const screens = ["/g/fit", "/g/fit/deposits", "/g/fit/ledger?month=all", "/g/fit/stats?period=all", "/g/fit/rules"];
   for (const w of [390, 1440]) {
@@ -64,6 +75,29 @@ try {
       check((await page.locator("main").innerText().catch(() => "")).trim() !== "", `${w} ${path}: 화면이 비어 있음`);
       await page.close();
     }
+  }
+  // 관리자 화면 (S7·S8): S8 은 공유 상태를 '전송 가능'으로 고정해 캡처 미리보기(blob: 그림)가 날짜와 상관없이 CSP img-src 를 거치게 한다
+  const admin = await browser.newContext();
+  const ares = await loginTo(admin, DEV.adminPassword);
+  check(ares.status() === 200, `관리자 로그인 ${ares.status()}`);
+  const png = readFileSync(new URL("../public/icon-512.png", import.meta.url));
+  for (const path of ["/admin", "/admin/share/fit"]) {
+    const page = await admin.newPage();
+    watch(page, `1440 ${path}`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const share = path.startsWith("/admin/share/");
+    if (share) {
+      const ready = { state: "ready", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null };
+      await page.route("**/api/admin/groups/fit/share", (r) => r.fulfill({ json: { name: "검수 모임", share: ready, summary: "검수용 가짜 문구" } }));
+      await page.route("**/api/admin/groups/fit/share/capture", (r) => r.fulfill({ status: 200, contentType: "image/png", body: png }));
+    }
+    await page.goto(base + path);
+    await page.waitForTimeout(2000);
+    if (share) {
+      const shown = await page.locator('img[alt="보낼 이미지"]').evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
+      check(shown, `1440 ${path}: 캡처 미리보기(blob:)가 안 보임 (CSP img-src 확인)`);
+    }
+    await page.close();
   }
   await browser.close();
 } finally {

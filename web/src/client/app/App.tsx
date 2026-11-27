@@ -7,6 +7,7 @@ import { DepositsPage } from "../pages/DepositsPage";
 import { LedgerPage } from "../pages/LedgerPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
+import { SharePage } from "../pages/SharePage";
 import { GroupLayout } from "./GroupLayout";
 import { NotFound } from "./NotFound";
 import { ScreenLoadFailed } from "./ScreenLoadFailed";
@@ -68,6 +69,7 @@ export function App() {
         />
       </Route>
       <Route path="/admin" element={<AdminPage />} />
+      <Route path="/admin/share/:id" element={<SharePage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

@@ -44,6 +44,8 @@ export interface DashboardReply {
 
 /** GET /api/admin/groups/:id/share 200 — 전송 가능·완료일 때만 summary */
 export interface ShareReply {
+  /** 모임 이름 (장부가 아직 없으면 null) */
+  name: string | null;
   share: ShareState;
   summary: string | null;
 }

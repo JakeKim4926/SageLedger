@@ -29,6 +29,8 @@
 //      이 남지 않고 실행되지 않음, 다른 사이트 링크 rel, 큰 제목 없으면 숨은 제목, 빈 회칙, 불러오는 중.
 //  13) S7 (--login=admin 으로 admin 을 검사할 때): 카드 = 대시보드 응답(잔액·미납·검토·마지막 거래·이름 링크), 공유 버튼 4상태(문구·카운트다운이 흐르는지·
 //      누를 수 없음), 장부 없는 모임, [공유하기] → S8 주소, 카운트다운이 다 되면 한 번 다시 받아오기, 401 → S1.
+//  14) S8 (--login=admin 으로 admin/share/<그룹> 을 검사할 때): 공유 상태를 가로채 전송 가능(문구·이미지·크게 보기·[문구 복사] → [보냈어요] → 완료 표시),
+//      [이미지 저장] 내려받기, 복사 실패, 캡처 없음, 폰 공유(복사+공유창)·파일 공유 불가, 완료·다시 보내기, 잠김·반영 필요, 장부 없음, 401.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -1379,6 +1381,174 @@ if (login === "admin" && paths.includes("/admin")) {
     await page.evaluate(() => window.localStorage.setItem("sageledger.lastPlace", "admin"));
     await page.route("**/api/admin/dashboard", (r) => r.fulfill({ status: 401, json: { error: "x" } }));
     await page.goto(DEV.baseUrl + "/admin");
+    const ok = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(ok && new URL(page.url()).pathname === "/", `${tagOf(390, "401")}: S1 안내로 가지 않음 (${page.url()})`);
+    await page.evaluate(() => window.localStorage.removeItem("sageledger.lastPlace"));
+    await page.close();
+  }
+}
+
+// 14) S8 공유 미리보기
+if (login === "admin" && paths.some((p) => p.startsWith("/admin/share/"))) {
+  const gid = paths.find((p) => p.startsWith("/admin/share/")).split("/").pop();
+  const page0 = `/admin/share/${gid}`;
+  const tagOf = (w, what) => `[${engine} ${w}] S8 ${what}`;
+  const png = readFileSync(new URL("../public/icon-512.png", import.meta.url));
+  const SUMMARY = "11월 정산 요약 (검수용 가짜 문구)\n회원1 · 회원2 미납";
+  const SH = {
+    ready: { state: "ready", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+    done: { state: "done", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: "2026-11-30T12:04:00.000Z", next_opens_at: null },
+    locked: { state: "locked", month: "2026-11", opens_at: new Date(Date.now() + 3 * 86400 * 1000).toISOString(), done_at: null, next_opens_at: null },
+    needs_import: { state: "needs_import", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+  };
+  /** 공유 상태·캡처·완료 표시를 가로채 연다. init: 페이지에 미리 넣을 흉내 (클립보드·공유창) */
+  const openShare = async (ctx, w, { share = SH.ready, name = "검수 모임", capture = "png", init, done } = {}) => {
+    const page = await ctx.newPage();
+    page.errors = [];
+    page.posts = 0;
+    page.captures = 0;
+    page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && page.errors.push(m.text().slice(0, 80)));
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    if (init) await page.addInitScript(init);
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) =>
+      r.fulfill({ json: { name, share, summary: share.state === "ready" || share.state === "done" ? SUMMARY : null } }),
+    );
+    await page.route(`**/api/admin/groups/${gid}/share/capture`, (r) => {
+      page.captures++;
+      return capture === "png" ? r.fulfill({ status: 200, contentType: "image/png", body: png }) : r.fulfill({ status: 404, json: { error: "not available" } });
+    });
+    await page.route(`**/api/admin/groups/${gid}/share/done`, (r) => {
+      page.posts++;
+      return r.fulfill(done ?? { json: { share: { ...SH.done, done_at: "2026-11-30T13:15:00.000Z" } } });
+    });
+    if (!ctx._mobile) await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    await page.locator("main h1").first().waitFor({ timeout: 10000 }).catch(() => {});
+    await page.locator("main h1:not(.sr-only), main p.text-card").first().waitFor({ timeout: 10000 }).catch(() => {});
+    return page;
+  };
+  const okClipboard = () => {
+    window.__copied = null;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (t) => ((window.__copied = t), Promise.resolve()) }, configurable: true });
+  };
+  const toastText = (page) => page.locator('[role="status"]').last().innerText().catch(() => "");
+  const confirmBtn = (page) => page.getByRole("button", { name: "보냈어요" });
+
+  for (const w of [390, 1440]) {
+    // PC(마우스 기기) 전송 가능: 문구 = 요약, 이미지·크게 보기, [보냈어요]는 행동 전 꺼짐 → [문구 복사] → 켜짐 → 완료 표시
+    const page = await openShare(context, w, { init: okClipboard });
+    const main = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check(main.includes("검수 모임") && main.includes("11월 정산 공유") && main.includes("11월 정산 요약 (검수용 가짜 문구)"), `${tagOf(w, "전송 가능")}: 이름·제목·문구 (${main.slice(0, 120)})`);
+    const img = await page.locator('main img[alt="보낼 이미지"]').evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
+    check(img, `${tagOf(w, "전송 가능")}: 캡처 이미지가 안 보임`);
+    check((await page.getByRole("link", { name: "크게 보기" }).getAttribute("href")) === `/api/admin/groups/${gid}/share/capture`, `${tagOf(w, "크게 보기")}: 주소`);
+    check(await confirmBtn(page).isDisabled(), `${tagOf(w, "보냈어요")}: 아무것도 안 했는데 켜져 있음`);
+    await inspect(page, tagOf(w, "전송 가능"), w, { focus: w === 1440 });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    const copied = await page.evaluate(() => window.__copied);
+    check(copied === SUMMARY && (await toastText(page)).includes("문구를 복사했어요"), `${tagOf(w, "문구 복사")}: 복사 ${JSON.stringify(copied)}, 토스트`);
+    check(await confirmBtn(page).isEnabled(), `${tagOf(w, "보냈어요")}: 문구를 복사했는데 꺼져 있음`);
+    await confirmBtn(page).click();
+    const done = await page.getByText("11/30 22:15 전송 완료").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(done && page.posts === 1 && (await toastText(page)).includes("전송 완료로 표시했어요"), `${tagOf(w, "보냈어요")}: 완료 화면 ${done}, 요청 ${page.posts}번`);
+    check(page.errors.length === 0, `${tagOf(w, "전송 가능")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  {
+    // [이미지 저장]: 캡처를 파일로 내려받는다
+    const page = await openShare(context, 1440);
+    const dl = page.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+    await page.getByRole("button", { name: "이미지 저장" }).click();
+    const d = await dl;
+    check(d?.suggestedFilename() === `${gid}-2026-11.png` && (await confirmBtn(page).isEnabled()), `${tagOf(1440, "이미지 저장")}: 내려받기 ${d?.suggestedFilename()}`);
+    await page.close();
+  }
+  {
+    // 복사 실패 (states.md 11번): 문구 상자 전체 선택 + 오류 토스트, [보냈어요]는 켜지지 않는다
+    const page = await openShare(context, 1440, {
+      init: () => Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("x")) }, configurable: true }),
+    });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    const sel = await page.evaluate(() => String(window.getSelection()));
+    check(sel.includes("검수용 가짜 문구") && (await toastText(page)).includes("복사하지 못했어요") && (await confirmBtn(page).isDisabled()),
+      `${tagOf(1440, "복사 실패")}: 선택 "${sel.slice(0, 20)}", 보냈어요 꺼짐이어야 함`);
+    await page.close();
+  }
+  {
+    // 캡처 없음 (states.md 9번): 점선 자리 + 버튼 모두 꺼짐
+    const page = await openShare(context, 1440, { capture: "404" });
+    const shown = await page.getByText("아직 캡처 이미지가 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const off = await Promise.all(["이미지 저장", "문구 복사", "보냈어요"].map((n) => page.getByRole("button", { name: n }).isDisabled()));
+    check(shown && off.every(Boolean), `${tagOf(1440, "캡처 없음")}: 안내 ${shown}, 꺼짐 ${off}`);
+    await inspect(page, tagOf(1440, "캡처 없음"), 1440, { focus: false });
+    await page.close();
+  }
+  {
+    // 폰(터치): [문구 복사하고 이미지 공유하기] 하나 → 복사 + 공유창 → [보냈어요] 켜짐. 파일 공유가 안 되면 PC 순서 + 폰 안내 (10번)
+    const touch = await browser.newContext(useWebkit ? devices["iPhone 13"] : devices["Pixel 7"]);
+    touch._mobile = true;
+    await touch.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.adminPassword }, headers: { Origin: DEV.baseUrl } });
+    const shareOk = () => {
+      window.__copied = null;
+      window.__shared = 0;
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: (t) => ((window.__copied = t), Promise.resolve()) }, configurable: true });
+      navigator.canShare = () => true;
+      navigator.share = () => ((window.__shared += 1), Promise.resolve());
+    };
+    let page = await openShare(touch, 390, { init: shareOk });
+    await page.getByRole("button", { name: "문구 복사하고 이미지 공유하기" }).click();
+    const r = await page.evaluate(() => ({ copied: window.__copied, shared: window.__shared }));
+    check(r.copied === SUMMARY && r.shared === 1 && (await confirmBtn(page).isEnabled()) && (await toastText(page)).includes("공유창을 열었어요"),
+      `[${engine} 폰] S8 공유: ${JSON.stringify(r)}, 보냈어요 켜짐이어야 함`);
+    await inspect(page, `[${engine} 폰] S8 공유`, 390, { focus: false });
+    await page.close();
+    page = await openShare(touch, 390, { init: () => (navigator.canShare = () => false) });
+    // 파일을 받은 뒤에야 공유 가능 여부를 알 수 있어서 순서가 바뀐다
+    await page.getByRole("button", { name: "이미지 저장" }).waitFor({ timeout: 5000 }).catch(() => {});
+    const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check(t.includes("이미지 저장") && t.includes("카톡 단톡방에서 사진으로 보내고") && !t.includes("문구 복사하고 이미지 공유하기"), `[${engine} 폰] S8 파일 공유 안 됨: PC 순서·폰 안내가 아님`);
+    await page.close();
+    await touch.close();
+  }
+  for (const w of [390, 1440]) {
+    // 완료: 완료 버튼 + 안내, [다시 보내기] → 순서가 다시 나온다
+    const page = await openShare(context, w, { share: SH.done });
+    const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check(t.includes("11/30 21:04 전송 완료") && t.includes("다시 보내면 완료 시각이 새로 바뀌어요") && !t.includes("보내는 순서"), `${tagOf(w, "완료")}: "${t.slice(0, 120)}"`);
+    await inspect(page, tagOf(w, "완료"), w, { focus: false });
+    await page.getByRole("button", { name: "다시 보내기" }).click();
+    check(await page.getByText("보내는 순서").isVisible(), `${tagOf(w, "다시 보내기")}: 순서가 다시 안 나옴`);
+    await page.close();
+  }
+  for (const [name, share, want] of [
+    ["잠김", SH.locked, "아직 공유할 수 없어요"],
+    ["반영 필요", SH.needs_import, "PC에서 반영이 필요해요"],
+  ]) {
+    // 잠김·반영 필요: 안내만 (문구·이미지 없음), 잠김은 카운트다운
+    const page = await openShare(context, 390, { share });
+    const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    const lockedOk = name !== "잠김" || /11월 정산까지 D-\d+ \d\d:\d\d:\d\d/.test(t);
+    check(t.includes(want) && !t.includes("보낼 문구") && lockedOk, `${tagOf(390, name)}: "${t.slice(0, 120)}"`);
+    // 서버가 내주지 않는 상태에서는 캡처를 요청하지도 않는다
+    check(page.captures === 0, `${tagOf(390, name)}: 캡처를 ${page.captures}번 요청함`);
+    await inspect(page, tagOf(390, name), 390, { focus: false });
+    await page.close();
+  }
+  {
+    // 장부 없는 모임: 빈 상태 + 대시보드로
+    const page = await openShare(context, 390, { name: null, share: SH.locked });
+    const shown = await page.getByText("아직 올린 장부가 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    await page.getByRole("button", { name: "관리자 대시보드" }).click();
+    await page.waitForURL("**/admin", { timeout: 3000 }).catch(() => {});
+    check(shown && new URL(page.url()).pathname === "/admin" && page.captures === 0, `${tagOf(390, "장부 없음")}: 안내 ${shown}, ${page.url()}, 캡처 요청 ${page.captures}번`);
+    await page.close();
+  }
+  {
+    // 401: S1 로
+    const page = await open(context, "/", 390);
+    await page.evaluate(() => window.localStorage.setItem("sageledger.lastPlace", "admin"));
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => r.fulfill({ status: 401, json: { error: "x" } }));
+    await page.goto(DEV.baseUrl + page0);
     const ok = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
     check(ok && new URL(page.url()).pathname === "/", `${tagOf(390, "401")}: S1 안내로 가지 않음 (${page.url()})`);
     await page.evaluate(() => window.localStorage.removeItem("sageledger.lastPlace"));

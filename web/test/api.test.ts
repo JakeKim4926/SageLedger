@@ -223,8 +223,12 @@ describe("공유 흐름 (예시 묶음: 10월 정산, 10/31 23:00 내보냄)", (
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-20T12:00:00+09:00"));
     const cookie = await adminCookie();
-    const s = await (await call("/api/admin/groups/test/share", { cookie })).json<{ share: { state: string }; summary: unknown }>();
+    const s = await (await call("/api/admin/groups/test/share", { cookie })).json<{ name: unknown; share: { state: string }; summary: unknown }>();
     expect([s.share.state, s.summary]).toEqual(["locked", null]);
+    expect(s.name).toBe(example.group.name);
+    // 비밀번호만 있고 장부가 없는 모임은 이름 null
+    const other = await (await call("/api/admin/groups/other/share", { cookie })).json<{ name: unknown }>();
+    expect(other.name).toBeNull();
     expect((await call("/api/admin/groups/test/share/capture", { cookie })).status).toBe(404);
     expect((await call("/api/admin/groups/test/share/done", { method: "POST", cookie })).status).toBe(409);
   });
