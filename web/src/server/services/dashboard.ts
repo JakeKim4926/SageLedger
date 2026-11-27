@@ -2,17 +2,8 @@
 
 import type { Env } from "../env";
 import { ledgerStore } from "../storage/ledgerStore";
-import { type ShareState, shareState } from "./shareState";
-
-export interface DashboardRow {
-  id: string;
-  name: string | null; // 묶음이 아직 없으면 null
-  last_import: { exported_at: string | null; last_tx: string } | null;
-  balance: number | null;
-  unpaid_members: number;
-  review_count: number;
-  share: ShareState;
-}
+import type { DashboardRow } from "../../shared/api";
+import { shareState } from "./shareState";
 
 export async function dashboard(env: Env, now: Date): Promise<DashboardRow[]> {
   const ids = Object.keys(await ledgerStore.groupHashes(env.LEDGER)).sort();

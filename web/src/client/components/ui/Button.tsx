@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { Icon, type IconName } from "./Icon";
 
 type Variant = "primary" | "secondary" | "text" | "quiet";
 
@@ -15,11 +16,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   /** 기다리는 중: 비활성과 같은 모양이고 누름은 무시하지만 포커스는 그대로 남는다 (disabled 대신 aria-disabled) */
   busy?: boolean;
+  /** 글자 앞 아이콘 */
+  icon?: IconName;
   children: ReactNode;
 }
 
 /** 버튼 (design/mockup/src/components/Button.tsx). 높이는 터치 최소 크기. */
-export function Button({ variant = "secondary", busy = false, children, className = "", onClick, ...rest }: ButtonProps) {
+export function Button({ variant = "secondary", busy = false, icon, children, className = "", onClick, ...rest }: ButtonProps) {
   return (
     <button
       type="button"
@@ -30,6 +33,7 @@ export function Button({ variant = "secondary", busy = false, children, classNam
       onClick={busy ? (e) => e.preventDefault() : onClick}
       className={`inline-flex min-h-(--sl-touch) items-center justify-center gap-2 rounded-md px-4 text-body font-semibold transition-colors duration-(--sl-duration) ${VARIANT[variant]} ${className}`}
     >
+      {icon && <Icon name={icon} size={18} />}
       {children}
     </button>
   );

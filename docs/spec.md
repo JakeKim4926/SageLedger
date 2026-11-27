@@ -142,7 +142,7 @@ PC가 올리는 단위는 **그룹별 KV 값 하나**다. 장부·통계·요약
 | `dues` | 월칸 범위와 회원별 입금 칸 (`date`, `amount`) |
 | `cashbook` | 입출금 행 + 행별 잔액 `balance` (PC 계산) |
 | `unpaid` | 기준일이 속한 달 전까지의 미납 |
-| `summary` | 월말 정산 요약 (4.4) |
+| `summary` | 월말 정산 요약 (4.4). `unpaid[].months` 는 대상 월까지 포함한 미납 달 목록 (S9 캡처 표가 이 달들을 미납 칸으로 그린다) |
 | `stats` | 통계용 집계 (4.5) |
 | `rules` | `rules.md` 본문 |
 | `review_count` | 마지막 반영에서 사람이 봐야 하는 항목 수 (관리자 대시보드 A1). 항목 내용은 PC 에만 둔다 |
@@ -152,7 +152,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 - 업로드 순서: 캡처 이미지(`capture`) → 묶음. 묶음이 마지막이라, 묶음이 보이면 그에 맞는 캡처도 이미 올라가 있다.
 - 묶음에는 `schema_version` 이 있다. 규격 검증은 PC가 올리기 전에 하고, Worker는 `schema_version`·크기·그룹 ID 만 확인한다.
-- 첫 배포 전에는 필드를 바꿔도 `schema_version` 1 을 유지한다 (예: `review_count` 추가). 배포 후 호환되지 않는 변경부터 올린다 (`contract-change` 스킬).
+- 첫 배포 전에는 필드를 바꿔도 `schema_version` 1 을 유지한다 (예: `review_count` 추가). 배포 후 호환되지 않는 변경부터 올린다 (`contract-change` 스킬). 묶음 버전은 `ledger.json` 버전과 따로 간다.
+- 버전 2 (2026-11-27): `summary.unpaid[].months` 개수 → 미납 달 목록. 맨 위 `unpaid` 는 기준일 전 달까지라, 말일에 반영하면 정산 달 빈칸을 웹이 따로 판정해야 했기 때문.
 
 ### 2.4 Cloudflare 저장소
 
@@ -320,7 +321,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 - 상태는 서버가 판단한다. 화면의 타이머는 브라우저 안에서만 돌고, 매초 서버에 묻지 않는다. 시각이 되었을 때 한 번만 상태를 다시 받아온다. 공유 API(`/api/admin/groups/:id/share`)는 전송 가능·완료일 때만 요약 문구와 캡처를 내준다 (말일 전 실수로 보내는 것 방지). 그룹 화면용 묶음(`GET /api/groups/:id`)에는 요약 수치가 그대로 들어 있다 — 회원이 이미 보는 같은 데이터라 숨기지 않는다.
 - 관리자 대시보드(A1)에 그룹별 상태(잠김 / 반영 필요 / 전송 가능 / 완료)를 같은 방식으로 표시한다.
 - 같은 달을 다시 반영하면(되돌리기 후 재반영 등) 요약도 새로 만들고, 상태는 "전송 가능"으로 돌아간다.
-- 지난달을 완료한 뒤에는 이번 달 말일까지 "지난달 완료 + 다시 보내기"를 계속 보여주고, 이번 달 공유가 열리는 시각(`next_opens_at`)을 같이 내려준다 (화면은 그 시각으로 카운트다운).
+- 지난달을 완료한 뒤에는 이번 달 말일까지 "지난달 완료 + 다시 보내기"를 계속 보여주고, 이번 달 공유가 열리는 시각(`next_opens_at`)을 같이 내려준다 (화면은 그 시각으로 카운트다운). 지난달 전송 가능·반영 필요일 때도 `next_opens_at` 을 내려주고, 화면(S7·S8)은 카운트다운 없이 그 시각에 상태를 한 번 다시 받는다 (2026-11-27).
+- 화면이 다시 받았는데 브라우저 시계가 서버보다 빨라 아직 잠김이면, 5초 간격으로 최대 3번만 더 묻는다 (2026-11-27).
 - 판단 규칙 (`web/src/server/services/shareState.ts`): 이번 달 말일 전이면 묶음이 지난달 것일 때 지난달을 보고, 지난달보다 오래됐으면(지난달을 반영하지 않음) 지난달 반영 필요, 이번 달 것이거나 묶음이 없으면 이번 달 잠김. 말일 전에 이번 달 거래로 반영하면 지난달 공유 기회가 사라지므로, 지난달을 보낸 뒤에 반영한다. 말일 이후면 이번 달을 본다. 보는 달이 완료 표시와 같은 내보내기 시각이면 완료, 그 달 묶음이 말일 이후에 내보낸 것이면 전송 가능, 아니면 반영 필요.
 
 ### 4.5 통계 페이지
@@ -470,6 +472,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 3. 화면은 데이터를 다 그리고 글꼴까지 불러온 뒤 "준비 완료" 표시를 남긴다. Playwright는 이 표시를 확인하고 캡처 영역만 찍는다.
 4. PNG를 `data/<그룹>/share/latest.png` 에 저장하고, P8에서 업로드한다.
 
+넣는 약속 (화면 `web/src/client/lib/capture.ts` 와 PC 가 같이 지킨다): 페이지를 열기 전에 `window.__SAGE_CAPTURE__ = { bundle, avatars }` (`bundle` = 이번에 올릴 묶음, `avatars` = 회원 ID → `data:image/…` 주소). 화면은 `main[data-capture-ready="true"]` 를 남기고 그 `main` 만 찍는다. 묶음이 없거나 규격 버전이 다르거나 `summary` 가 없으면 `data-capture-error="no-data"` 만 남기고 준비 표시를 하지 않는다.
+
 웹 화면과 단톡방 이미지가 같은 React 컴포넌트에서 나오므로, 디자인을 고칠 곳이 한 군데다.
 
 ### 7.3 API
@@ -480,7 +484,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | `GET /api/groups/:id` | 그룹 쿠키 또는 관리자 쿠키 | 그룹 묶음 (장부, 통계, 회칙) |
 | `GET /api/groups/:id/avatars/:memberId` | 그룹 쿠키 또는 관리자 쿠키 | 아바타 |
 | `GET /api/admin/dashboard` | 관리자 쿠키 | A1 |
-| `GET /api/admin/groups/:id/share` | 관리자 쿠키 | 공유 상태(`next_opens_at` 포함), 전송 가능·완료일 때만 요약 문구 |
+| `GET /api/admin/groups/:id/share` | 관리자 쿠키 | 모임 이름(장부가 없으면 null), 공유 상태(`next_opens_at` 포함), 전송 가능·완료일 때만 요약 문구 |
 | `GET /api/admin/groups/:id/share/capture` | 관리자 쿠키 | 캡처 이미지 (전송 가능·완료일 때만) |
 | `POST /api/admin/groups/:id/share/done` | 관리자 쿠키 | 공유 완료 표시 |
 | `PUT /api/pc/groups/:id/capture` | 업로드 토큰 | 캡처 업로드 (묶음보다 먼저) |

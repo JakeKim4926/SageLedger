@@ -56,6 +56,13 @@ describe("칸 판정", () => {
     expect(cellOf(b, m2, "2026-07", rule).kind).toBe("unpaid");
     expect(cellOf(b, m2, "2026-08", rule).kind).toBe("future");
   });
+  it("S9 캡처는 정산 달까지의 summary.unpaid 로 그린다 (말일 반영이면 이번 달 빈칸도 미납)", () => {
+    const capture = { thisMonth: "2026-11", unpaid: [{ member_id: "m02", months: ["2026-07", "2026-11"] }] };
+    expect(cellOf(b, m2, "2026-11", rule).kind).toBe("waiting");
+    expect(cellOf(b, m2, "2026-11", capture).kind).toBe("unpaid");
+    expect(cellOf(b, m2, "2026-08", capture).kind).toBe("future");
+    expect(cellOf(b, m1, "2026-11", capture).kind).toBe("waiting");
+  });
   it("가입 전·탈퇴 후는 해당 없음", () => {
     expect(cellOf(b, m2, "2026-05", rule).kind).toBe("na");
     expect(cellOf(b, m3, "2026-03", rule).kind).toBe("na");

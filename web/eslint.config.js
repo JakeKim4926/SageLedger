@@ -23,7 +23,7 @@ export default tseslint.config(
       // fetch: dev-seed. window·document·getComputedStyle·SVGElement·CSSTransition: qa 의 page.evaluate 안 (브라우저에서 실행)
       globals: {
         console: "readonly", process: "readonly", Buffer: "readonly", fetch: "readonly", URL: "readonly", URLSearchParams: "readonly", Intl: "readonly", setTimeout: "readonly", clearTimeout: "readonly",
-        window: "readonly", document: "readonly", getComputedStyle: "readonly", SVGElement: "readonly", CSSTransition: "readonly",
+        window: "readonly", document: "readonly", navigator: "readonly", getComputedStyle: "readonly", SVGElement: "readonly", CSSTransition: "readonly",
       },
     },
   },

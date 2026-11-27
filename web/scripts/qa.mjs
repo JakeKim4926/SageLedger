@@ -27,7 +27,13 @@
 //      T6 회원별, 마우스로 차트 누르면 이동·T8 누르면 그 거래 표시, 폰 터치는 이동 없이 링크만, 빈 기록·빈 지출, 불러오는 중, 화면 코드 실패.
 //  12) S6 (--login=<그룹> 으로 g/<그룹>/rules 를 검사할 때): 본문(제목·소제목·표 줄·인용) = 마크다운, 위험한 글(스크립트·이벤트·javascript:·틀·style·그림·입력칸)
 //      이 남지 않고 실행되지 않음, 다른 사이트 링크 rel, 큰 제목 없으면 숨은 제목, 빈 회칙, 불러오는 중.
-// 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
+//  13) S7 (--login=admin 으로 admin 을 검사할 때): 카드 = 대시보드 응답(잔액·미납·검토·마지막 거래·이름 링크), 공유 버튼 4상태(문구·카운트다운이 흐르는지·
+//      누를 수 없음), 장부 없는 모임, [공유하기] → S8 주소, 카운트다운이 다 되면 한 번 다시 받아오기, 401 → S1.
+//  14) S8 (--login=admin 으로 admin/share/<그룹> 을 검사할 때): 공유 상태를 가로채 전송 가능(문구·이미지·크게 보기·[문구 복사] → [보냈어요] → 완료 표시),
+//      [이미지 저장] 내려받기, 복사 실패, 캡처 없음, 폰 공유(복사+공유창)·파일 공유 불가, 완료·다시 보내기, 잠김·반영 필요, 장부 없음, 401.
+//  15) S9 (로그인 없이 capture 를 검사할 때): 가짜 묶음을 페이지에 넣어(spec 7.2) 준비 표시, 폭 1200·높이 1440 이하, 1200px 밖 요소 0,
+//      잘린 숫자 0, 요약·미납 줄 = summary, 미납 칸 수 = summary.unpaid[].months (말일 반영 포함), 정산 달 줄, 버튼·링크·API 요청 없음, 접근성·대비,
+//      넣은 값이 없거나 규격이 다르면 준비 표시 없음. 1~5(폭별 검사)는 하지 않는다 (고정 크기 화면).
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -198,7 +204,7 @@ async function inspect(page, tag, w, { focus }) {
   }
 }
 
-for (const path of paths) {
+for (const path of paths.filter((p) => p !== "/capture")) {
   for (const w of WIDTHS) {
     const page = await open(context, path, w);
     const tag = `[${engine} ${w}] ${path}`;
@@ -1262,6 +1268,674 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/rules`)) {
     check(shown, `${tagOf(w, "loading")}: 로더가 안 보임`);
     await inspect(page, tagOf(w, "loading"), w, { focus: false });
     check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
+    await page.close();
+  }
+}
+
+// 13) S7 관리자 대시보드
+if (login === "admin" && paths.includes("/admin")) {
+  const tagOf = (w, what) => `[${engine} ${w}] S7 ${what}`;
+  const nf = (n) => new Intl.NumberFormat("ko-KR").format(n);
+  const real = await (await context.request.get(`${DEV.baseUrl}/api/admin/dashboard`)).json();
+  const cards = (page) => page.locator("main ul > li");
+  const ready = (page) => page.locator("main ul > li").first().waitFor({ timeout: 10000 }).catch(() => {});
+  {
+    // 실제 응답 그대로: 카드 수·잔액·미납·검토 배지·반영 시각 = 대시보드 응답
+    const page = await open(context, "/admin", 1440);
+    await ready(page);
+    check((await cards(page).count()) === real.groups.length, `${tagOf(1440, "카드")}: ${await cards(page).count()}장 ≠ 응답 ${real.groups.length}곳`);
+    for (const [i, g] of real.groups.entries()) {
+      const t = (await cards(page).nth(i).innerText()).replace(/\s+/g, " ");
+      if (g.name === null) {
+        check(t.includes("아직 올린 장부가 없어요"), `${tagOf(1440, g.id)}: 장부 없는 카드 문구 없음`);
+        continue;
+      }
+      const want = [g.name, `${g.balance === null ? "–" : `${nf(g.balance)}원`}`, `${g.unpaid_members}명`];
+      if (g.review_count > 0) want.push(`검토 대기 ${g.review_count}건`);
+      const md = (x) => `${Number(x.slice(5, 7))}/${Number(x.slice(8, 10))}`;
+      if (g.last_import) want.push(`마지막 거래 ${md(g.last_import.last_tx)}`);
+      if (g.last_import?.exported_at) want.push(`${md(g.last_import.exported_at)} ${g.last_import.exported_at.slice(11, 16)} 반영`);
+      // 실제 응답의 공유 상태 = 그 카드의 버튼 문구
+      const m = `${Number(g.share.month.slice(5, 7))}월`;
+      want.push({ locked: `${m} 정산까지`, needs_import: `PC에서 ${m} 거래내역 반영 필요`, ready: `${m} 정산 공유하기`, done: "전송 완료" }[g.share.state]);
+      for (const v of want) check(t.includes(v), `${tagOf(1440, g.id)}: "${v}" 없음 (${t.slice(0, 120)})`);
+      if (g.review_count === 0) check(!t.includes("검토 대기"), `${tagOf(1440, g.id)}: 검토 0건인데 배지가 있음`);
+      const href = await cards(page).nth(i).getByRole("link").first().getAttribute("href");
+      check(href === `/g/${encodeURIComponent(g.id)}`, `${tagOf(1440, g.id)}: 이름 링크 ${href}`);
+    }
+    await page.close();
+  }
+  // 공유 버튼 4상태 + 장부 없는 모임 (응답을 바꿔 만든다)
+  const soonMs = (s) => new Date(Date.now() + s * 1000).toISOString();
+  const SHARE = {
+    ready: { state: "ready", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+    done: { state: "done", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: "2026-11-30T12:04:00.000Z", next_opens_at: soonMs(30 * 86400) },
+    needs_import: { state: "needs_import", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+    locked: { state: "locked", month: "2026-11", opens_at: soonMs(3 * 86400), done_at: null, next_opens_at: null },
+  };
+  const named = real.groups.filter((g) => g.name !== null);
+  check(named.length > 0, `${tagOf(1440, "가짜 응답")}: 장부가 있는 모임이 없음 (npm run dev:seed 를 했는지 확인) — 아래 4상태 검사를 건너뜀`);
+  const fake = (shares) => ({
+    groups: [
+      ...Object.values(shares).map((s, i) => ({ ...named[i % named.length], id: `${named[i % named.length].id}-${i}`, share: s })),
+      { id: "hiking", name: null, last_import: null, balance: null, unpaid_members: 0, review_count: 0, share: SHARE.needs_import },
+    ],
+  });
+  if (named.length > 0) {
+  for (const w of [390, 1440]) {
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+    await page.route("**/api/admin/dashboard", (r) => r.fulfill({ json: fake(SHARE) }));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    const t = (i) => cards(page).nth(i).innerText().then((x) => x.replace(/\s+/g, " "));
+    check((await t(0)).includes("11월 정산 공유하기"), `${tagOf(w, "전송 가능")}: 버튼 문구 없음`);
+    const done = await t(1);
+    check(done.includes("11/30 21:04 전송 완료") && done.includes("다시 보내기") && /12월 정산까지 D-\d+ \d\d:\d\d:\d\d/.test(done), `${tagOf(w, "완료")}: "${done.slice(-80)}"`);
+    check((await t(2)).includes("PC에서 11월 거래내역 반영 필요"), `${tagOf(w, "반영 필요")}: 버튼 문구 없음`);
+    const locked = await t(3);
+    check(/11월 정산까지 D-[23] \d\d:\d\d:\d\d/.test(locked), `${tagOf(w, "잠김")}: 카운트다운 "${locked.slice(-40)}"`);
+    const a = /D-\d+ (\d\d:\d\d:\d\d)/.exec(locked)?.[1];
+    await page.waitForTimeout(1300);
+    const b = /D-\d+ (\d\d:\d\d:\d\d)/.exec(await t(3))?.[1];
+    check(a && b && a !== b, `${tagOf(w, "잠김")}: 1초가 지나도 남은 시간이 그대로 (${a} → ${b})`);
+    check((await t(4)).includes("아직 올린 장부가 없어요"), `${tagOf(w, "장부 없음")}: 문구 없음`);
+    // 잠김·반영 필요 버튼은 누를 수 없음 표시
+    const disabled = await page.locator("main ul > li button[aria-disabled='true']").count();
+    check(disabled === 2, `${tagOf(w, "공유 버튼")}: 누를 수 없는 버튼 ${disabled}개 (잠김·반영 필요 2개여야 함)`);
+    await inspect(page, tagOf(w, "4상태"), w, { focus: w === 1440 });
+    check(page.errors.length === 0, `${tagOf(w, "4상태")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    if (w === 1440) {
+      // [공유하기] → S8 주소
+      await cards(page).nth(0).getByRole("button", { name: "11월 정산 공유하기" }).click();
+      await page.waitForURL("**/admin/share/**", { timeout: 3000 }).catch(() => {});
+      check(new URL(page.url()).pathname === `/admin/share/${encodeURIComponent(`${named[0].id}-0`)}`, `${tagOf(w, "공유하기")}: ${page.url()}`);
+    }
+    await page.close();
+  }
+  {
+    // 카운트다운이 다 되면 상태를 한 번 다시 받아온다 (매초 묻지 않는다). 열리는 시각은 첫 요청 기준 2초 뒤 (화면이 늦게 떠도 흔들리지 않게)
+    const page = await context.newPage();
+    let asked = 0;
+    let opens = null;
+    await page.route("**/api/admin/dashboard", (r) => {
+      asked++;
+      opens ??= soonMs(2);
+      return r.fulfill({ json: fake({ locked: { ...SHARE.locked, opens_at: opens } }) });
+    });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    await page.waitForTimeout(1500);
+    const before = asked;
+    await page.waitForTimeout(3000);
+    const after = asked;
+    await page.waitForTimeout(2000);
+    // 개발 서버는 StrictMode 라 처음 요청이 두 번일 수 있다: 열린 뒤 딱 한 번 더, 그 뒤로는 묻지 않는지 본다
+    check(after === before + 1 && asked === after, `${tagOf(1440, "다시 받아오기")}: 열리기 전 ${before}번, 열린 뒤 ${after}번, 2초 더 지나 ${asked}번`);
+    await page.close();
+  }
+  }
+  {
+    // 401: S1 로 보내고 "다시 로그인해 주세요" (전에 관리자로 들어온 기기)
+    const page = await open(context, "/", 390);
+    await page.evaluate(() => window.localStorage.setItem("sageledger.lastPlace", "admin"));
+    await page.route("**/api/admin/dashboard", (r) => r.fulfill({ status: 401, json: { error: "x" } }));
+    await page.goto(DEV.baseUrl + "/admin");
+    const ok = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(ok && new URL(page.url()).pathname === "/", `${tagOf(390, "401")}: S1 안내로 가지 않음 (${page.url()})`);
+    await page.evaluate(() => window.localStorage.removeItem("sageledger.lastPlace"));
+    await page.close();
+  }
+  // 화면 전체 상태 (design/states.md 21~24): 불러오는 중·실패(+다시 시도)·끊김·모임 없음·403
+  {
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    let release = () => {};
+    await page.route("**/api/admin/dashboard", async (r) => {
+      await new Promise((res) => (release = res));
+      await r.fulfill({ status: 500, json: { error: "x" } });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(DEV.baseUrl + "/admin");
+    const loading = await page.getByText("대시보드를 불러오고 있어요", { exact: true }).locator("visible=true").first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(loading, `${tagOf(1440, "불러오는 중")}: 로더 문구가 안 보임`);
+    await inspect(page, tagOf(1440, "불러오는 중"), 1440, { focus: false });
+    release();
+    const failed = await page.getByText("대시보드를 불러오지 못했어요").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(failed, `${tagOf(1440, "실패")}: 실패 안내가 안 보임`);
+    await inspect(page, tagOf(1440, "실패"), 1440, { focus: false });
+    // [다시 시도] → 성공하면 카드
+    await page.unroute("**/api/admin/dashboard");
+    await page.getByRole("button", { name: "다시 시도" }).click();
+    const back = await cards(page).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(back, `${tagOf(1440, "다시 시도")}: 눌러도 대시보드가 안 나옴`);
+    check(page.errors.length === 0, `${tagOf(1440, "실패")}: 페이지 오류 ${page.errors.join(" | ")}`);
+    await page.close();
+  }
+  {
+    // 인터넷 끊김: 같은 실패 화면, 제목만 끊김 문구
+    const page = await context.newPage();
+    await page.addInitScript(() => Object.defineProperty(window.navigator, "onLine", { get: () => false }));
+    await page.route("**/api/admin/dashboard", (r) => r.abort());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(DEV.baseUrl + "/admin");
+    const shown = await page.getByText("인터넷에 연결되어 있지 않아요").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(shown, `${tagOf(390, "끊김")}: 끊김 안내가 안 보임`);
+    await page.close();
+  }
+  for (const w of [390, 1440]) {
+    // 모임 없음: 모임 수 숨김 + 빈 상태
+    const page = await context.newPage();
+    await page.route("**/api/admin/dashboard", (r) => r.fulfill({ json: { groups: [] } }));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + "/admin");
+    const shown = await page.getByText("아직 등록된 모임이 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const t = await page.locator("main").innerText();
+    check(shown && t.includes("PC 프로그램에서 모임을 추가하면 여기에 보여요.") && !t.includes("모임 0곳"), `${tagOf(w, "모임 없음")}: "${t.slice(0, 80)}"`);
+    await inspect(page, tagOf(w, "모임 없음"), w, { focus: false });
+    await page.close();
+  }
+  {
+    // 403 (그룹 비밀번호로 /admin): 관리자 배지 없는 틀 + [다른 비밀번호로 들어가기]
+    const page = await context.newPage();
+    await page.route("**/api/admin/dashboard", (r) => r.fulfill({ status: 403, json: { error: "forbidden" } }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(DEV.baseUrl + "/admin");
+    const shown = await page.getByText("관리자 화면은 볼 수 없어요").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const t = await page.locator("body").innerText();
+    check(shown && t.includes("지금 로그인한 비밀번호로는 모임 장부만 볼 수 있어요.") && !t.includes("관리자\n") && (await page.getByRole("button", { name: "다른 비밀번호로 들어가기" }).count()) === 1,
+      `${tagOf(390, "403")}: 안내·버튼`);
+    await inspect(page, tagOf(390, "403"), 390, { focus: false });
+    await page.close();
+  }
+  if (named.length > 0) {
+    // 다시 받기가 실패해도 보이던 카드는 그대로
+    const page = await context.newPage();
+    let n = 0;
+    let opens = null;
+    await page.route("**/api/admin/dashboard", (r) => {
+      n++;
+      opens ??= soonMs(2);
+      // 열리기 전에는 정상, 열린 뒤 다시 받기는 실패 (개발 서버 StrictMode 는 첫 요청이 두 번이라 횟수 대신 시각으로 나눈다)
+      return Date.now() < Date.parse(opens) ? r.fulfill({ json: fake({ locked: { ...SHARE.locked, opens_at: opens } }) }) : r.fulfill({ status: 500, json: { error: "x" } });
+    });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    const first = n;
+    await page.waitForTimeout(4500);
+    const still = await cards(page).count();
+    check(n >= first + 1 && still > 0, `${tagOf(1440, "다시 받기 실패")}: 처음 ${first}번, 뒤 ${n}번, 카드 ${still}장 (다시 받고도 카드가 남아야 함)`);
+    await page.close();
+  }
+  if (named.length > 0) {
+    // 시계가 빨라 열린 뒤에도 잠김이면 5초 뒤 한 번 더 묻는다 (최대 3번, spec 4.4)
+    const page = await context.newPage();
+    let n = 0;
+    const past = new Date(Date.now() - 1000).toISOString();
+    await page.route("**/api/admin/dashboard", (r) => {
+      n++;
+      return r.fulfill({ json: fake({ locked: { ...SHARE.locked, opens_at: past } }) });
+    });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    const first = n;
+    await page.waitForTimeout(6500);
+    check(n === first + 1, `${tagOf(1440, "시계 차이")}: 처음 ${first}번, 6.5초 뒤 ${n}번 (한 번 더 물어야 함)`);
+    await page.close();
+  }
+  if (named.length > 0) {
+    // 지난달 전송 가능도 이번 달이 열리는 시각(next_opens_at)에 한 번 다시 받는다
+    const page = await context.newPage();
+    let n = 0;
+    let next = null;
+    await page.route("**/api/admin/dashboard", (r) => {
+      n++;
+      next ??= soonMs(2);
+      return r.fulfill({ json: fake({ ready: { ...SHARE.ready, month: "2026-10", next_opens_at: next } }) });
+    });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    await page.waitForTimeout(1200);
+    const before = n;
+    await page.waitForTimeout(3000);
+    check(n === before + 1, `${tagOf(1440, "다음 달 열림")}: 열리기 전 ${before}번, 열린 뒤 ${n}번`);
+    await page.close();
+  }
+}
+
+// 14) S8 공유 미리보기
+if (login === "admin" && paths.some((p) => p.startsWith("/admin/share/"))) {
+  const gid = paths.find((p) => p.startsWith("/admin/share/")).split("/").pop();
+  const page0 = `/admin/share/${gid}`;
+  const tagOf = (w, what) => `[${engine} ${w}] S8 ${what}`;
+  const png = readFileSync(new URL("../public/icon-512.png", import.meta.url));
+  const SUMMARY = "11월 정산 요약 (검수용 가짜 문구)\n회원1 · 회원2 미납";
+  const SH = {
+    ready: { state: "ready", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+    done: { state: "done", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: "2026-11-30T12:04:00.000Z", next_opens_at: null },
+    locked: { state: "locked", month: "2026-11", opens_at: new Date(Date.now() + 3 * 86400 * 1000).toISOString(), done_at: null, next_opens_at: null },
+    needs_import: { state: "needs_import", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+  };
+  /** 공유 상태·캡처·완료 표시를 가로채 연다. init: 페이지에 미리 넣을 흉내 (클립보드·공유창) */
+  const openShare = async (ctx, w, { share = SH.ready, name = "검수 모임", capture = "png", init, done } = {}) => {
+    const page = await ctx.newPage();
+    page.errors = [];
+    page.posts = 0;
+    page.captures = 0;
+    page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && page.errors.push(m.text().slice(0, 80)));
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    if (init) await page.addInitScript(init);
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) =>
+      r.fulfill({ json: { name, share, summary: share.state === "ready" || share.state === "done" ? SUMMARY : null } }),
+    );
+    await page.route(`**/api/admin/groups/${gid}/share/capture`, (r) => {
+      page.captures++;
+      return capture === "png" ? r.fulfill({ status: 200, contentType: "image/png", body: png }) : r.fulfill({ status: 404, json: { error: "not available" } });
+    });
+    await page.route(`**/api/admin/groups/${gid}/share/done`, (r) => {
+      page.posts++;
+      return r.fulfill(done ?? { json: { share: { ...SH.done, done_at: "2026-11-30T13:15:00.000Z" } } });
+    });
+    if (!ctx._mobile) await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    await page.locator("main h1").first().waitFor({ timeout: 10000 }).catch(() => {});
+    await page.locator("main h1:not(.sr-only), main p.text-card").first().waitFor({ timeout: 10000 }).catch(() => {});
+    return page;
+  };
+  const okClipboard = () => {
+    window.__copied = null;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (t) => ((window.__copied = t), Promise.resolve()) }, configurable: true });
+  };
+  const toastText = (page) => page.locator('[role="status"]').last().innerText().catch(() => "");
+  const confirmBtn = (page) => page.getByRole("button", { name: "보냈어요" });
+
+  for (const w of [390, 1440]) {
+    // PC(마우스 기기) 전송 가능: 문구 = 요약, 이미지·크게 보기, [보냈어요]는 행동 전 꺼짐 → [문구 복사] → 켜짐 → 완료 표시
+    const page = await openShare(context, w, { init: okClipboard });
+    const main = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check(main.includes("검수 모임") && main.includes("11월 정산 공유") && main.includes("11월 정산 요약 (검수용 가짜 문구)"), `${tagOf(w, "전송 가능")}: 이름·제목·문구 (${main.slice(0, 120)})`);
+    const img = await page.locator('main img[alt="보낼 이미지"]').evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
+    check(img, `${tagOf(w, "전송 가능")}: 캡처 이미지가 안 보임`);
+    check((await page.getByRole("link", { name: "크게 보기" }).getAttribute("href")) === `/api/admin/groups/${gid}/share/capture`, `${tagOf(w, "크게 보기")}: 주소`);
+    check(await confirmBtn(page).isDisabled(), `${tagOf(w, "보냈어요")}: 아무것도 안 했는데 켜져 있음`);
+    await inspect(page, tagOf(w, "전송 가능"), w, { focus: w === 1440 });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    const copied = await page.evaluate(() => window.__copied);
+    check(copied === SUMMARY && (await toastText(page)).includes("문구를 복사했어요"), `${tagOf(w, "문구 복사")}: 복사 ${JSON.stringify(copied)}, 토스트`);
+    check(await confirmBtn(page).isEnabled(), `${tagOf(w, "보냈어요")}: 문구를 복사했는데 꺼져 있음`);
+    await confirmBtn(page).click();
+    const done = await page.getByText("11/30 22:15 전송 완료").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(done && page.posts === 1 && (await toastText(page)).includes("전송 완료로 표시했어요"), `${tagOf(w, "보냈어요")}: 완료 화면 ${done}, 요청 ${page.posts}번`);
+    check(page.errors.length === 0, `${tagOf(w, "전송 가능")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  {
+    // [이미지 저장]: 캡처를 파일로 내려받는다
+    const page = await openShare(context, 1440);
+    const dl = page.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+    await page.getByRole("button", { name: "이미지 저장" }).click();
+    const d = await dl;
+    check(d?.suggestedFilename() === `${gid}-2026-11.png` && (await confirmBtn(page).isEnabled()), `${tagOf(1440, "이미지 저장")}: 내려받기 ${d?.suggestedFilename()}`);
+    await page.close();
+  }
+  {
+    // 복사 실패 (states.md 11번): 문구 상자 전체 선택 + 오류 토스트, [보냈어요]는 켜지지 않는다
+    const page = await openShare(context, 1440, {
+      init: () => Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("x")) }, configurable: true }),
+    });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    const sel = await page.evaluate(() => String(window.getSelection()));
+    check(sel.includes("검수용 가짜 문구") && (await toastText(page)).includes("복사하지 못했어요") && (await confirmBtn(page).isDisabled()),
+      `${tagOf(1440, "복사 실패")}: 선택 "${sel.slice(0, 20)}", 보냈어요 꺼짐이어야 함`);
+    await page.close();
+  }
+  {
+    // 캡처 없음 (states.md 9번): 점선 자리 + 버튼 모두 꺼짐
+    const page = await openShare(context, 1440, { capture: "404" });
+    const shown = await page.getByText("아직 캡처 이미지가 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const off = await Promise.all(["이미지 저장", "문구 복사", "보냈어요"].map((n) => page.getByRole("button", { name: n }).isDisabled()));
+    check(shown && off.every(Boolean), `${tagOf(1440, "캡처 없음")}: 안내 ${shown}, 꺼짐 ${off}`);
+    await inspect(page, tagOf(1440, "캡처 없음"), 1440, { focus: false });
+    await page.close();
+  }
+  {
+    // 폰(터치): [문구 복사하고 이미지 공유하기] 하나 → 복사 + 공유창 → [보냈어요] 켜짐. 파일 공유가 안 되면 PC 순서 + 폰 안내 (10번)
+    const touch = await browser.newContext(useWebkit ? devices["iPhone 13"] : devices["Pixel 7"]);
+    touch._mobile = true;
+    await touch.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.adminPassword }, headers: { Origin: DEV.baseUrl } });
+    const shareOk = () => {
+      window.__copied = null;
+      window.__shared = 0;
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: (t) => ((window.__copied = t), Promise.resolve()) }, configurable: true });
+      navigator.canShare = () => true;
+      navigator.share = () => ((window.__shared += 1), Promise.resolve());
+    };
+    let page = await openShare(touch, 390, { init: shareOk });
+    await page.getByRole("button", { name: "문구 복사하고 이미지 공유하기" }).click();
+    const r = await page.evaluate(() => ({ copied: window.__copied, shared: window.__shared }));
+    check(r.copied === SUMMARY && r.shared === 1 && (await confirmBtn(page).isEnabled()) && (await toastText(page)).includes("공유창을 열었어요"),
+      `[${engine} 폰] S8 공유: ${JSON.stringify(r)}, 보냈어요 켜짐이어야 함`);
+    await inspect(page, `[${engine} 폰] S8 공유`, 390, { focus: false });
+    await page.close();
+    page = await openShare(touch, 390, { init: () => (navigator.canShare = () => false) });
+    // 파일을 받은 뒤에야 공유 가능 여부를 알 수 있어서 순서가 바뀐다
+    await page.getByRole("button", { name: "이미지 저장" }).waitFor({ timeout: 5000 }).catch(() => {});
+    const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check(t.includes("이미지 저장") && t.includes("카톡 단톡방에서 사진으로 보내고") && !t.includes("문구 복사하고 이미지 공유하기"), `[${engine} 폰] S8 파일 공유 안 됨: PC 순서·폰 안내가 아님`);
+    await page.close();
+    await touch.close();
+  }
+  for (const w of [390, 1440]) {
+    // 완료: 완료 버튼 + 안내, [다시 보내기] → 순서가 다시 나온다
+    const page = await openShare(context, w, { share: SH.done });
+    const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check(t.includes("11/30 21:04 전송 완료") && t.includes("다시 보내면 완료 시각이 새로 바뀌어요") && !t.includes("보내는 순서"), `${tagOf(w, "완료")}: "${t.slice(0, 120)}"`);
+    await inspect(page, tagOf(w, "완료"), w, { focus: false });
+    await page.getByRole("button", { name: "다시 보내기" }).click();
+    check(await page.getByText("보내는 순서").isVisible(), `${tagOf(w, "다시 보내기")}: 순서가 다시 안 나옴`);
+    await page.close();
+  }
+  for (const [name, share, want] of [
+    ["잠김", SH.locked, "아직 공유할 수 없어요"],
+    ["반영 필요", SH.needs_import, "PC에서 반영이 필요해요"],
+  ]) {
+    // 잠김·반영 필요: 안내만 (문구·이미지 없음), 잠김은 카운트다운
+    const page = await openShare(context, 390, { share });
+    const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    const lockedOk = name !== "잠김" || /11월 정산까지 D-\d+ \d\d:\d\d:\d\d/.test(t);
+    check(t.includes(want) && !t.includes("보낼 문구") && lockedOk, `${tagOf(390, name)}: "${t.slice(0, 120)}"`);
+    // 서버가 내주지 않는 상태에서는 캡처를 요청하지도 않는다
+    check(page.captures === 0, `${tagOf(390, name)}: 캡처를 ${page.captures}번 요청함`);
+    await inspect(page, tagOf(390, name), 390, { focus: false });
+    await page.close();
+  }
+  {
+    // 장부 없는 모임: 빈 상태 + 대시보드로
+    const page = await openShare(context, 390, { name: null, share: SH.locked });
+    const shown = await page.getByText("아직 올린 장부가 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    await page.getByRole("button", { name: "관리자 대시보드" }).click();
+    await page.waitForURL("**/admin", { timeout: 3000 }).catch(() => {});
+    check(shown && new URL(page.url()).pathname === "/admin" && page.captures === 0, `${tagOf(390, "장부 없음")}: 안내 ${shown}, ${page.url()}, 캡처 요청 ${page.captures}번`);
+    await page.close();
+  }
+  {
+    // 401: S1 로
+    const page = await open(context, "/", 390);
+    await page.evaluate(() => window.localStorage.setItem("sageledger.lastPlace", "admin"));
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => r.fulfill({ status: 401, json: { error: "x" } }));
+    await page.goto(DEV.baseUrl + page0);
+    const ok = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(ok && new URL(page.url()).pathname === "/", `${tagOf(390, "401")}: S1 안내로 가지 않음 (${page.url()})`);
+    await page.evaluate(() => window.localStorage.removeItem("sageledger.lastPlace"));
+    await page.close();
+  }
+  // 화면 전체 상태 (25·26·24번): 불러오는 중·실패(+다시 시도)·403
+  {
+    const page = await context.newPage();
+    let release = () => {};
+    await page.route(`**/api/admin/groups/${gid}/share`, async (r) => {
+      await new Promise((res) => (release = res));
+      await r.fulfill({ status: 500, json: { error: "x" } });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(DEV.baseUrl + page0);
+    const loading = await page.getByText("공유 화면을 불러오고 있어요", { exact: true }).locator("visible=true").first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(loading, `${tagOf(1440, "불러오는 중")}: 로더 문구가 안 보임`);
+    await inspect(page, tagOf(1440, "불러오는 중"), 1440, { focus: false });
+    release();
+    const failed = await page.getByText("공유 화면을 불러오지 못했어요").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(failed, `${tagOf(1440, "실패")}: 실패 안내가 안 보임`);
+    await page.unroute(`**/api/admin/groups/${gid}/share`);
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => r.fulfill({ json: { name: "검수 모임", share: SH.locked, summary: null } }));
+    await page.getByRole("button", { name: "다시 시도" }).click();
+    const back = await page.getByText("아직 공유할 수 없어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(back, `${tagOf(1440, "다시 시도")}: 눌러도 공유 화면이 안 나옴`);
+    await page.close();
+  }
+  {
+    const page = await context.newPage();
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => r.fulfill({ status: 403, json: { error: "forbidden" } }));
+    await page.goto(DEV.baseUrl + page0);
+    const shown = await page.getByText("관리자 화면은 볼 수 없어요").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(shown, `${tagOf(1440, "403")}: 안내가 안 보임`);
+    await page.close();
+  }
+  {
+    // 캡처 받는 중: 이미지 자리만 기다림, [문구 복사]는 바로, [이미지 저장]은 꺼짐 → 받기 실패 → [다시 불러오기] → 이미지 (25번)
+    const page = await context.newPage();
+    let mode = "hold";
+    let release = () => {};
+    await page.addInitScript(okClipboard);
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => r.fulfill({ json: { name: "검수 모임", share: SH.ready, summary: SUMMARY } }));
+    await page.route(`**/api/admin/groups/${gid}/share/capture`, async (r) => {
+      if (mode === "hold") {
+        await new Promise((res) => (release = res));
+        return r.fulfill({ status: 500, json: { error: "x" } });
+      }
+      return r.fulfill({ status: 200, contentType: "image/png", body: png });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(DEV.baseUrl + page0);
+    const waiting = await page.getByText("이미지를 불러오고 있어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const saveOff = await page.getByRole("button", { name: "이미지 저장" }).isDisabled();
+    const copyOn = await page.getByRole("button", { name: "문구 복사" }).isEnabled();
+    check(waiting && saveOff && copyOn, `${tagOf(1440, "캡처 받는 중")}: 기다림 ${waiting}, 저장 꺼짐 ${saveOff}, 복사 켜짐 ${copyOn}`);
+    await inspect(page, tagOf(1440, "캡처 받는 중"), 1440, { focus: false });
+    release();
+    const failed = await page.getByText("이미지를 불러오지 못했어요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(failed, `${tagOf(1440, "캡처 실패")}: 안내가 안 보임`);
+    mode = "ok";
+    await page.getByRole("button", { name: "다시 불러오기" }).click();
+    const img = await page.locator('main img[alt="보낼 이미지"]').waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(img, `${tagOf(1440, "다시 불러오기")}: 이미지가 안 나옴`);
+    await page.close();
+  }
+  {
+    // [보냈어요] 저장 중: 버튼만 기다림(aria-disabled·포커스 유지) → 5xx 토스트 + 버튼 돌아옴·행동 표시 유지 (27번)
+    let release = () => {};
+    const page = await openShare(context, 1440, {
+      init: okClipboard,
+      done: undefined,
+    });
+    await page.unroute(`**/api/admin/groups/${gid}/share/done`);
+    await page.route(`**/api/admin/groups/${gid}/share/done`, async (r) => {
+      await new Promise((res) => (release = res));
+      await r.fulfill({ status: 500, json: { error: "x" } });
+    });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    const btn = confirmBtn(page);
+    await btn.focus();
+    await page.keyboard.press("Enter");
+    const busy = page.getByRole("button", { name: "완료로 표시하고 있어요" });
+    const s = await busy.waitFor({ timeout: 2000 }).then(() => busy.evaluate((el) => ({ aria: el.getAttribute("aria-disabled"), focused: document.activeElement === el })), () => null);
+    check(s?.aria === "true" && s.focused, `${tagOf(1440, "보냈어요 기다림")}: ${JSON.stringify(s)}`);
+    release();
+    const toast = await page.getByText("완료로 표시하지 못했어요. 다시 눌러 주세요.").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(toast && (await btn.isEnabled()), `${tagOf(1440, "보냈어요 실패")}: 토스트 ${toast}, 버튼 돌아옴·켜짐이어야 함`);
+    await page.close();
+  }
+  {
+    // 409: 상태를 다시 받아 그 화면으로 + 토스트
+    const page = await openShare(context, 1440, { init: okClipboard, done: { status: 409, json: { error: "share not open" } } });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    await page.unroute(`**/api/admin/groups/${gid}/share`);
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => r.fulfill({ json: { name: "검수 모임", share: SH.needs_import, summary: null } }));
+    await confirmBtn(page).click();
+    const changed = await page.getByText("PC에서 반영이 필요해요").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(changed && (await toastText(page)).includes("공유 상태가 바뀌었어요"), `${tagOf(1440, "보냈어요 409")}: 다시 받은 화면 ${changed}`);
+    await page.close();
+  }
+  {
+    // 403: 관리자 아님 화면
+    const page = await openShare(context, 1440, { init: okClipboard, done: { status: 403, json: { error: "forbidden" } } });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    await confirmBtn(page).click();
+    const shown = await page.getByText("관리자 화면은 볼 수 없어요").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(shown, `${tagOf(1440, "보냈어요 403")}: 안내가 안 보임`);
+    await page.close();
+  }
+  {
+    // 인터넷 끊김: 요청 없이 토스트
+    const page = await openShare(context, 1440, { init: okClipboard });
+    await page.getByRole("button", { name: "문구 복사" }).click();
+    await page.evaluate(() => Object.defineProperty(window.navigator, "onLine", { get: () => false, configurable: true }));
+    await confirmBtn(page).click();
+    const toast = await page.getByText("인터넷에 연결되어 있지 않아요. 연결되면 다시 눌러 주세요.").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(toast && page.posts === 0, `${tagOf(1440, "보냈어요 끊김")}: 토스트 ${toast}, 요청 ${page.posts}번`);
+    await page.close();
+  }
+  {
+    // 폰 공유창 취소: 행동으로 치지 않고 토스트도 없음 / 그 밖의 실패: 오류 토스트 (28번)
+    const touch = await browser.newContext(useWebkit ? devices["iPhone 13"] : devices["Pixel 7"]);
+    touch._mobile = true;
+    await touch.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.adminPassword }, headers: { Origin: DEV.baseUrl } });
+    for (const [name, err, toastWant] of [
+      ["취소", "AbortError", null],
+      ["실패", "NotAllowedError", "공유창을 열지 못했어요. 다시 눌러 주세요."],
+    ]) {
+      const page = await openShare(touch, 390, {
+        init: `(() => {
+          Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.resolve() }, configurable: true });
+          navigator.canShare = () => true;
+          navigator.share = () => Promise.reject(new DOMException("x", "${err}"));
+        })()`,
+      });
+      await page.getByRole("button", { name: "문구 복사하고 이미지 공유하기" }).click();
+      await page.waitForTimeout(300);
+      const t = await toastText(page);
+      const off = await confirmBtn(page).isDisabled();
+      check(off && (toastWant ? t.includes(toastWant) : t.trim() === ""), `[${engine} 폰] S8 공유창 ${name}: 보냈어요 꺼짐 ${off}, 토스트 "${t}"`);
+      await page.close();
+    }
+    await touch.close();
+  }
+  {
+    // 잠김 화면도 열리는 시각이 되면 한 번 다시 받는다 (S7 과 같은 규칙)
+    const page = await context.newPage();
+    let n = 0;
+    let opens = null;
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => {
+      n++;
+      opens ??= new Date(Date.now() + 2000).toISOString();
+      return r.fulfill({ json: { name: "검수 모임", share: { ...SH.locked, opens_at: opens }, summary: null } });
+    });
+    await page.goto(DEV.baseUrl + page0);
+    await page.getByText("아직 공유할 수 없어요").waitFor({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+    const before = n;
+    await page.waitForTimeout(3000);
+    check(n === before + 1, `${tagOf(1440, "잠김 다시 받기")}: 열리기 전 ${before}번, 열린 뒤 ${n}번`);
+    await page.close();
+  }
+  {
+    // 다시 받기가 실패해도 보이던 화면은 그대로 (처음 불러오기 실패만 실패 화면)
+    const page = await context.newPage();
+    let n = 0;
+    let opens = null;
+    await page.route(`**/api/admin/groups/${gid}/share`, (r) => {
+      n++;
+      opens ??= new Date(Date.now() + 2000).toISOString();
+      return Date.now() < Date.parse(opens)
+        ? r.fulfill({ json: { name: "검수 모임", share: { ...SH.locked, opens_at: opens }, summary: null } })
+        : r.fulfill({ status: 500, json: { error: "x" } });
+    });
+    await page.goto(DEV.baseUrl + page0);
+    await page.getByText("아직 공유할 수 없어요").waitFor({ timeout: 5000 }).catch(() => {});
+    const first = n;
+    await page.waitForTimeout(4500);
+    const kept = await page.getByText("아직 공유할 수 없어요").isVisible();
+    const failed = await page.getByText("공유 화면을 불러오지 못했어요").count();
+    check(n >= first + 1 && kept && failed === 0, `${tagOf(1440, "다시 받기 실패")}: 처음 ${first}번, 뒤 ${n}번, 화면 유지 ${kept}, 실패 화면 ${failed}`);
+    await page.close();
+  }
+}
+
+// 15) S9 캡처 전용 화면
+if (paths.includes("/capture")) {
+  const avatar = `data:image/png;base64,${readFileSync("public/icon-192.png").toString("base64")}`;
+  const fixtures = [
+    ["말일 반영", "../design/mockup/src/fixtures/bundles/capture-1130.json"],
+    ["긴 이름·큰 금액", "../design/mockup/src/fixtures/bundles/stress.json"],
+    ["다음 달 반영", "../contracts/examples/bundle.example.json"],
+    ["SCM", "../design/mockup/src/fixtures/bundles/scm.json"],
+  ];
+  const num = (n) => n.toLocaleString("ko-KR");
+  for (const [name, file] of fixtures) {
+    const bundle = JSON.parse(readFileSync(file, "utf8"));
+    const s = bundle.summary;
+    const avatars = Object.fromEntries(bundle.members.filter((m) => m.has_avatar).map((m) => [m.id, avatar]));
+    const tag = `[${engine}] S9 ${name}`;
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    const api = [];
+    page.on("request", (q) => new URL(q.url()).pathname.startsWith("/api/") && api.push(q.url()));
+    await page.setViewportSize({ width: 1300, height: 1500 });
+    await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), { bundle, avatars });
+    await page.goto(DEV.baseUrl + "/capture");
+    const ready = await page.locator('main[data-capture-ready="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    check(ready, `${tag}: 준비 표시(data-capture-ready)가 안 생김`);
+    if (!ready) {
+      await page.close();
+      continue;
+    }
+    const m = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const box = main.getBoundingClientRect();
+      const outside = [...main.querySelectorAll("*")]
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5))
+        .map(({ el }) => `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 12)}"`);
+      const clipped = [...main.querySelectorAll("[data-fit]")].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent.trim());
+      const bottom = Math.max(...[...main.querySelectorAll("*")].map((el) => el.getBoundingClientRect().bottom));
+      return {
+        w: box.width,
+        // main 은 max-height 라 높이는 1440 을 못 넘는다. 넘친 내용(scrollHeight·자식 아래 끝)으로 본다
+        h: Math.max(main.scrollHeight, bottom - box.top),
+        month: main.dataset.captureMonth,
+        outside,
+        clipped,
+        tiles: [...main.querySelectorAll("dd")].map((d) => d.textContent.replace(/원$/, "").trim()),
+        unpaidLine: main.querySelector('[aria-label="미납 현황"]')?.textContent.trim() ?? "",
+        unpaidCells: [...main.querySelectorAll("tbody td")].filter((td) => td.textContent.trim() === "미납").length,
+        target: [...main.querySelectorAll("tr.sl-cap-target")].map((tr) => tr.querySelector("th")?.textContent.trim()),
+        controls: main.querySelectorAll("a[href], button, input, select").length,
+        imgs: [...main.querySelectorAll("img")].filter((i) => !i.complete || i.naturalWidth === 0).length,
+      };
+    });
+    check(m.w === 1200 && m.h <= 1440, `${tag}: 크기 ${m.w}×${m.h} (폭 1200, 높이 1440 이하여야 함)`);
+    check(m.outside.length === 0, `${tag}: 1200px 밖 요소 ${m.outside.slice(0, 3).join(", ")}`);
+    check(m.clipped.length === 0, `${tag}: 잘린 숫자 ${m.clipped.slice(0, 3).join(", ")}`);
+    check(m.month === s.month, `${tag}: 정산 달 표시 ${m.month}, 묶음 ${s.month}`);
+    const want = [`+${num(s.income)}`, `−${num(s.expense)}`, num(s.balance)];
+    check(JSON.stringify(m.tiles) === JSON.stringify(want), `${tag}: 요약 ${m.tiles.join(" / ")}, 묶음 ${want.join(" / ")}`);
+    const line = s.unpaid.length ? `미납 ${s.unpaid.length}명 · ${s.unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(", ")}` : "미납 없음 — 모두 냈어요";
+    check(m.unpaidLine === line, `${tag}: 미납 줄 "${m.unpaidLine}", 묶음 "${line}"`);
+    const year = s.month.slice(0, 4);
+    const cells = s.unpaid.reduce((n, u) => n + u.months.filter((mo) => mo.startsWith(year)).length, 0);
+    check(m.unpaidCells === cells, `${tag}: 미납 칸 ${m.unpaidCells}개, summary.unpaid 그해 달 ${cells}개`);
+    check(m.target.length === 1 && m.target[0] === `${Number(s.month.slice(5))}월`, `${tag}: 정산 달 줄 ${m.target.join(",")}`);
+    check(m.controls === 0, `${tag}: 버튼·링크 ${m.controls}개 (없어야 함)`);
+    check(m.imgs === 0, `${tag}: 안 그려진 아바타 ${m.imgs}개`);
+    check(api.length === 0, `${tag}: API 요청 ${api.length}번 (넣은 데이터만 써야 함)`);
+    await inspect(page, tag, 1440, { focus: false });
+    check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  for (const [name, payload] of [
+    ["넣은 값 없음", undefined],
+    ["규격 1", { bundle: { ...JSON.parse(readFileSync("../contracts/examples/bundle.example.json", "utf8")), schema_version: 1 }, avatars: {} }],
+  ]) {
+    const page = await context.newPage();
+    if (payload) await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), payload);
+    await page.goto(DEV.baseUrl + "/capture");
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => ({ ready: document.querySelector("main")?.dataset.captureReady, error: document.querySelector("main")?.dataset.captureError }));
+    check(st.ready === "false" && st.error === "no-data", `[${engine}] S9 ${name}: ${JSON.stringify(st)} (준비 표시가 없어야 함)`);
     await page.close();
   }
 }

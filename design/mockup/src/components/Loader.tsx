@@ -64,8 +64,8 @@ export function useLoadStage(onTimeout?: () => void, hold = false): LoadStage {
   return stage
 }
 
-/** 화면 가운데 로더 카드 (골격 위에 떠 있어요). inline = 목록 페이지 견본용 */
-export function LoadingCard({ stage, inline = false }: { stage: LoadStage; inline?: boolean }) {
+/** 화면 가운데 로더 카드 (골격 위에 떠 있어요). inline = 목록 페이지 견본용, message = 관리자 화면처럼 장부가 아닐 때 문구 */
+export function LoadingCard({ stage, inline = false, message }: { stage: LoadStage; inline?: boolean; message?: string }) {
   const s = useCopy().states
   return (
     <div className={inline ? 'flex' : 'pointer-events-none fixed inset-0 z-20 flex items-center justify-center px-(--sl-pad-page)'}>
@@ -77,7 +77,7 @@ export function LoadingCard({ stage, inline = false }: { stage: LoadStage; inlin
         }`}
       >
         <LogoSpinner />
-        <p className="text-card">{stage === 'slow' ? s.slowTitle : s.loading}</p>
+        <p className="text-card">{stage === 'slow' ? s.slowTitle : (message ?? s.loading)}</p>
         {stage === 'slow' && <p className="max-w-60 text-caption text-fg-muted">{s.slowBody}</p>}
       </div>
     </div>

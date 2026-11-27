@@ -1,5 +1,6 @@
 // 그룹 데이터 읽기·쓰기 규칙 (routes 는 storage 를 직접 건드리지 않는다).
 
+import type { ShareReply } from "../../shared/api";
 import type { Env } from "../env";
 import { type Blob, ledgerStore } from "../storage/ledgerStore";
 import { hashPassword, MAX_PASSWORD_LENGTH } from "./auth";
@@ -30,11 +31,11 @@ export const groupData = {
 };
 
 export const share = {
-  async state(env: Env, id: string, now: Date): Promise<{ share: ShareState; summary: string | null }> {
+  async state(env: Env, id: string, now: Date): Promise<ShareReply> {
     const [bundle, record] = await Promise.all([ledgerStore.bundle(env.LEDGER, id), ledgerStore.share(env.LEDGER, id)]);
     const s = shareState(bundle, record, now);
     const open = s.state === "ready" || s.state === "done";
-    return { share: s, summary: open ? (bundle?.summary?.text ?? null) : null };
+    return { name: bundle?.group.name ?? null, share: s, summary: open ? (bundle?.summary?.text ?? null) : null };
   },
 
   /** 전송 가능·완료 상태에서만 캡처를 내준다 (말일 전에는 관리자에게도 안 보임). */
