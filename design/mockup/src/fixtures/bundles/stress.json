@@ -1,5 +1,5 @@
 {
- "schema_version": 1,
+ "schema_version": 2,
  "generated_at": "2026-11-30T21:10:00",
  "group": {
   "id": "badminton",
@@ -645,7 +645,7 @@
      "amount": 100000
     },
     "2025-03": {
-     "date": "2025-03-09",
+     "date": null,
      "amount": 125000
     },
     "2025-04": {
@@ -1276,10 +1276,10 @@
   },
   {
    "seq": 7,
-   "date": "2025-02-21",
+   "date": null,
    "kind": "지출",
    "category": "물품",
-   "detail": "모임 다과",
+   "detail": "모임 다과 (예전 장부, 날짜 없음)",
    "amount": 92500,
    "balance": 1988781
   },
@@ -1556,7 +1556,7 @@
   {
    "seq": 38,
    "date": "2025-10-26",
-   "kind": "지출",
+   "kind": null,
    "category": "기타",
    "detail": "가을 운동회 대관",
    "amount": 300000,
@@ -2040,12 +2040,20 @@
    {
     "member_id": "m03",
     "name": "회원3",
-    "months": 2
+    "months": [
+     "2026-10",
+     "2026-11"
+    ]
    },
    {
     "member_id": "m12",
     "name": "회원12",
-    "months": 4
+    "months": [
+     "2026-08",
+     "2026-09",
+     "2026-10",
+     "2026-11"
+    ]
    }
   ],
   "exported_at": "2026-11-30T21:00:00",

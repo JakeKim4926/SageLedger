@@ -39,11 +39,13 @@ export function cellTone(cell: Cell, isMe: boolean): string {
 
 export function cellLabel(member: Member, month: string, cell: Cell, unpaid: string, waiting: string): string {
   const m = `${Number(month.slice(5))}월`
+  // 읽기 문구: 입금일이 없으면 날짜 자리를 빼요 ("회원1 2월 입금" — 칸에 보이는 "입금" 을 겹쳐 읽지 않게)
+  const date = cell.date ? `${md(cell.date)} ` : ''
   switch (cell.kind) {
     case 'paid':
-      return `${member.name} ${m} ${when(cell)} 입금`
+      return `${member.name} ${m} ${date}입금`
     case 'paid-diff':
-      return `${member.name} ${m} ${when(cell)} ${num(cell.amount)}원 입금`
+      return `${member.name} ${m} ${date}${num(cell.amount)}원 입금`
     case 'unpaid':
       return `${member.name} ${m} ${unpaid}`
     case 'na':

@@ -2,6 +2,8 @@ import baseJson from './bundles/base.json'
 import captureJson from './bundles/capture-1130.json'
 import scmJson from './bundles/scm.json'
 import stressJson from './bundles/stress.json'
+import freshJson from './bundles/fresh.json'
+import nodueJson from './bundles/nodue.json'
 import exampleJson from './contract/bundle.example.json'
 import type { Bundle, MockData } from './types'
 
@@ -12,6 +14,9 @@ import type { Bundle, MockData } from './types'
  * - stress: 긴 모임 이름 + 큰 금액 (월회비 10만 원, 연 합계 7자리, 잔액 8자리)
  * - example: contracts/examples/bundle.example.json 그대로 (규격 확인용)
  * - scm: base 와 같은 장부에 모임 이름만 다른 것 (관리자 대시보드에 모임이 여럿 보이게)
+ * - fresh: 막 시작한 모임 (입출금·통계·회칙 없음) / nodue: 그달 회비를 낼 회원이 0명
+ *
+ * 기준일("이번 달")은 브라우저 시각이 아니라 묶음의 generated_at 이 속한 날이에요 (spec 4.2).
  */
 
 /** 사진 아바타 자리 — 실제 사람이 아닌 회색 실루엣 그림 (실제로는 API에서 받아요) */
@@ -27,17 +32,19 @@ function avatarsOf(b: Bundle): Record<string, string> {
   return out
 }
 
-function mock(id: string, json: unknown, today: string): MockData {
+function mock(id: string, json: unknown): MockData {
   const bundle = json as Bundle
-  return { id, bundle, today, avatars: avatarsOf(bundle) }
+  return { id, bundle, today: bundle.generated_at.slice(0, 10), avatars: avatarsOf(bundle) }
 }
 
 export const fixtures = {
-  base: mock('base', baseJson, '2026-11-26'),
-  capture: mock('capture', captureJson, '2026-11-30'),
-  stress: mock('stress', stressJson, '2026-11-30'),
-  example: mock('example', exampleJson, '2026-11-26'),
-  scm: mock('scm', scmJson, '2026-11-26'),
+  base: mock('base', baseJson),
+  capture: mock('capture', captureJson),
+  stress: mock('stress', stressJson),
+  example: mock('example', exampleJson),
+  scm: mock('scm', scmJson),
+  fresh: mock('fresh', freshJson),
+  nodue: mock('nodue', nodueJson),
 }
 
 export type FixtureId = keyof typeof fixtures

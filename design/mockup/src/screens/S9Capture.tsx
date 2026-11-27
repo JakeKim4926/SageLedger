@@ -57,7 +57,7 @@ export function S9Capture({ data }: { data: MockData }) {
   const target = s?.month ?? data.today.slice(0, 7)
   const year = Number(target.slice(0, 4))
   const unpaid = s?.unpaid ?? []
-  const g = yearGrid(b, year, { today: data.today, unpaidThrough: target })
+  const g = yearGrid(b, year, { today: data.today, unpaid })
   const feeOf = (m: (typeof g.members)[number]) => {
     const f = feeAt(m, target)
     return f === null ? '–' : manwon(f)
@@ -107,7 +107,7 @@ export function S9Capture({ data }: { data: MockData }) {
         <Icon name={unpaid.length ? 'alert' : 'check'} size={48} className={unpaid.length ? 'shrink-0 text-warn' : 'shrink-0 text-gold'} />
         <p className="text-cap-unpaid">
           <span className={`font-bold ${unpaid.length ? 'text-warn' : ''}`}>{unpaid.length ? c.capture.unpaidTitle(unpaid.length) : c.capture.none}</span>
-          {unpaid.length > 0 && <span className="font-semibold"> · {unpaid.map((u) => `${u.name} ${u.months}개월`).join(', ')}</span>}
+          {unpaid.length > 0 && <span className="font-semibold"> · {unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(', ')}</span>}
         </p>
       </section>
 

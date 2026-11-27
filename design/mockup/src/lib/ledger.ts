@@ -43,12 +43,14 @@ export function membersOfYear(b: Bundle, year: number): Member[] {
 
 /**
  * 칸 모양 정하기.
- * - 화면(S3): 미납 = 묶음의 unpaid[].months 에 있는 달 (PC 판정)
- * - 월말 캡처(S9): unpaidThrough = summary.month — 정산 달까지 빈 칸을 미납으로 (summary.unpaid 개수와 같아요)
+ * - 화면(S3): 미납 = 묶음의 unpaid[].months 에 있는 달 (PC 판정, 기준일 전 달까지)
+ * - 월말 캡처(S9): unpaid = summary.unpaid — 정산 달까지 포함한 미납 달 목록 (규격 2, PC 판정)
+ * 어느 쪽이든 웹은 빈 칸을 미납으로 판정하지 않고 목록에 있는 달만 미납으로 그려요.
  */
 export interface CellRule {
   today: string
-  unpaidThrough?: YM
+  /** 미납 달 목록. 없으면 묶음의 unpaid */
+  unpaid?: { member_id: string; months: YM[] }[]
 }
 
 export function cellOf(b: Bundle, m: Member, month: YM, rule: CellRule): Cell {
@@ -59,9 +61,7 @@ export function cellOf(b: Bundle, m: Member, month: YM, rule: CellRule): Cell {
     const diff = d.amount !== null && fee !== null && d.amount !== fee
     return { kind: diff ? 'paid-diff' : 'paid', date: d.date, amount: d.amount ?? 0 }
   }
-  const unpaid = rule.unpaidThrough
-    ? month <= rule.unpaidThrough && month >= b.dues.months.first
-    : (b.unpaid.find((u) => u.member_id === m.id)?.months.includes(month) ?? false)
+  const unpaid = (rule.unpaid ?? b.unpaid).find((u) => u.member_id === m.id)?.months.includes(month) ?? false
   if (unpaid) return { kind: 'unpaid', date: null, amount: 0 }
   const cur = currentMonth(rule.today)
   if (month === cur) return { kind: 'waiting', date: null, amount: 0 }
@@ -101,3 +101,12 @@ export function rulesPreview(md: string): string {
     .find((l) => l && !l.startsWith('#'))
   return (line ?? '').replace(/^([-*>]|\d+\.)\s*/, '')
 }
+
+/**
+ * 금액 표시 종류: 수입 +골드, 그 밖은 −차콜.
+ * PC 는 "수입"이 아닌 줄을 모두 빼요 (엑셀 =IF(구분="수입", +, −)). 구분이 빈 줄도 잔액이 줄어 있어서 지출처럼 보여요.
+ */
+export const amountKind = (kind: string | null): 'income' | 'expense' => (kind === '수입' ? 'income' : 'expense')
+
+/** 분류 칩·합계용 분류. PC 처럼 분류가 빈 줄은 "기타"로 묶어요 (화면의 분류 칸은 "–" 그대로) */
+export const categoryOf = (category: string | null): string => category || '기타'

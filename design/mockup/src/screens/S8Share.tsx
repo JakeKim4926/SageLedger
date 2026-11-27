@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { AdminShell } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { EmptyState, Notice, Toast } from '../components/Feedback'
+import { BusyLabel, CheckSpinner } from '../components/Loader'
 import { Icon } from '../components/Icon'
 import { Section } from '../components/Section'
 import { ShareButton } from '../components/ShareButton'
@@ -9,7 +10,7 @@ import { fixtures } from '../fixtures'
 import { dashboardRows, groupFixture } from '../fixtures/admin'
 import { useCanHover, useCopy } from '../lib/direction'
 import { kstMdHm, monthName } from '../lib/format'
-import { hrefFor, navigate, useParam } from '../lib/url'
+import { hrefFor, navigate, setParams, useParam } from '../lib/url'
 
 /**
  * S8 공유 미리보기 (A2·A3). 서버가 '전송 가능'·'완료'일 때만 요약 문구와 캡처를 내줘요 (spec 4.4).
@@ -22,6 +23,10 @@ import { hrefFor, navigate, useParam } from '../lib/url'
  * - capture=none: 전송 가능인데 캡처가 아직 없음 → 점선 자리 + 공유 막기 (정상 운영에선 캡처가 묶음보다 먼저 올라와 생기지 않음)
  * - files=no: 폰인데 이미지 파일 공유가 안 되는 브라우저 (navigator.canShare({ files }) === false) → PC 순서로
  * - clipboard=fail: 복사 실패 → 문구를 전체 선택해 두고 안내. 실패한 복사는 행동으로 치지 않아요
+ * - capture=slow|fail: 캡처 이미지를 받는 중(이미지 자리만 기다림 표시, [문구 복사]는 바로 가능) / 받기 실패([다시 불러오기])
+ * - done=fail|conflict|expired|forbidden: [보냈어요] 저장 실패 — 5xx 토스트 / 409(잠김·반영 필요로 바뀜) 상태 다시 받기 + 토스트 /
+ *   401 → S1 "다시 로그인해 주세요" / 403 → 관리자 아님 화면. 인터넷이 끊겨 있으면 요청 없이 토스트
+ * - share=cancel|fail: 폰 공유창을 닫음(AbortError) → 행동으로 치지 않고 토스트도 없음 / 그 밖의 공유 실패 → 오류 토스트
  */
 export function S8Share() {
   const c = useCopy()
@@ -32,6 +37,8 @@ export function S8Share() {
   const [captureParam] = useParam('capture', '')
   const [filesParam] = useParam('files', '')
   const [clipboardParam] = useParam('clipboard', '')
+  const [doneParam] = useParam('done', '')
+  const [shareParam] = useParam('share', '')
   const noCapture = captureParam === 'none'
   const device = deviceParam === 'phone' || deviceParam === 'pc' ? deviceParam : canHover ? 'pc' : 'phone'
   // 폰이라도 파일 공유가 안 되면 PC 와 같은 [이미지 저장] + [문구 복사]
@@ -44,7 +51,16 @@ export function S8Share() {
   const [doneAt, setDoneAt] = useState(row?.share.done_at ?? null)
   const [didAct, setDidAct] = useState<string[]>([])
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  // 캡처 이미지는 공유 상태와 따로 받아요 (시안: slow 는 2초 뒤 도착, fail 은 실패에서 시작)
+  const [capture, setCapture] = useState<'loading' | 'ready' | 'failed'>(captureParam === 'slow' ? 'loading' : captureParam === 'fail' ? 'failed' : 'ready')
+  const imageReady = !noCapture && capture === 'ready'
+  const [marking, setMarking] = useState(false)
   const textBox = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (capture !== 'loading') return
+    const t = window.setTimeout(() => setCapture('ready'), captureParam === 'slow' ? 2000 : 1500)
+    return () => window.clearTimeout(t)
+  }, [capture, captureParam])
   useEffect(() => {
     if (!toast) return
     const t = window.setTimeout(() => setToast(null), 2400)
@@ -86,6 +102,31 @@ export function S8Share() {
       return false
     }
   }
+  /**
+   * [보냈어요] → POST …/share/done. 기다리는 동안 버튼만 바뀌어요 (busy: 포커스 유지).
+   * 실패해도 이미 한 저장·복사 표시는 그대로 둬서 바로 다시 누를 수 있어요.
+   */
+  const markDone = () => {
+    if (marking) return
+    if (!navigator.onLine) return setToast({ message: f.markOffline, tone: 'error' })
+    setMarking(true)
+    window.setTimeout(() => {
+      setMarking(false)
+      if (doneParam === 'expired') return navigate('login', { state: 'expired' })
+      if (doneParam === 'forbidden') return setParams({ state: 'forbidden' }, 'replace')
+      if (doneParam === 'fail') return setToast({ message: f.markFailed, tone: 'error' })
+      if (doneParam === 'conflict') {
+        // 409: 그새 잠김·반영 필요로 바뀜 → 상태를 한 번 다시 받아 그 화면으로 (시안: 반영 필요)
+        setState('needs_import')
+        setDidAct([])
+        return setToast({ message: f.markChanged, tone: 'error' })
+      }
+      setDoneAt(new Date().toISOString())
+      setState('done')
+      setDidAct([])
+      setToast({ message: f.marked, tone: 'success' })
+    }, 1200)
+  }
 
   return (
     <AdminShell>
@@ -122,6 +163,17 @@ export function S8Share() {
                   <p className="text-card">{f.noCaptureTitle}</p>
                   <p className="text-body text-fg-muted">{f.noCaptureBody}</p>
                 </div>
+              ) : capture === 'loading' ? (
+                <div role="status" className="flex aspect-[1200/1270] max-h-96 w-full items-center justify-center gap-2 rounded-md border border-line text-body text-fg-muted">
+                  <CheckSpinner size={18} />
+                  {f.captureLoading}
+                </div>
+              ) : capture === 'failed' ? (
+                <div className="flex aspect-[1200/1270] max-h-96 w-full flex-col items-center justify-center gap-3 rounded-md border border-line px-6 text-center">
+                  <Icon name="alert" size={32} className="text-fg-subtle" />
+                  <p className="text-card">{f.captureFailed}</p>
+                  <Button onClick={() => setCapture('loading')}>{f.captureRetry}</Button>
+                </div>
               ) : (
                 <>
                   <CapturePreview fixture={fx!} label={f.image} />
@@ -157,9 +209,13 @@ export function S8Share() {
                             variant="primary"
                             icon="share"
                             className="w-full"
-                            disabled={noCapture}
+                            disabled={!imageReady}
                             onClick={async () => {
                               const ok = await copyText()
+                              // 실제: try { await navigator.share({ files }) } catch (e) { AbortError 면 조용히 끝, 그 밖은 오류 토스트 }
+                              // 공유창을 닫았으면 이미지를 안 보냈을 수 있어서 행동으로 치지 않아요 (문구는 복사됐더라도)
+                              if (shareParam === 'cancel') return
+                              if (shareParam === 'fail') return setToast({ message: f.shareFailed, tone: 'error' })
                               // 이미지 공유는 했으니 행동으로 쳐요. 복사만 실패했으면 직접 복사하라고 안내
                               setDidAct((d) => (d.includes('share') ? d : [...d, 'share']))
                               if (ok) setToast({ message: `${f.copied} · ${f.shared}`, tone: 'success' })
@@ -176,7 +232,7 @@ export function S8Share() {
                     ) : (
                       <>
                         <Step n={1} done={didAct.includes('save')}>
-                          <Button icon="download" className="w-full" disabled={noCapture} onClick={() => act('save', f.saved)}>
+                          <Button icon="download" className="w-full" disabled={!imageReady} onClick={() => act('save', f.saved)}>
                             {f.pcSave}
                           </Button>
                         </Step>
@@ -201,18 +257,17 @@ export function S8Share() {
                   </ol>
                   <div className="flex flex-col gap-2 border-t border-line pt-(--sl-gap-block)">
                     <p className="text-card">{f.confirmQ}</p>
-                    <Button
-                      variant="primary"
-                      icon="check"
-                      disabled={didAct.length === 0 || noCapture}
-                      onClick={() => {
-                        setDoneAt(new Date().toISOString())
-                        setState('done')
-                        setDidAct([])
-                        setToast({ message: f.marked, tone: 'success' })
-                      }}
-                    >
-                      {f.confirm}
+                    <Button variant="primary" disabled={didAct.length === 0 || noCapture} busy={marking} onClick={markDone}>
+                      <BusyLabel
+                        idle={
+                          <>
+                            <Icon name="check" size={18} />
+                            {f.confirm}
+                          </>
+                        }
+                        busy={f.marking}
+                        isBusy={marking}
+                      />
                     </Button>
                     <p className="text-caption text-fg-muted">{f.confirmHint}</p>
                   </div>

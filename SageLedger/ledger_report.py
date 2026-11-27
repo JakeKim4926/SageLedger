@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Optional
 
 from .ledger import (
-    SCHEMA_VERSION,
     due_at,
     is_member_in,
     running_balances,
@@ -22,6 +21,10 @@ from .ledger import (
     ym_of,
     ym_range,
 )
+
+# 웹 업로드 묶음 규격 버전 (contracts/bundle.schema.json). ledger.json 의 SCHEMA_VERSION 과 따로 올린다.
+# 2: summary.unpaid[].months 가 개수 → 미납 달 목록 (S9 캡처 표의 정산 달 미납 칸, 2026-11-27)
+BUNDLE_SCHEMA_VERSION = 2
 
 BUNDLE_SCHEMA = Path(__file__).resolve().parents[1] / "contracts" / "bundle.schema.json"
 
@@ -71,9 +74,9 @@ def month_summary(ledger: dict) -> Optional[dict]:
     balance = _balance_at_end_of(ledger, month)
 
     names = {m["id"]: m["name"] for m in ledger["members"]}
-    unpaid = [{"member_id": mid, "name": names[mid], "months": len(months)}
+    unpaid = [{"member_id": mid, "name": names[mid], "months": months}
               for mid, months in unpaid_months(ledger, month).items()]
-    unpaid_text = ", ".join(f"{u['name']} {u['months']}개월" for u in unpaid) or "없음"
+    unpaid_text = ", ".join(f"{u['name']} {len(u['months'])}개월" for u in unpaid) or "없음"
     m = int(month[5:])
     text = (
         f"📢 {ledger['group']['name']} {m}월 장부 정리 완료됐어요!\n\n"
@@ -180,7 +183,7 @@ def build_bundle(ledger: dict, rules_md: str, as_of: datetime,
     imports = ledger.get("imports") or []
     last_import = imports[-1] if imports else None
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": BUNDLE_SCHEMA_VERSION,
         "generated_at": as_of.isoformat(timespec="seconds"),
         "group": {"id": ledger["group"]["id"], "name": ledger["group"]["name"]},
         "members": [{"id": m["id"], "name": m["name"], "joined": m.get("joined"),

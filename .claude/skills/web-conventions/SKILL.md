@@ -29,7 +29,7 @@ web/
       main.tsx
       app/               #   라우팅, 레이아웃(PC 상단 메뉴·모바일 하단 탭), 인증 가드
       pages/             #   화면 하나 = 파일 하나 (S1~S9). 조립만
-      features/          #   기능 단위: auth, deposits, cashbook, stats, rules, share, admin
+      features/          #   기능 단위: auth, home(S2 요약), deposits, cashbook, stats, rules, share, admin
         <기능>/
           components/
           hooks/
@@ -76,9 +76,10 @@ server:  routes → services → storage → shared
 - **"이번 달"은 묶음의 `generated_at` 기준** (spec 4.2 화면의 기준일). 화면에서 `new Date()` 로 이번 달을 정하지 않는다.
 - 표시 규칙(칸 상태 판정, 금액·날짜 포맷, 공유 버튼 상태 문구)은 컴포넌트에 쓰지 말고 `features/<기능>/<기능>.ts` 나 `shared` 의 순수 함수로 빼고 테스트한다.
 - 아이콘·로고의 `size` 숫자(16·18·20·24·48 등 시안 값)는 SVG 크기라 예외로 직접 쓴다.
+- Recharts 차트 모양 숫자(차트 높이, margin, 점 반지름, 선 굵기, 막대 최대 폭, 축 폭)도 Recharts 가 숫자를 받아서 예외로 직접 쓴다. 토큰이 있는 값(색, 글자 크기 `--text-caption`, 막대 끝 `--radius-mark`, `--sl-mark-stroke`)은 `features/stats/chartKit.ts` 가 CSS 변수에서 읽는다.
 - **스타일은 토큰만.** 색·글꼴·간격·모서리는 `styles/tokens.css` 와 Tailwind theme 에 있는 값만 쓴다. 컴포넌트에 hex·px 값을 직접 적지 않는다 (Tailwind 임의 값 `bg-[#...]` 금지).
 - 반응형: 같은 컴포넌트에서 Tailwind 반응형 클래스로 배치만 바꾼다. 모바일용·PC용 컴포넌트를 따로 복제하지 않는다 (바텀 시트 ↔ 대화 상자처럼 부품이 달라지는 경우만 예외).
-- 접근성: 클릭되는 것은 `<button>`·`<a href>`, 입력은 `<label>` 과 함께, 아이콘만 있는 버튼은 `aria-label`. `div` 에 `onClick` 을 달지 않는다.
+- 접근성: 클릭되는 것은 `<button>`·`<a href>`, 입력은 `<label>` 과 함께, 아이콘만 있는 버튼은 `aria-label`. `div` 에 `onClick` 을 달지 않는다. 예외: 차트 그림을 감싼 `div` 는 마우스·터치로 누르는 보조 동작만 하고 `aria-hidden` 으로 숨긴다 (Recharts `accessibilityLayer={false}`). 같은 곳으로 가는 링크와 "표로 보기"를 카드에 반드시 둔다.
 - 문구는 한국어, "~해요" 말투. 지금은 다국어를 하지 않으므로 문구를 별도 파일로 빼지 않는다.
 
 ## 서버 규칙
@@ -131,7 +132,7 @@ server:  routes → services → storage → shared
 0. 계획 승인: 조각을 시작하기 전에 만들 것을 사용자에게 보여 주고 승인받는다 (CLAUDE.md §1). **시안에 없는 상태**(로딩·오류·빈 데이터·세션 만료 등)는 Claude 가 정하지 않는다 — 목록을 만들어 사용자를 통해 Claude Design 에 요청하고, 시안에 들어온 뒤 구현한다.
 1. 읽기: `docs/spec.md` 해당 절 + 시안 화면(`design/mockup/src/screens/`) + 시안 검수(`design/mockup/scripts/qa.mjs`)의 그 화면 항목
 2. 구현: 표시 규칙 순수 함수와 Vitest → `components/ui` → `features` → `pages`
-3. 자동 검사: `npm run check` → 개발 서버를 띄운 상태에서 `npm run qa -- --login=<그룹ID|admin> <화면 경로…>` (경로는 앞의 / 없이, 예: `deposits`). 검사 항목은 `scripts/qa.mjs` 머리말이 기준이다.
+3. 자동 검사: `npm run check` → 개발 서버를 띄운 상태에서 `npm run qa -- --login=<그룹ID|admin> <화면 경로…>` (경로는 앞의 / 없이, 예: `g/fit/deposits`. 화면 주소는 spec 6장). 검사 항목은 `scripts/qa.mjs` 머리말이 기준이다.
    - **화면 값 = 묶음 값** 대조를 그 화면 조각에서 `qa.mjs` 에 추가한다 (시안 qa 의 같은 화면 항목을 옮긴다. 예: S3 미납 칸 수 = `unpaid[].months`, S2 잔액 = 마지막 `cashbook` 잔액).
    - S9 캡처는 고정 1200px 화면이라 폭별 검사 대신 캡처 검사(준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음)를 S9 조각에서 `qa.mjs` 에 추가한다. `/capture` 는 로그인 없이 열리는 정적 화면이다 (spec 7.2).
    - W8 엑셀: 만든 파일을 다시 읽어 두 시트의 행 수·합계가 묶음과 같은지 Vitest 로 확인하고, 사용자가 엑셀로 한 번 열어 본다. ExcelJS 는 동적 import (첫 화면 용량).
@@ -142,7 +143,8 @@ server:  routes → services → storage → shared
 
 1. `reviewer` 전체 체크리스트로 `develop...HEAD` 검토
 2. `npm run qa -- --webkit ...` (WebKit + iPhone 에뮬레이션) 한 번
-3. 사용자에게 합칠 내용과 화면을 보여 주고 확인받은 뒤 합친다. 배포는 `deploy` 스킬 (main 에 push 하는 것도 배포 승인을 받은 뒤에만).
+3. `npm run build && npm run qa:csp` — 빌드한 화면에 보안 헤더가 붙고 S1~S6 에 CSP 위반이 없는지 (개발 서버는 `public/_headers` 를 적용하지 않아 `npm run qa` 로는 못 본다). 화면을 더하면 `scripts/qa-csp.mjs` 의 화면 목록에도 넣는다
+4. 사용자에게 합칠 내용과 화면을 보여 주고 확인받은 뒤 합친다. 배포는 `deploy` 스킬 (main 에 push 하는 것도 배포 승인을 받은 뒤에만).
 
 공유 버튼 4상태처럼 서버 시각으로 정해지는 상태는 Vitest(`test/shareState.test.ts`)로 확인하고, 화면은 그 시각의 상태 하나만 본다.
 

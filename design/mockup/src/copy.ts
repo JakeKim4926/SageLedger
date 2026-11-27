@@ -16,7 +16,10 @@ export interface Copy {
   unpaidNoneTitle: string
   unpaidNoneBody: string
   unpaidMore: string
-  progressTitle: string
+  progressTitle: (month: string) => string
+  progressNoDue: string
+  progressEmpty: string
+  recentEmpty: string
   progressText: (paid: number, total: number) => string
   recentTitle: string
   seeAll: string
@@ -59,6 +62,13 @@ export interface Copy {
     noBundle: string
     noBundleBody: string
     toDashboard: string
+    /** 화면 전체 상태 (S7) */
+    loading: string
+    errorTitle: string
+    emptyTitle: string
+    emptyBody: string
+    forbiddenTitle: string
+    forbiddenBody: string
   }
   shareFlow: {
     title: (month: string) => string
@@ -87,6 +97,17 @@ export interface Copy {
     noCaptureBody: string
     phoneNoFilesGuide: string
     copyFailed: string
+    /** 화면 전체 상태·캡처 받기·[보냈어요] 저장·공유창 (S8) */
+    loading: string
+    errorTitle: string
+    captureLoading: string
+    captureFailed: string
+    captureRetry: string
+    marking: string
+    markOffline: string
+    markFailed: string
+    markChanged: string
+    shareFailed: string
   }
   login: {
     lead: string
@@ -106,11 +127,15 @@ export interface Copy {
   /** 화면 전체 상태 (4단계 요청): 불러오는 중·실패·권한 없음·없는 주소·장부 없음 */
   states: {
     loading: string
+    slowTitle: string
+    slowBody: string
     offlineTitle: string
     offlineBody: string
     errorTitle: string
     errorBody: string
     retry: string
+    retrying: string
+    retryFailed: string
     forbiddenTitle: string
     forbiddenBody: string
     otherPassword: string
@@ -126,7 +151,13 @@ export interface Copy {
     month: string
     prev: string
     next: string
-    all: string
+    period: string
+    periods: { month: string; year: string; all: string }
+    yearLabel: string
+    yearEnd: (month: string) => string
+    emptyYear: (year: string) => string
+    undated: string
+    undatedNote: (n: number) => string
     allCategories: string
     category: string
     cols: { seq: string; date: string; kind: string; category: string; detail: string; amount: string; balance: string }
@@ -170,6 +201,8 @@ export interface Copy {
     seeMonth: (m: string) => string
     seeDeposits: (m: string) => string
     table: string
+    /** 펼친 표 스크롤 영역 이름 (화면 읽기) */
+    tableRegion: (title: string) => string
     empty: string
     emptyExpense: string
     cols: { month: string; monthNum: string; category: string; paid: string; due: string; rate: string; count: string }
@@ -192,7 +225,10 @@ const a: Copy = {
   unpaidNoneTitle: '미납 없음',
   unpaidNoneBody: '지난달까지 모두 냈어요',
   unpaidMore: '입금 표에서 보기',
-  progressTitle: '이번 달 회비',
+  progressTitle: (m) => `${m} 회비`,
+  progressNoDue: '이번 달은 회비를 낼 회원이 없어요',
+  progressEmpty: '아직 회비 기록이 없어요',
+  recentEmpty: '아직 입출금 내역이 없어요',
   progressText: (p, t) => `${t}명 중 ${p}명이 냈어요`,
   recentTitle: '최근 입출금',
   seeAll: '전체 보기',
@@ -241,6 +277,12 @@ const a: Copy = {
     noBundle: '아직 올린 장부가 없어요',
     noBundleBody: 'PC에서 이 모임 장부를 처음 올리면 여기에 보여요.',
     toDashboard: '관리자 대시보드',
+    loading: '대시보드를 불러오고 있어요',
+    errorTitle: '대시보드를 불러오지 못했어요',
+    emptyTitle: '아직 등록된 모임이 없어요',
+    emptyBody: 'PC 프로그램에서 모임을 추가하면 여기에 보여요.',
+    forbiddenTitle: '관리자 화면은 볼 수 없어요',
+    forbiddenBody: '지금 로그인한 비밀번호로는 모임 장부만 볼 수 있어요.',
   },
   shareFlow: {
     title: (m) => `${m} 정산 공유`,
@@ -269,6 +311,16 @@ const a: Copy = {
     noCaptureBody: 'PC에서 반영하면 함께 만들어져요.',
     phoneNoFilesGuide: '이미지를 저장한 다음, 카톡 단톡방에서 사진으로 보내고 문구를 붙여넣어 주세요.',
     copyFailed: '복사하지 못했어요. 문구를 길게 눌러 직접 복사해 주세요.',
+    loading: '공유 화면을 불러오고 있어요',
+    errorTitle: '공유 화면을 불러오지 못했어요',
+    captureLoading: '이미지를 불러오고 있어요',
+    captureFailed: '이미지를 불러오지 못했어요',
+    captureRetry: '다시 불러오기',
+    marking: '완료로 표시하고 있어요',
+    markOffline: '인터넷에 연결되어 있지 않아요. 연결되면 다시 눌러 주세요.',
+    markFailed: '완료로 표시하지 못했어요. 다시 눌러 주세요.',
+    markChanged: '공유 상태가 바뀌었어요. 화면을 새로 불러왔어요.',
+    shareFailed: '공유창을 열지 못했어요. 다시 눌러 주세요.',
   },
   login: {
     lead: '모임에서 받은 비밀번호를 넣어 주세요',
@@ -286,12 +338,16 @@ const a: Copy = {
     netBody: '연결 상태를 확인하고 다시 눌러 주세요.',
   },
   states: {
-    loading: '불러오고 있어요',
+    loading: '장부를 불러오고 있어요',
+    slowTitle: '조금 더 걸리고 있어요',
+    slowBody: '인터넷이 느리면 시간이 더 걸려요.',
     offlineTitle: '인터넷에 연결되어 있지 않아요',
     offlineBody: '연결되면 다시 시도해 주세요.',
     errorTitle: '장부를 불러오지 못했어요',
     errorBody: '잠시 뒤 다시 시도해 주세요.',
     retry: '다시 시도',
+    retrying: '다시 불러오고 있어요',
+    retryFailed: '아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.',
     forbiddenTitle: '이 모임 장부는 볼 수 없어요',
     forbiddenBody: '지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요.',
     otherPassword: '다른 비밀번호로 들어가기',
@@ -307,7 +363,13 @@ const a: Copy = {
     month: '달 고르기',
     prev: '이전 달',
     next: '다음 달',
-    all: '전체 기간',
+    period: '보기 범위',
+    periods: { month: '한 달', year: '한 해', all: '전체' },
+    yearLabel: '연도',
+    yearEnd: (m) => `${m} 말 잔액`,
+    emptyYear: (y) => `${y}년에는 입출금이 없어요`,
+    undated: '날짜 없음',
+    undatedNote: (n) => `날짜가 없는 거래 ${n}건은 전체 기간에서 볼 수 있어요`,
     allCategories: '전체',
     category: '분류',
     cols: { seq: '순번', date: '날짜', kind: '구분', category: '분류', detail: '세부 내역', amount: '금액', balance: '잔액' },
@@ -351,6 +413,7 @@ const a: Copy = {
     seeMonth: (m) => `${m} 입출금 보기`,
     seeDeposits: (m) => `${m} 입금 표 보기`,
     table: '표로 보기',
+    tableRegion: (t) => `${t} 표`,
     empty: '이 기간에는 기록이 없어요',
     emptyExpense: '이 기간에는 지출이 없어요',
     cols: { month: '달', monthNum: '월', category: '분류', paid: '낸 회원', due: '내야 할 회원', rate: '납부율', count: '회원 수' },
@@ -376,7 +439,7 @@ const b: Copy = {
   unpaidNoneTitle: '미납 없음',
   unpaidNoneBody: '지난달 기준',
   unpaidMore: '입금 표',
-  progressTitle: '이번 달 납부',
+  progressTitle: (m) => `${m} 납부`,
   progressText: (p, t) => `${p} / ${t}명`,
   recentTitle: '최근 입출금',
   rulesTitle: '회칙·공지',

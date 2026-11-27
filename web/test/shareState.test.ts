@@ -48,6 +48,16 @@ describe("shareState", () => {
     expect(s.next_opens_at).toBe(shareOpensAt("2026-11").toISOString());
   });
 
+  it("지난달 전송 가능·반영 필요도 이번 달이 열리는 시각을 준다 (그 시각에 화면이 다시 받게), 이번 달은 null", () => {
+    const at = kst("2026-11-20T12:00:00");
+    const next = shareOpensAt("2026-11").toISOString();
+    expect(shareState(bundle("2026-10", "2026-10-31T01:00:00"), null, at).next_opens_at).toBe(next); // 지난달 전송 가능
+    expect(shareState(bundle("2026-10", "2026-10-30T13:34:21"), null, at).next_opens_at).toBe(next); // 지난달 반영 필요
+    expect(shareState(bundle("2026-09", "2026-09-30T09:00:00"), null, at).next_opens_at).toBe(next); // 두 달 전 묶음
+    expect(shareState(null, null, at).next_opens_at).toBeNull(); // 이번 달 잠김
+    expect(shareState(bundle("2026-11", "2026-11-30T09:00:00"), null, kst("2026-11-30T10:00:00")).next_opens_at).toBeNull(); // 이번 달 전송 가능
+  });
+
   it("말일 00:00 KST 경계 (UTC 로는 전날 15:00)", () => {
     expect(shareOpensAt("2026-11").toISOString()).toBe("2026-11-29T15:00:00.000Z");
     const b = bundle("2026-11", "2026-11-30T00:00:00");

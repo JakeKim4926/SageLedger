@@ -1,5 +1,5 @@
 /**
- * 웹 업로드 묶음 (contracts/bundle.schema.json, schema_version 1) 의 TypeScript 모양.
+ * 웹 업로드 묶음 (contracts/bundle.schema.json, schema_version 2) 의 TypeScript 모양.
  * PC가 계산해서 올리고, 웹은 그리기만 해요 (spec 2.3).
  * 규격이 바뀌면 이 파일과 fixtures/bundles/*.json 을 같이 고쳐요.
  */
@@ -53,8 +53,8 @@ export interface Summary {
   income: number
   expense: number
   balance: number
-  /** 대상 월까지 포함한 미납 개월 수 */
-  unpaid: { member_id: string; name: string; months: number }[]
+  /** 대상 월까지 포함한 미납 달 목록 (규격 2. S9 캡처 표가 이 달들을 미납 칸으로 그려요) */
+  unpaid: { member_id: string; name: string; months: YM[] }[]
   exported_at: string | null
   text: string
 }
@@ -72,7 +72,7 @@ export interface MonthlyStat {
 }
 
 export interface Bundle {
-  schema_version: 1
+  schema_version: 2
   generated_at: string
   group: { id: string; name: string }
   members: Member[]
@@ -95,11 +95,11 @@ export interface Bundle {
   last_import: { exported_at: string | null; last_tx: string; bank_balance: number | null } | null
 }
 
-/** 시안 전용: 묶음 + 보는 날짜 + 사진 자리 (실제 서비스에서는 기준일 = 오늘, 사진 = API) */
+/** 시안 전용: 묶음 + 보는 날짜 + 사진 자리 (기준일 = generated_at, 사진은 실제로는 API) */
 export interface MockData {
   id: string
   bundle: Bundle
-  /** 기준일 YYYY-MM-DD */
+  /** 기준일 YYYY-MM-DD = generated_at 의 날짜 (spec 4.2: "이번 달"은 브라우저 시각이 아니라 묶음 기준) */
   today: string
   avatars: Record<string, string>
 }

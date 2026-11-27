@@ -86,7 +86,7 @@ src/
 
 ## 가짜 데이터 — 업로드 묶음 규격 그대로
 
-시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 1 + `review_count`)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요. 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
+시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 2: `summary.unpaid[].months` 가 미납 달 목록)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요 (미납 칸도 빈칸을 판정하지 않고 S3 는 `unpaid[].months`, S9 는 `summary.unpaid[].months` 목록의 달만 그려요). 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
 - 규격(`contracts/`)은 시안 쪽에서 고치지 않아요. 바꿀 게 생기면 요청으로 남겨요.
 
 | `?fixture=` | 파일 | 내용 |
@@ -95,8 +95,11 @@ src/
 | (캡처 기본) | `src/fixtures/bundles/capture-1130.json` | 11/30 월말 정산. 회원3·12가 11/28·29에 2만 원씩 냄 → "마지막으로 기입된 달의 다음 달부터" 규칙대로 9월·7월이 채워짐. `summary` 미납 = 회원3 2개월, 회원12 4개월 |
 | `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리, 긴 세부 내역, `review_count` 3 |
 | `scm` | `src/fixtures/bundles/scm.json` | `base` 와 같은 장부에 모임 이름만 SCM (대시보드에 모임이 여럿 보이게) |
+| `fresh` | `src/fixtures/bundles/fresh.json` | 막 시작한 모임: 회원만 있고 입출금·통계·회칙 없음 |
+| `nodue` | `src/fixtures/bundles/nodue.json` | 그달 회비를 낼 회원이 0명 (모두 다음 달 가입) |
 | `example` | `src/fixtures/contract/bundle.example.json` | `develop` 의 `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월, 3개월뿐이라 S5 작년은 빈 상태) |
 
+- 기준일("이번 달")은 묶음의 `generated_at` 이 속한 날이에요 (spec 4.2). 브라우저 시각은 쓰지 않아요.
 - 타입: `src/fixtures/types.ts` (규격과 같은 모양). 규격이 바뀌면 이 파일과 JSON 을 같이 고쳐요.
 - 관리자 대시보드 응답(`src/fixtures/admin.ts`)은 `develop` 의 `DashboardRow`·`ShareState` 모양 그대로예요. 공유 상태는 서버가 판단하는 값이라, 네 가지가 한 화면에 보이도록 모임마다 정해 뒀어요.
 - 사진 아바타: `has_avatar` 인 회원에게 회색 실루엣 그림을 넣어요. 실제로는 `/api/groups/:id/avatars/:memberId` 에서 받아요.
