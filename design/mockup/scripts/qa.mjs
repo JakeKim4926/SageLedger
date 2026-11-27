@@ -22,7 +22,7 @@
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
- *  13) 4단계 요청 상태: 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
+ *  13) 4단계 요청 상태: 말풍선(터치 탭 열고 닫기·마우스 올림), 입금일 없는 칸 읽기 문구, 회원별 보기 미납 = 그해, 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
  *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
@@ -128,7 +128,8 @@ async function open(browser, q, viewport, extra = {}) {
   const page = await browser.newPage({ viewport, ...extra })
   await page.goto(`${BASE}?${q}`)
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(200)
+  // 불러오는 중 화면은 로더가 0.3초 뒤 서서히 나타나요. 나타나는 중간에 재면 대비가 낮게 나와서 다 나타난 뒤에 봐요
+  await page.waitForTimeout(q.includes('state=loading') ? 700 : 200)
   return page
 }
 
@@ -495,6 +496,45 @@ async function run(engineName, browser, mobileDevice) {
         : (await rp.getByText('아직 불러오지 못했어요').count()) === 1 && (await rp.getByRole('button', { name: '다시 시도' }).isEnabled())
       check(busy && Math.abs(w1 - w0) < 1 && after, `[${engineName}] 다시 시도 ${q}: 기다림 ${busy}, 폭 ${w0}→${w1}, 결과 ${after}`)
       await rp.close()
+    }
+    // 말풍선: 터치는 누를 때마다 열고 닫기, 마우스는 올리면 열림
+    {
+      const tctx = await browser.newContext({ ...(mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) })
+      const tp = await tctx.newPage()
+      await tp.goto(`${BASE}?screen=deposits&me=none`)
+      await tp.evaluate(() => document.fonts.ready)
+      const head = tp.locator('thead button').first()
+      await head.tap()
+      await tp.waitForTimeout(300)
+      const openAfterTap = await tp.getByRole('tooltip').count()
+      await head.tap()
+      await tp.waitForTimeout(300)
+      const closedAfterSecond = await tp.getByRole('tooltip').count()
+      check(openAfterTap === 1 && closedAfterSecond === 0, `[${engineName}] 말풍선 터치: 첫 탭 ${openAfterTap}, 두 번째 탭 ${closedAfterSecond}`)
+      await tctx.close()
+      const mp = await open(browser, 'screen=deposits&me=none', { width: 1440, height: 900 })
+      await mp.locator('thead button').first().hover()
+      await mp.waitForTimeout(150)
+      const hovered = await mp.getByRole('tooltip').count()
+      await mp.locator('thead button').first().click()
+      await mp.waitForTimeout(150)
+      const afterClick = await mp.getByRole('tooltip').count()
+      check(hovered === 1 && afterClick === 1, `[${engineName}] 말풍선 마우스: 올림 ${hovered}, 클릭 뒤 ${afterClick}`)
+      await mp.close()
+    }
+    // 입금일 없는 기록 읽기 문구, 회원별 보기 미납 개월 = 그해
+    {
+      const sp2 = await open(browser, 'screen=deposits&view=members&year=2025&me=none&fixture=stress', { width: 390, height: 844 })
+      const label = await sp2.locator('[aria-label^="회원6 3월"]').first().getAttribute('aria-label')
+      check(label === '회원6 3월 125,000원 입금', `[${engineName}] 입금일 없는 칸 읽기 문구: "${label}"`)
+      await sp2.close()
+      for (const [y, want] of [['2025', 0], ['2026', 2]]) {
+        const mp2 = await open(browser, `screen=deposits&view=members&year=${y}&me=none`, { width: 390, height: 844 })
+        const n = await mp2.locator('main li').filter({ hasText: /미납 \d+개월/ }).count()
+        const cells = await mp2.locator('main li [aria-label$="미납"]').count()
+        check(n === want, `[${engineName}] 회원별 보기 ${y}: 미납 표시 회원 ${n} ≠ ${want} (빨간 칸 ${cells})`)
+        await mp2.close()
+      }
     }
     const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
     const next = await ap.locator('main ul > li', { hasText: '전송 완료' }).innerText()
