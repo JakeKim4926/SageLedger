@@ -39,7 +39,6 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { DEV } from "./dev-constants.mjs";
-import { readBundle } from "./fixture-bundle.mjs";
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -1865,7 +1864,7 @@ if (paths.includes("/capture")) {
   ];
   const num = (n) => n.toLocaleString("ko-KR");
   for (const [name, file] of fixtures) {
-    const bundle = readBundle(file);
+    const bundle = JSON.parse(readFileSync(file, "utf8"));
     const s = bundle.summary;
     const avatars = Object.fromEntries(bundle.members.filter((m) => m.has_avatar).map((m) => [m.id, avatar]));
     const tag = `[${engine}] S9 ${name}`;
@@ -1929,7 +1928,7 @@ if (paths.includes("/capture")) {
   }
   for (const [name, payload] of [
     ["넣은 값 없음", undefined],
-    ["규격 1", { bundle: { ...readBundle("../contracts/examples/bundle.example.json"), schema_version: 1 }, avatars: {} }],
+    ["규격 1", { bundle: { ...JSON.parse(readFileSync("../contracts/examples/bundle.example.json", "utf8")), schema_version: 1 }, avatars: {} }],
   ]) {
     const page = await context.newPage();
     if (payload) await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), payload);

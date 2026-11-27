@@ -9,7 +9,6 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { DEV } from "./dev-constants.mjs";
-import { readBundle } from "./fixture-bundle.mjs";
 
 const PORT = 4173;
 const base = `http://localhost:${PORT}`;
@@ -104,7 +103,7 @@ try {
   {
     const page = await browser.newPage();
     watch(page, "S9 /capture");
-    const bundle = readBundle("../design/mockup/src/fixtures/bundles/capture-1130.json");
+    const bundle = JSON.parse(readFileSync("../design/mockup/src/fixtures/bundles/capture-1130.json", "utf8"));
     const pic = `data:image/png;base64,${png.toString("base64")}`;
     const avatars = Object.fromEntries(bundle.members.filter((m) => m.has_avatar).map((m) => [m.id, pic]));
     await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), { bundle, avatars });
