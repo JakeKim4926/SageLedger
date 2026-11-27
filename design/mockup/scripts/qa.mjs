@@ -22,6 +22,8 @@
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
+ *  13) 4단계 요청 상태: 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
+ *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -68,6 +70,20 @@ const SCREENS = [
   ['S8 다시 보내기', 'screen=share&group=badminton&device=pc'],
   ['S8 반영 필요', 'screen=share&group=test'],
   ['관리자 모임 홈', 'screen=home&fixture=capture&admin=1&me=none'],
+  ['불러오는 중 S2', 'screen=home&state=loading'],
+  ['불러오는 중 S3', 'screen=deposits&state=loading'],
+  ['불러오는 중 S4', 'screen=ledger&state=loading'],
+  ['불러오는 중 S5', 'screen=stats&state=loading'],
+  ['불러오는 중 S6', 'screen=rules&state=loading'],
+  ['불러오기 실패', 'screen=home&state=error'],
+  ['인터넷 끊김', 'screen=ledger&state=offline'],
+  ['다른 모임 403', 'screen=home&state=forbidden'],
+  ['장부 없음', 'screen=home&state=nodata'],
+  ['없는 주소 404', 'screen=nope'],
+  ['S1 로그인 풀림', 'screen=login&state=expired'],
+  ['S1 연결 오류', 'screen=login&state=neterror'],
+  ['S8 캡처 없음', 'screen=share&group=fit&device=pc&capture=none'],
+  ['S8 폰 파일 공유 불가', 'screen=share&group=fit&device=phone&files=no'],
   ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
 /** 폰 가로 화면에서도 볼 화면 */
@@ -401,12 +417,13 @@ async function run(engineName, browser, mobileDevice) {
     check(txt.trim() === bundles.capture.summary.text.trim(), `[${engineName}] S8: 보낼 문구가 summary.text 와 다름`)
     const confirm = sp.getByRole('button', { name: '보냈어요' })
     const disabledBefore = await confirm.isDisabled()
-    await sp.getByRole('button', { name: '문구 복사' }).click()
+    // 클립보드 권한과 상관없게 [이미지 저장]으로 (복사 실패 흐름은 13번에서 따로 봐요)
+    await sp.getByRole('button', { name: '이미지 저장' }).click()
     const enabledAfter = await confirm.waitFor({ state: 'visible' }).then(() => sp.waitForFunction(() => ![...document.querySelectorAll('button')].find((b) => b.textContent?.includes('보냈어요'))?.disabled, null, { timeout: 2000 })).then(() => true, () => false)
     await confirm.click()
     await sp.waitForTimeout(200)
     const doneShown = await sp.getByText('전송 완료').count()
-    check(disabledBefore && enabledAfter && doneShown > 0, `[${engineName}] S8 흐름: 처음 비활성 ${disabledBefore}, 복사 후 활성 ${enabledAfter}, 완료 표시 ${doneShown}`)
+    check(disabledBefore && enabledAfter && doneShown > 0, `[${engineName}] S8 흐름: 처음 비활성 ${disabledBefore}, 저장 후 활성 ${enabledAfter}, 완료 표시 ${doneShown}`)
     await sp.close()
   }
 
@@ -424,6 +441,49 @@ async function run(engineName, browser, mobileDevice) {
     const bad = res.filter(([, st]) => st !== 200)
     check(links.length === 4 && bad.length === 0, `[${engineName}] 아이콘: 링크 ${links.length}개, 안 열림 ${bad.map(([h]) => h).join(', ')}`)
     await ip.close()
+  }
+
+  // 13: 4단계 요청 상태
+  {
+    for (const [q, want] of [['screen=home&me=none', '엑셀 파일을 받았어요'], ['screen=home&me=none&excel=fail', '엑셀을 만들지 못했어요']]) {
+      const ep = await open(browser, q, { width: 1440, height: 900 })
+      const btn = ep.locator('header button', { hasText: '엑셀' })
+      const w0 = (await btn.boundingBox()).width
+      await btn.click()
+      const making = (await btn.innerText()).includes('만드는 중') && (await btn.isDisabled())
+      const w1 = (await btn.boundingBox()).width
+      const toast = await ep.getByRole('status').filter({ hasText: want }).waitFor({ timeout: 4000 }).then(() => true, () => false)
+      check(making && Math.abs(w1 - w0) < 1 && toast, `[${engineName}] 엑셀 ${q}: 만드는 중 ${making}, 폭 ${w0}→${w1}, 토스트 "${want}" ${toast}`)
+      await ep.close()
+    }
+    const cp = await open(browser, 'screen=share&group=fit&device=pc&clipboard=fail', { width: 1440, height: 900 })
+    await cp.getByRole('button', { name: '문구 복사' }).click()
+    const failToast = await cp.getByText('복사하지 못했어요').waitFor({ timeout: 2000 }).then(() => true, () => false)
+    const selected = await cp.evaluate(() => (window.getSelection()?.toString() ?? '').includes('장부 정리'))
+    const stillOff = await cp.getByRole('button', { name: '보냈어요' }).isDisabled()
+    check(failToast && selected && stillOff, `[${engineName}] S8 복사 실패: 안내 ${failToast}, 문구 선택 ${selected}, [보냈어요] 비활성 ${stillOff}`)
+    await cp.close()
+    const np = await open(browser, 'screen=share&group=fit&device=pc&capture=none', { width: 1440, height: 900 })
+    const offs = await np.evaluate(() => ['이미지 저장', '문구 복사', '보냈어요'].map((t) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(t))?.disabled))
+    check(offs.every(Boolean) && (await np.getByText('아직 캡처 이미지가 없어요').count()) === 1, `[${engineName}] S8 캡처 없음: 버튼 비활성 ${offs}`)
+    await np.close()
+    const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
+    const next = await ap.locator('main ul > li', { hasText: '전송 완료' }).innerText()
+    check(/12월 정산까지\s*D-\d+ \d\d:\d\d:\d\d/.test(next), `[${engineName}] S7 다음 달 카운트다운 없음`)
+    await ap.close()
+    for (const [q, text] of [
+      ['screen=home&state=error', '장부를 불러오지 못했어요'],
+      ['screen=ledger&state=offline', '인터넷에 연결되어 있지 않아요'],
+      ['screen=home&state=forbidden', '이 모임 장부는 볼 수 없어요'],
+      ['screen=home&state=nodata', '아직 올라온 장부가 없어요'],
+      ['screen=nope', '없는 화면이에요'],
+      ['screen=login&state=expired', '다시 로그인해 주세요'],
+      ['screen=login&state=neterror', '지금은 확인할 수 없어요'],
+    ]) {
+      const sp = await open(browser, q, { width: 390, height: 844 })
+      check((await sp.getByText(text).count()) > 0, `[${engineName}] ${q}: "${text}" 없음`)
+      await sp.close()
+    }
   }
 
   // 7: iOS 위험 지점 (폰 에뮬레이션)

@@ -10,7 +10,7 @@ Bash 는 `git diff`, `git log`, 테스트 실행(`uv run pytest`, `npm test` 등
 ## 먼저 읽을 것
 - `docs/spec.md` — 기능명세. 특히 2장(데이터), 4.4(월말 정산·공유 상태), 5장(보안), 7장(기술 스택·API)
 - `CLAUDE.md` — 행동 규칙과 프로젝트 규칙
-- 검토 대상 변경: 지시받은 범위, 없으면 `git diff main...HEAD` 와 작업 트리 변경
+- 검토 대상 변경: 지시받은 범위, 없으면 `git diff develop...HEAD` 와 작업 트리 변경 (작업 브랜치 → develop → main 흐름)
 
 ## 체크리스트
 
@@ -47,6 +47,14 @@ Bash 는 `git diff`, `git log`, 테스트 실행(`uv run pytest`, `npm test` 등
 ### 5. 변경 범위 (CLAUDE.md)
 - 요청과 상관없는 리팩터링·서식 변경·기능 추가가 없는가
 - 새로 만든 것이 기존 패턴(파일 위치, 명명, 테스트 방식)을 따르는가
+
+### 6. 웹 화면 (`web/src/client/`, ESLint 가 못 잡는 것)
+- 웹에서 계산하지 않는가: 미납 판정·잔액·회비 나누기·월 요약을 화면이 다시 만들지 않고 묶음 값(`unpaid`, `cashbook[].balance`, `summary`, `stats`)을 그대로 쓰는가. 허용: 표시용 합계, 포맷, 정렬·필터
+- `features/A` 가 `features/B` 를 import 하지 않는가 (ESLint 가 못 막는 의존 방향)
+- 색·글꼴·간격·모서리가 토큰(`styles/tokens.css`, Tailwind theme)으로만 쓰였는가 (hex·px 직접 값, `bg-[#...]` 같은 임의 값 없음)
+- localStorage 읽기·쓰기가 try/catch 로 감싸져 있고, 실패해도 화면이 그려지는가
+- 화면 문구·에러 표시·콘솔 로그에 다른 그룹 데이터나 비밀번호가 섞이지 않는가
+- 시안(`design/mockup`)의 가짜 데이터가 화면 코드에 들어가지 않았는가 (테스트 fixture 만)
 
 ## 보고 형식
 

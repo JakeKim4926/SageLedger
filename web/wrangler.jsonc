@@ -11,9 +11,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "assets": {
-    "directory": "./public",
+    // 화면 파일 위치는 Vite(@cloudflare/vite-plugin)가 빌드 결과로 정한다 (npm run build → dist/client).
     // API 만 Worker 를 먼저 거친다. 정적 파일 요청은 Worker 사용량에 잡히지 않는다.
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
+    // /deposits 같은 화면 주소는 index.html 로 (React Router 가 처리)
+    "not_found_handling": "single-page-application"
   },
   "kv_namespaces": [
     // `wrangler kv namespace create LEDGER` 로 만든 저장소 (로컬 dev·테스트는 Miniflare 가 따로 흉내 낸다)

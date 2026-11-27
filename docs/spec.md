@@ -265,6 +265,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | W7 | 회칙·공지 | `rules.md` 를 렌더링해서 표시 |
 | W8 | 엑셀 내려받기 | 브라우저에서 JSON으로 엑셀 생성 (ExcelJS). 시트: 개인 입금 내역, 입출금 내역. 기본 서식만 (머리 굵게, 금액 서식, 열 너비) |
 
+**화면의 기준일**: "이번 달"(대기 칸, W1 이번 달 수입·지출, 통계의 "올해" 등)은 묶음의 `generated_at` 이 속한 달이다. PC 가 미납을 판정한 기준일과 같아서, 반영이 늦어져도 화면과 PC 계산이 어긋나지 않는다. 브라우저 시각은 쓰지 않는다 (2026-11-27 확정). 예외: 공유 버튼 상태·카운트다운은 서버가 판단한다 (4.4).
+
 ### 4.3 관리자 전용
 
 | # | 기능 | 내용 |
@@ -409,6 +411,19 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 - 컬러는 화이트·아이보리·실버·골드·라이트 그레이 계열 안에서 디자이너가 고른다. 글꼴도 디자이너가 고른다 (한글, 무료 웹폰트, 가변 폰트 우선, 숫자 폭 고정 가능).
 - 디자인 결과물은 디자인 + 동작하는 시안(React + Tailwind CSS)까지. 실제 구현은 이 레포의 `web/` 에서 API와 함께 한다 (10장 4단계).
 
+화면 주소 (2026-11-27 결정)
+
+| 주소 | 화면 |
+|---|---|
+| `/` | S1. 이 기기에서 전에 로그인했으면 마지막으로 간 곳(그룹 또는 관리자)으로 바로 보낸다. 쿠키가 만료됐으면 그 화면이 401 을 받고 S1 로 돌아와 "다시 로그인해 주세요" 를 보여 준다 |
+| `/g/:id` | S2. 탭은 `/g/:id/deposits`(S3), `/g/:id/ledger`(S4), `/g/:id/stats`(S5), `/g/:id/rules`(S6) |
+| `/admin` | S7. 공유 미리보기는 `/admin/share/:id`(S8) |
+| `/capture` | S9 (7.2) |
+
+- "마지막으로 간 곳" 은 그룹 ID 또는 `admin` 만 localStorage 에 둔다 (그룹 ID 는 주소에도 보이는 값). 로그인 상태를 묻는 API 는 만들지 않는다.
+- 로그아웃하면 "마지막으로 간 곳" 을 지운다 (지우지 않으면 S1 → 그룹 화면 → 401 → "다시 로그인해 주세요" 로 잘못 안내된다).
+- 화면이 401 을 받으면 S1 로 `replace` 이동한다 (뒤로 가기로 401 화면을 오가지 않게). "다시 로그인해 주세요" 는 "마지막으로 간 곳" 이 있을 때만 띄운다 — 이 기기에서 처음 링크를 연 사람은 만료가 아니므로 기본 S1 을 본다.
+
 ---
 
 ## 7. 기술 스택
@@ -430,15 +445,17 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | | KV | 업로드 묶음, 캡처, 아바타, 공유 완료 표시, 비밀번호 해시 |
 | | Durable Objects (SQLite) | 로그인 차단 하나만 (동시 요청에도 정확히 세야 해서) |
 | | wrangler | 로컬 개발, 배포 |
-| **웹 화면** | React + TypeScript + Vite | S1~S9 |
-| | Tailwind CSS | 스타일, 반응형 배치 |
-| | Recharts | T2~T9 차트 |
+| **웹 화면** | React + TypeScript + Vite | S1~S9. `@cloudflare/vite-plugin` 으로 화면과 Worker 를 한 개발 서버에서 띄운다 |
+| | React Router | 화면 주소 (필터·기간을 URL 에 담음) |
+| | Tailwind CSS, Pretendard | 스타일, 반응형 배치, 글꼴 (npm, 가변 분할 woff2) |
+| | Recharts | T2·T3·T5·T7·T9 차트. T4·T6 가로 막대는 HTML (줄마다 이름·아바타·링크) |
 | | ExcelJS | W8 엑셀 내려받기 (브라우저에서 생성) |
 | | marked + DOMPurify | W7 회칙 렌더링, 위험한 HTML 제거 |
 | | tsc, ESLint, Vitest + `@cloudflare/vitest-plugin` | 타입·코드 검사, 실제 Workers 환경에서 API·인증·공유 상태 테스트 |
+| | Playwright(Node) + axe-core | 로컬 화면 검수 `npm run qa` (7.5) |
 | **공통** | JSON Schema (`contracts/`) | Python과 TypeScript가 같은 데이터 규격을 쓴다 |
 배포: 서비스 주소는 **`ledger.sageastro.co.kr`** (Worker 사용자 지정 도메인, `*.workers.dev` 주소는 끔).
-- 브랜치 흐름: 작업 브랜치 → `develop` → `main`. **`main` 에 push 하면** GitHub Actions(`.github/workflows/deploy-web.yml`)가 `web/` 검사(tsc·ESLint·Vitest)를 통과한 경우에만 `wrangler deploy` 한다. `web/`·`contracts/` 가 바뀐 push 에서만 돈다.
+- 브랜치 흐름: 작업 브랜치 → `develop` → `main`. **`main` 에 push 하면** GitHub Actions(`.github/workflows/deploy-web.yml`)가 `web/` 검사(tsc·ESLint·Vitest)를 통과한 경우에만 `wrangler deploy` 한다. `web/`·`contracts/` 가 바뀐 push 에서만 돈다. Actions 가 돌지 않을 때(2026-11 현재 GitHub 결제 문제로 막힘)는 `deploy` 스킬로 같은 `main` 커밋을 로컬에서 배포한다.
 - GitHub 저장소 Secrets: `CLOUDFLARE_API_TOKEN`(Workers 편집 권한), `CLOUDFLARE_ACCOUNT_ID`.
 - Worker 비밀값(`AUTH_SALT`, `ADMIN_HASH`, `SESSION_KEY`, `UPLOAD_TOKEN_HASH`)은 CI 에 두지 않고 Cloudflare 에 `wrangler secret put` 으로 한 번 넣는다.
 - 실제 데이터 회귀는 CI 에서 돌리지 않는다 (로컬 전용).
@@ -506,6 +523,7 @@ docs/spec.md
 | 실제 데이터 회귀 (로컬 전용) | 이전 결과와 똑같은지 하나만. 이전 전에는 엑셀 결과, 이전 후에는 직전 JSON 결과와 비교 | 규칙별 검사 (단위 테스트 몫) |
 | 규격 | 예시 묶음 하나가 `contracts/` 스키마를 통과하는지 | — |
 | 웹 (Vitest, Workers 환경) | 인증, 다른 그룹 차단(403), 로그인 차단, 공유 버튼 상태 전이, 금액·날짜 포맷 | 계산 |
+| 화면 검수 (로컬 개발 서버, `npm run qa`) | 폭별 가로 넘침, 터치 영역, 접근성(axe), 대비, 포커스, 콘솔 오류, 화면 값 = 묶음 값, S9 캡처 규격 | 운영 주소 대상 E2E (아래 줄) |
 | 배포 후 | 확인 목록을 손으로 한 번 (로그인 → 조회 → 다른 그룹 차단) | 브라우저 자동화 E2E 는 만들지 않음 |
 
 커밋 훅: 개인정보 검사 → Ruff·pytest → (`web/`·`contracts/` 가 바뀐 커밋만) `npm run check`. 실제 데이터 회귀는 계산 로직을 바꿨을 때 손으로 돌린다.
@@ -522,13 +540,16 @@ docs/spec.md
 | V4 | 이미지 + 문구 공유 | 안드로이드는 문구가 빠질 가능성이 높아 "문구 복사 + 이미지 공유" 방식으로 결정 (`spike/v4-share`) |
 | V5 | JSON 기준 계산 | fit·scm·nz 13개 케이스에서 현재 엑셀 결과와 완전히 일치 (`spike/v5-json`) |
 
-실제 배포에서 확인할 것
-- PBKDF2 반복 횟수가 무료 플랜 CPU 10ms 안에 들어오는지 (로컬 2만 회 약 3.5ms)
-- 무료 플랜에서 Durable Object(SQLite)를 쓸 수 있는지
-- `CF-Connecting-IP` 를 Cloudflare가 덮어쓰는지
-- 폰에서 Web Share로 카톡에 이미지가 원본 화질로 가는지
-- Playwright + Edge로 캡처 화면이 글꼴까지 제대로 찍히는지
-- 관리자 대시보드(그룹마다 묶음 전체를 읽음)가 CPU 10ms 안에 들어오는지 (실제 크기 묶음 3개 기준, 넘으면 대시보드용 요약 키를 따로 둔다)
+실제 배포에서 확인할 것 (확인하면 결과 칸을 고친다 — `deploy` 스킬)
+
+| 항목 | 결과 |
+|---|---|
+| PBKDF2 반복 횟수가 무료 플랜 CPU 10ms 안에 들어오는지 (로컬 2만 회 약 3.5ms) | 미확인 |
+| 무료 플랜에서 Durable Object(SQLite)를 쓸 수 있는지 | 미확인 |
+| `CF-Connecting-IP` 를 Cloudflare가 덮어쓰는지 | 미확인 |
+| 폰에서 Web Share로 카톡에 이미지가 원본 화질로 가는지 | 미확인 (5단계) |
+| Playwright + Edge로 캡처 화면이 글꼴까지 제대로 찍히는지 | 미확인 (S9·5단계) |
+| 관리자 대시보드(그룹마다 묶음 전체를 읽음)가 CPU 10ms 안에 들어오는지 (실제 크기 묶음 3개 기준, 넘으면 대시보드용 요약 키를 따로 둔다) | 미확인 |
 
 ---
 
