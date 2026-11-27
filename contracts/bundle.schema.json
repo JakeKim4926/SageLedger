@@ -8,7 +8,7 @@
   "required": ["schema_version", "generated_at", "group", "members", "dues", "cashbook",
                "unpaid", "summary", "stats", "rules", "review_count", "last_import"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "generated_at": {"type": "string", "description": "만든 시각 (KST, ISO)"},
     "group": {
       "type": "object", "additionalProperties": false, "required": ["id", "name"],
@@ -106,7 +106,7 @@
                 "type": "object", "additionalProperties": false,
                 "required": ["member_id", "name", "months"],
                 "properties": {"member_id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
-                               "months": {"type": "integer"}}
+                               "months": {"type": "array", "items": {"$ref": "#/$defs/ym"}, "minItems": 1}}
               }
             },
             "exported_at": {"type": ["string", "null"]},

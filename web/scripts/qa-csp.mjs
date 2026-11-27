@@ -1,7 +1,7 @@
 // 빌드한 화면의 보안 헤더·CSP 확인 (개발 서버는 public/_headers 를 적용하지 않아 npm run qa 로는 못 본다).
 //
 //   npm run dev                     (다른 창, npm run dev:seed 까지 — 로컬 KV 를 같이 쓴다)
-//   npm run build && npm run qa:csp vite preview 를 띄워 S1~S8 을 열고, 헤더가 있는지·콘솔에 CSP 위반이 없는지 본다
+//   npm run build && npm run qa:csp vite preview 를 띄워 S1~S9 를 열고, 헤더가 있는지·콘솔에 CSP 위반이 없는지 본다
 //
 // 화면을 새로 만들거나(W8 엑셀, S9 캡처) 라이브러리를 더했을 때, develop 에 합치기 전에 돌린다 (deploy 스킬).
 
@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { DEV } from "./dev-constants.mjs";
+import { readBundle } from "./fixture-bundle.mjs";
 
 const PORT = 4173;
 const base = `http://localhost:${PORT}`;
@@ -42,7 +43,7 @@ await new Promise((resolve, reject) => {
 
 try {
   // 헤더: 화면·SPA 주소·정적 파일
-  for (const path of ["/", "/g/fit/stats", "/favicon.svg"]) {
+  for (const path of ["/", "/g/fit/stats", "/capture", "/favicon.svg"]) {
     const h = (await fetch(base + path)).headers;
     const csp = h.get("content-security-policy") ?? "";
     check(csp.includes("frame-ancestors 'none'") && csp.includes("script-src 'self'"), `${path}: Content-Security-Policy 없음 또는 다름 (${csp})`);
@@ -97,6 +98,20 @@ try {
       const shown = await page.locator('img[alt="보낼 이미지"]').evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
       check(shown, `1440 ${path}: 캡처 미리보기(blob:)가 안 보임 (CSP img-src 확인)`);
     }
+    await page.close();
+  }
+  // S9 캡처: 로그인 없이, Playwright 가 넣은 묶음·data: 아바타로 그리고 준비 표시까지 (spec 7.2)
+  {
+    const page = await browser.newPage();
+    watch(page, "S9 /capture");
+    const bundle = readBundle("../design/mockup/src/fixtures/bundles/capture-1130.json");
+    const pic = `data:image/png;base64,${png.toString("base64")}`;
+    const avatars = Object.fromEntries(bundle.members.filter((m) => m.has_avatar).map((m) => [m.id, pic]));
+    await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), { bundle, avatars });
+    await page.goto(base + "/capture");
+    const ready = await page.locator('main[data-capture-ready="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    const imgs = await page.locator("main img").evaluateAll((l) => l.length > 0 && l.every((i) => i.complete && i.naturalWidth > 0));
+    check(ready && imgs, `S9 /capture: 준비 표시 ${ready}, 아바타(data:) 그려짐 ${imgs}`);
     await page.close();
   }
   await browser.close();

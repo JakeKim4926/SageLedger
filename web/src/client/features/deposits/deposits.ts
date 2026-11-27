@@ -17,6 +17,8 @@ export interface Cell {
 export interface CellRule {
   /** 화면의 이번 달 (generated_at 의 달) */
   thisMonth: YearMonth;
+  /** 미납 칸으로 그릴 PC 판정. 기본은 맨 위 unpaid (기준일 전 달까지), S9 캡처는 summary.unpaid (정산 달까지, spec 2.3) */
+  unpaid?: { member_id: string; months: YearMonth[] }[];
 }
 
 const ym = (year: number, month: number): YearMonth => `${year}-${String(month).padStart(2, "0")}`;
@@ -74,7 +76,7 @@ export function cellOf(b: Bundle, m: BundleMember, month: YearMonth, rule: CellR
     const diff = d.amount !== null && fee !== null && d.amount !== fee;
     return { kind: diff ? "paid-diff" : "paid", date: d.date, amount: d.amount ?? 0 };
   }
-  const unpaid = b.unpaid.find((u) => u.member_id === m.id)?.months.includes(month) ?? false;
+  const unpaid = (rule.unpaid ?? b.unpaid).find((u) => u.member_id === m.id)?.months.includes(month) ?? false;
   if (unpaid) return { kind: "unpaid", date: null, amount: 0 };
   if (month === rule.thisMonth) return { kind: "waiting", date: null, amount: 0 };
   return { kind: "future", date: null, amount: 0 };

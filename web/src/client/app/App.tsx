@@ -3,6 +3,7 @@ import { Route, Routes } from "react-router";
 import { RulesSkeleton } from "../features/rules/components/RulesSkeleton";
 import { StatsSkeleton } from "../features/stats/components/StatsSkeleton";
 import { AdminPage } from "../pages/AdminPage";
+import { CapturePage } from "../pages/CapturePage";
 import { DepositsPage } from "../pages/DepositsPage";
 import { LedgerPage } from "../pages/LedgerPage";
 import { HomePage } from "../pages/HomePage";
@@ -70,6 +71,7 @@ export function App() {
       </Route>
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/admin/share/:id" element={<SharePage />} />
+      <Route path="/capture" element={<CapturePage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

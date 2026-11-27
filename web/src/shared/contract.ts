@@ -1,7 +1,7 @@
 // 웹 업로드 묶음 타입. 기준: contracts/bundle.schema.json (바꿀 때는 contract-change 스킬).
 // test/contract.test.ts 가 contracts/examples/bundle.example.json 을 이 타입에 대입해 tsc 로 대조한다.
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type YearMonth = string; // "YYYY-MM"
 
@@ -50,7 +50,7 @@ export interface MonthSummary {
   income: number;
   expense: number;
   balance: number;
-  unpaid: { member_id: string; name: string; months: number }[];
+  unpaid: { member_id: string; name: string; months: YearMonth[] }[]; // 대상 월까지 포함한 미납 달 (4.4)
   exported_at: string | null;
   text: string;
 }

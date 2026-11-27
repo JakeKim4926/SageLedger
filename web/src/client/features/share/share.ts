@@ -33,3 +33,8 @@ export function planRefetch(shares: ShareState[], nowMs: number, retries: number
   const at = nextRefetchAt(shares, nowMs);
   return at === null ? null : { delayMs: Math.min(at - nowMs + 1000, 2 ** 31 - 1), retry: false };
 }
+
+/** S9 캡처 미납 줄: "회원3 2개월, 회원12 4개월" (개수는 PC 가 판정한 달 목록의 길이, spec 4.4 문구와 같은 순서) */
+export function captureUnpaidText(unpaid: { name: string; months: string[] }[]): string {
+  return unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(", ");
+}

@@ -5,6 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { DEV } from "./dev-constants.mjs";
+import { readBundle } from "./fixture-bundle.mjs";
 
 const base = process.argv[2] ?? DEV.baseUrl;
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) {
@@ -18,7 +19,7 @@ const avatarImg = readFileSync("public/icon-192.png");
 const captureImg = readFileSync("public/icon-512.png");
 
 for (const [id, { password, bundle }] of Object.entries(DEV.groups)) {
-  const text = readFileSync(bundle, "utf8");
+  const text = JSON.stringify(readBundle(bundle));
   const results = [
     await fetch(`${base}/api/pc/groups/${id}/password`, { method: "PUT", headers: json, body: JSON.stringify({ password }) }),
     await fetch(`${base}/api/pc/groups/${id}/capture`, { method: "PUT", headers: png, body: captureImg }), // 묶음보다 먼저 (spec 2.3)

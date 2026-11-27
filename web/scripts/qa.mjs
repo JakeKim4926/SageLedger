@@ -31,12 +31,15 @@
 //      누를 수 없음), 장부 없는 모임, [공유하기] → S8 주소, 카운트다운이 다 되면 한 번 다시 받아오기, 401 → S1.
 //  14) S8 (--login=admin 으로 admin/share/<그룹> 을 검사할 때): 공유 상태를 가로채 전송 가능(문구·이미지·크게 보기·[문구 복사] → [보냈어요] → 완료 표시),
 //      [이미지 저장] 내려받기, 복사 실패, 캡처 없음, 폰 공유(복사+공유창)·파일 공유 불가, 완료·다시 보내기, 잠김·반영 필요, 장부 없음, 401.
-// 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
+//  15) S9 (로그인 없이 capture 를 검사할 때): 가짜 묶음을 페이지에 넣어(spec 7.2) 준비 표시, 폭 1200·높이 1440 이하, 1200px 밖 요소 0,
+//      잘린 숫자 0, 요약·미납 줄 = summary, 미납 칸 수 = summary.unpaid[].months (말일 반영 포함), 정산 달 줄, 버튼·링크·API 요청 없음, 접근성·대비,
+//      넣은 값이 없거나 규격이 다르면 준비 표시 없음. 1~5(폭별 검사)는 하지 않는다 (고정 크기 화면).
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { DEV } from "./dev-constants.mjs";
+import { readBundle } from "./fixture-bundle.mjs";
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -202,7 +205,7 @@ async function inspect(page, tag, w, { focus }) {
   }
 }
 
-for (const path of paths) {
+for (const path of paths.filter((p) => p !== "/capture")) {
   for (const w of WIDTHS) {
     const page = await open(context, path, w);
     const tag = `[${engine} ${w}] ${path}`;
@@ -1847,6 +1850,93 @@ if (login === "admin" && paths.some((p) => p.startsWith("/admin/share/"))) {
     const kept = await page.getByText("아직 공유할 수 없어요").isVisible();
     const failed = await page.getByText("공유 화면을 불러오지 못했어요").count();
     check(n >= first + 1 && kept && failed === 0, `${tagOf(1440, "다시 받기 실패")}: 처음 ${first}번, 뒤 ${n}번, 화면 유지 ${kept}, 실패 화면 ${failed}`);
+    await page.close();
+  }
+}
+
+// 15) S9 캡처 전용 화면
+if (paths.includes("/capture")) {
+  const avatar = `data:image/png;base64,${readFileSync("public/icon-192.png").toString("base64")}`;
+  const fixtures = [
+    ["말일 반영", "../design/mockup/src/fixtures/bundles/capture-1130.json"],
+    ["긴 이름·큰 금액", "../design/mockup/src/fixtures/bundles/stress.json"],
+    ["다음 달 반영", "../contracts/examples/bundle.example.json"],
+    ["SCM", "../design/mockup/src/fixtures/bundles/scm.json"],
+  ];
+  const num = (n) => n.toLocaleString("ko-KR");
+  for (const [name, file] of fixtures) {
+    const bundle = readBundle(file);
+    const s = bundle.summary;
+    const avatars = Object.fromEntries(bundle.members.filter((m) => m.has_avatar).map((m) => [m.id, avatar]));
+    const tag = `[${engine}] S9 ${name}`;
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    const api = [];
+    page.on("request", (q) => new URL(q.url()).pathname.startsWith("/api/") && api.push(q.url()));
+    await page.setViewportSize({ width: 1300, height: 1500 });
+    await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), { bundle, avatars });
+    await page.goto(DEV.baseUrl + "/capture");
+    const ready = await page.locator('main[data-capture-ready="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    check(ready, `${tag}: 준비 표시(data-capture-ready)가 안 생김`);
+    if (!ready) {
+      await page.close();
+      continue;
+    }
+    const m = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const box = main.getBoundingClientRect();
+      const outside = [...main.querySelectorAll("*")]
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5))
+        .map(({ el }) => `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 12)}"`);
+      const clipped = [...main.querySelectorAll("[data-fit]")].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent.trim());
+      const bottom = Math.max(...[...main.querySelectorAll("*")].map((el) => el.getBoundingClientRect().bottom));
+      return {
+        w: box.width,
+        // main 은 max-height 라 높이는 1440 을 못 넘는다. 넘친 내용(scrollHeight·자식 아래 끝)으로 본다
+        h: Math.max(main.scrollHeight, bottom - box.top),
+        month: main.dataset.captureMonth,
+        outside,
+        clipped,
+        tiles: [...main.querySelectorAll("dd")].map((d) => d.textContent.replace(/원$/, "").trim()),
+        unpaidLine: main.querySelector('[aria-label="미납 현황"]')?.textContent.trim() ?? "",
+        unpaidCells: [...main.querySelectorAll("tbody td")].filter((td) => td.textContent.trim() === "미납").length,
+        target: [...main.querySelectorAll("tr.sl-cap-target")].map((tr) => tr.querySelector("th")?.textContent.trim()),
+        controls: main.querySelectorAll("a[href], button, input, select").length,
+        imgs: [...main.querySelectorAll("img")].filter((i) => !i.complete || i.naturalWidth === 0).length,
+      };
+    });
+    check(m.w === 1200 && m.h <= 1440, `${tag}: 크기 ${m.w}×${m.h} (폭 1200, 높이 1440 이하여야 함)`);
+    check(m.outside.length === 0, `${tag}: 1200px 밖 요소 ${m.outside.slice(0, 3).join(", ")}`);
+    check(m.clipped.length === 0, `${tag}: 잘린 숫자 ${m.clipped.slice(0, 3).join(", ")}`);
+    check(m.month === s.month, `${tag}: 정산 달 표시 ${m.month}, 묶음 ${s.month}`);
+    const want = [`+${num(s.income)}`, `−${num(s.expense)}`, num(s.balance)];
+    check(JSON.stringify(m.tiles) === JSON.stringify(want), `${tag}: 요약 ${m.tiles.join(" / ")}, 묶음 ${want.join(" / ")}`);
+    const line = s.unpaid.length ? `미납 ${s.unpaid.length}명 · ${s.unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(", ")}` : "미납 없음 — 모두 냈어요";
+    check(m.unpaidLine === line, `${tag}: 미납 줄 "${m.unpaidLine}", 묶음 "${line}"`);
+    const year = s.month.slice(0, 4);
+    const cells = s.unpaid.reduce((n, u) => n + u.months.filter((mo) => mo.startsWith(year)).length, 0);
+    check(m.unpaidCells === cells, `${tag}: 미납 칸 ${m.unpaidCells}개, summary.unpaid 그해 달 ${cells}개`);
+    check(m.target.length === 1 && m.target[0] === `${Number(s.month.slice(5))}월`, `${tag}: 정산 달 줄 ${m.target.join(",")}`);
+    check(m.controls === 0, `${tag}: 버튼·링크 ${m.controls}개 (없어야 함)`);
+    check(m.imgs === 0, `${tag}: 안 그려진 아바타 ${m.imgs}개`);
+    check(api.length === 0, `${tag}: API 요청 ${api.length}번 (넣은 데이터만 써야 함)`);
+    await inspect(page, tag, 1440, { focus: false });
+    check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  for (const [name, payload] of [
+    ["넣은 값 없음", undefined],
+    ["규격 1", { bundle: { ...readBundle("../contracts/examples/bundle.example.json"), schema_version: 1 }, avatars: {} }],
+  ]) {
+    const page = await context.newPage();
+    if (payload) await page.addInitScript((d) => (window.__SAGE_CAPTURE__ = d), payload);
+    await page.goto(DEV.baseUrl + "/capture");
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => ({ ready: document.querySelector("main")?.dataset.captureReady, error: document.querySelector("main")?.dataset.captureError }));
+    check(st.ready === "false" && st.error === "no-data", `[${engine}] S9 ${name}: ${JSON.stringify(st)} (준비 표시가 없어야 함)`);
     await page.close();
   }
 }

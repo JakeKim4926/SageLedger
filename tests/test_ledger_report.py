@@ -57,8 +57,21 @@ def test_unpaid_respects_joined_and_left(ledger):
 def test_month_summary_counts_target_month_only(ledger):
     s = month_summary(ledger)
     assert (s["month"], s["income"], s["expense"], s["balance"]) == ("2026-03", 100, 30000, 60100)
-    assert [(u["name"], u["months"]) for u in s["unpaid"]] == [("회원삼", 1)]
+    assert [(u["name"], u["months"]) for u in s["unpaid"]] == [("회원삼", ["2026-02"])]
     assert "⚠️ 미납   회원삼 1개월" in s["text"]
+
+
+def test_summary_unpaid_lists_target_month_when_applied_on_last_day(ledger):
+    # 말일에 반영하면 기준일이 정산 달 안이라 맨 위 unpaid 에는 정산 달이 없다.
+    # 캡처 표는 summary 의 달 목록을 그린다
+    del ledger["dues"]["deposits"]["m04"]["2026-03"]
+    bundle = build_bundle(ledger, "", datetime(2026, 3, 31, 9))
+    validate_bundle(bundle)
+    assert bundle["schema_version"] == 2
+    assert {u["member_id"]: u["months"] for u in bundle["unpaid"]} == {"m03": ["2026-02"]}
+    summary_unpaid = {u["member_id"]: u["months"] for u in bundle["summary"]["unpaid"]}
+    assert summary_unpaid == {"m03": ["2026-02"], "m04": ["2026-03"]}
+    assert "회원사 1개월" in bundle["summary"]["text"]
 
 
 def test_stats_monthly_and_members(ledger):

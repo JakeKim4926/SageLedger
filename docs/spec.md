@@ -142,7 +142,7 @@ PC가 올리는 단위는 **그룹별 KV 값 하나**다. 장부·통계·요약
 | `dues` | 월칸 범위와 회원별 입금 칸 (`date`, `amount`) |
 | `cashbook` | 입출금 행 + 행별 잔액 `balance` (PC 계산) |
 | `unpaid` | 기준일이 속한 달 전까지의 미납 |
-| `summary` | 월말 정산 요약 (4.4) |
+| `summary` | 월말 정산 요약 (4.4). `unpaid[].months` 는 대상 월까지 포함한 미납 달 목록 (S9 캡처 표가 이 달들을 미납 칸으로 그린다) |
 | `stats` | 통계용 집계 (4.5) |
 | `rules` | `rules.md` 본문 |
 | `review_count` | 마지막 반영에서 사람이 봐야 하는 항목 수 (관리자 대시보드 A1). 항목 내용은 PC 에만 둔다 |
@@ -152,7 +152,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 - 업로드 순서: 캡처 이미지(`capture`) → 묶음. 묶음이 마지막이라, 묶음이 보이면 그에 맞는 캡처도 이미 올라가 있다.
 - 묶음에는 `schema_version` 이 있다. 규격 검증은 PC가 올리기 전에 하고, Worker는 `schema_version`·크기·그룹 ID 만 확인한다.
-- 첫 배포 전에는 필드를 바꿔도 `schema_version` 1 을 유지한다 (예: `review_count` 추가). 배포 후 호환되지 않는 변경부터 올린다 (`contract-change` 스킬).
+- 첫 배포 전에는 필드를 바꿔도 `schema_version` 1 을 유지한다 (예: `review_count` 추가). 배포 후 호환되지 않는 변경부터 올린다 (`contract-change` 스킬). 묶음 버전은 `ledger.json` 버전과 따로 간다.
+- 버전 2 (2026-11-27): `summary.unpaid[].months` 개수 → 미납 달 목록. 맨 위 `unpaid` 는 기준일 전 달까지라, 말일에 반영하면 정산 달 빈칸을 웹이 따로 판정해야 했기 때문.
 
 ### 2.4 Cloudflare 저장소
 
@@ -470,6 +471,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 2. Playwright가 이번에 올릴 묶음을 페이지에 직접 넣는다 (서버를 거치지 않음).
 3. 화면은 데이터를 다 그리고 글꼴까지 불러온 뒤 "준비 완료" 표시를 남긴다. Playwright는 이 표시를 확인하고 캡처 영역만 찍는다.
 4. PNG를 `data/<그룹>/share/latest.png` 에 저장하고, P8에서 업로드한다.
+
+넣는 약속 (화면 `web/src/client/lib/capture.ts` 와 PC 가 같이 지킨다): 페이지를 열기 전에 `window.__SAGE_CAPTURE__ = { bundle, avatars }` (`bundle` = 이번에 올릴 묶음, `avatars` = 회원 ID → `data:image/…` 주소). 화면은 `main[data-capture-ready="true"]` 를 남기고 그 `main` 만 찍는다. 묶음이 없거나 규격 버전이 다르거나 `summary` 가 없으면 `data-capture-error="no-data"` 만 남기고 준비 표시를 하지 않는다.
 
 웹 화면과 단톡방 이미지가 같은 React 컴포넌트에서 나오므로, 디자인을 고칠 곳이 한 군데다.
 
