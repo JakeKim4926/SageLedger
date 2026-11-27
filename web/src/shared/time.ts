@@ -56,3 +56,28 @@ export function shortDate(text: string): string {
 export function monthTick(ym: YearMonth): string {
   return ym.endsWith("-01") ? `${ym.slice(2, 4)}년 1월` : `${Number(ym.slice(5, 7))}월`;
 }
+
+/** "2026-11" → "2026-12" */
+export function nextYearMonth(ym: YearMonth): YearMonth {
+  const [y, m] = ym.split("-").map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/** 서버 시각(UTC ISO) → 한국 시간 "11/30 21:04" */
+export function kstMdHm(iso: string): string {
+  const k = new Date(new Date(iso).getTime() + KST_OFFSET_MS);
+  return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+/** PC 가 쓰는 KST 시각 문자열 "2026-11-30T21:00:00" → "11/30 21:00" */
+export function pcMdHm(kst: string): string {
+  return `${shortDate(kst)} ${kst.slice(11, 16)}`;
+}
+
+/** 남은 시간 "D-3 04:12:55" (target 까지, 지나면 D-0 00:00:00) */
+export function countdownText(target: string, nowMs: number): string {
+  const left = Math.max(0, Math.floor((new Date(target).getTime() - nowMs) / 1000));
+  const d = Math.floor(left / 86400);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `D-${d} ${pad(Math.floor((left % 86400) / 3600))}:${pad(Math.floor((left % 3600) / 60))}:${pad(left % 60)}`;
+}

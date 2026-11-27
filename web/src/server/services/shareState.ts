@@ -1,20 +1,12 @@
 // 공유 버튼 상태 (docs/spec.md 4.4). 화면 타이머는 표시용이고, 상태는 여기서 서버가 판단한다.
 
+import type { ShareState, ShareStateName } from "../../shared/api";
 import type { Bundle, YearMonth } from "../../shared/contract";
 import { kstYearMonth, parseKst, previousYearMonth, shareOpensAt } from "../../shared/time";
 import type { ShareRecord } from "../storage/ledgerStore";
 
-export type ShareStateName = "locked" | "needs_import" | "ready" | "done";
-
-export type { ShareRecord };
-
-export interface ShareState {
-  state: ShareStateName;
-  month: YearMonth; // 정산 대상 월
-  opens_at: string; // 그 달 말일 00:00 KST (ISO, UTC)
-  done_at: string | null;
-  next_opens_at: string | null; // 지난달이 완료로 보일 때, 이번 달 공유가 열리는 시각 (카운트다운용)
-}
+// 응답 모양은 화면과 같이 쓰도록 shared/api.ts 에 둔다
+export type { ShareRecord, ShareState };
 
 export function shareState(bundle: Bundle | null, record: ShareRecord | null, now: Date): ShareState {
   const current = kstYearMonth(now);

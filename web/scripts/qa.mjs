@@ -27,6 +27,8 @@
 //      T6 회원별, 마우스로 차트 누르면 이동·T8 누르면 그 거래 표시, 폰 터치는 이동 없이 링크만, 빈 기록·빈 지출, 불러오는 중, 화면 코드 실패.
 //  12) S6 (--login=<그룹> 으로 g/<그룹>/rules 를 검사할 때): 본문(제목·소제목·표 줄·인용) = 마크다운, 위험한 글(스크립트·이벤트·javascript:·틀·style·그림·입력칸)
 //      이 남지 않고 실행되지 않음, 다른 사이트 링크 rel, 큰 제목 없으면 숨은 제목, 빈 회칙, 불러오는 중.
+//  13) S7 (--login=admin 으로 admin 을 검사할 때): 카드 = 대시보드 응답(잔액·미납·검토·마지막 거래·이름 링크), 공유 버튼 4상태(문구·카운트다운이 흐르는지·
+//      누를 수 없음), 장부 없는 모임, [공유하기] → S8 주소, 카운트다운이 다 되면 한 번 다시 받아오기, 401 → S1.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -1262,6 +1264,124 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/rules`)) {
     check(shown, `${tagOf(w, "loading")}: 로더가 안 보임`);
     await inspect(page, tagOf(w, "loading"), w, { focus: false });
     check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
+    await page.close();
+  }
+}
+
+// 13) S7 관리자 대시보드
+if (login === "admin" && paths.includes("/admin")) {
+  const tagOf = (w, what) => `[${engine} ${w}] S7 ${what}`;
+  const nf = (n) => new Intl.NumberFormat("ko-KR").format(n);
+  const real = await (await context.request.get(`${DEV.baseUrl}/api/admin/dashboard`)).json();
+  const cards = (page) => page.locator("main ul > li");
+  const ready = (page) => page.locator("main ul > li").first().waitFor({ timeout: 10000 }).catch(() => {});
+  {
+    // 실제 응답 그대로: 카드 수·잔액·미납·검토 배지·반영 시각 = 대시보드 응답
+    const page = await open(context, "/admin", 1440);
+    await ready(page);
+    check((await cards(page).count()) === real.groups.length, `${tagOf(1440, "카드")}: ${await cards(page).count()}장 ≠ 응답 ${real.groups.length}곳`);
+    for (const [i, g] of real.groups.entries()) {
+      const t = (await cards(page).nth(i).innerText()).replace(/\s+/g, " ");
+      if (g.name === null) {
+        check(t.includes("아직 올린 장부가 없어요"), `${tagOf(1440, g.id)}: 장부 없는 카드 문구 없음`);
+        continue;
+      }
+      const want = [g.name, `${g.balance === null ? "–" : `${nf(g.balance)}원`}`, `${g.unpaid_members}명`];
+      if (g.review_count > 0) want.push(`검토 대기 ${g.review_count}건`);
+      const md = (x) => `${Number(x.slice(5, 7))}/${Number(x.slice(8, 10))}`;
+      if (g.last_import) want.push(`마지막 거래 ${md(g.last_import.last_tx)}`);
+      if (g.last_import?.exported_at) want.push(`${md(g.last_import.exported_at)} ${g.last_import.exported_at.slice(11, 16)} 반영`);
+      // 실제 응답의 공유 상태 = 그 카드의 버튼 문구
+      const m = `${Number(g.share.month.slice(5, 7))}월`;
+      want.push({ locked: `${m} 정산까지`, needs_import: `PC에서 ${m} 거래내역 반영 필요`, ready: `${m} 정산 공유하기`, done: "전송 완료" }[g.share.state]);
+      for (const v of want) check(t.includes(v), `${tagOf(1440, g.id)}: "${v}" 없음 (${t.slice(0, 120)})`);
+      if (g.review_count === 0) check(!t.includes("검토 대기"), `${tagOf(1440, g.id)}: 검토 0건인데 배지가 있음`);
+      const href = await cards(page).nth(i).getByRole("link").first().getAttribute("href");
+      check(href === `/g/${encodeURIComponent(g.id)}`, `${tagOf(1440, g.id)}: 이름 링크 ${href}`);
+    }
+    await page.close();
+  }
+  // 공유 버튼 4상태 + 장부 없는 모임 (응답을 바꿔 만든다)
+  const soonMs = (s) => new Date(Date.now() + s * 1000).toISOString();
+  const SHARE = {
+    ready: { state: "ready", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+    done: { state: "done", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: "2026-11-30T12:04:00.000Z", next_opens_at: soonMs(30 * 86400) },
+    needs_import: { state: "needs_import", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null },
+    locked: { state: "locked", month: "2026-11", opens_at: soonMs(3 * 86400), done_at: null, next_opens_at: null },
+  };
+  const named = real.groups.filter((g) => g.name !== null);
+  check(named.length > 0, `${tagOf(1440, "가짜 응답")}: 장부가 있는 모임이 없음 (npm run dev:seed 를 했는지 확인) — 아래 4상태 검사를 건너뜀`);
+  if (named.length > 0) {
+  const fake = (shares) => ({
+    groups: [
+      ...Object.values(shares).map((s, i) => ({ ...named[i % named.length], id: `${named[i % named.length].id}-${i}`, share: s })),
+      { id: "hiking", name: null, last_import: null, balance: null, unpaid_members: 0, review_count: 0, share: SHARE.needs_import },
+    ],
+  });
+  for (const w of [390, 1440]) {
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+    await page.route("**/api/admin/dashboard", (r) => r.fulfill({ json: fake(SHARE) }));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    const t = (i) => cards(page).nth(i).innerText().then((x) => x.replace(/\s+/g, " "));
+    check((await t(0)).includes("11월 정산 공유하기"), `${tagOf(w, "전송 가능")}: 버튼 문구 없음`);
+    const done = await t(1);
+    check(done.includes("11/30 21:04 전송 완료") && done.includes("다시 보내기") && /12월 정산까지 D-\d+ \d\d:\d\d:\d\d/.test(done), `${tagOf(w, "완료")}: "${done.slice(-80)}"`);
+    check((await t(2)).includes("PC에서 11월 거래내역 반영 필요"), `${tagOf(w, "반영 필요")}: 버튼 문구 없음`);
+    const locked = await t(3);
+    check(/11월 정산까지 D-[23] \d\d:\d\d:\d\d/.test(locked), `${tagOf(w, "잠김")}: 카운트다운 "${locked.slice(-40)}"`);
+    const a = /D-\d+ (\d\d:\d\d:\d\d)/.exec(locked)?.[1];
+    await page.waitForTimeout(1300);
+    const b = /D-\d+ (\d\d:\d\d:\d\d)/.exec(await t(3))?.[1];
+    check(a && b && a !== b, `${tagOf(w, "잠김")}: 1초가 지나도 남은 시간이 그대로 (${a} → ${b})`);
+    check((await t(4)).includes("아직 올린 장부가 없어요"), `${tagOf(w, "장부 없음")}: 문구 없음`);
+    // 잠김·반영 필요 버튼은 누를 수 없음 표시
+    const disabled = await page.locator("main ul > li button[aria-disabled='true']").count();
+    check(disabled === 2, `${tagOf(w, "공유 버튼")}: 누를 수 없는 버튼 ${disabled}개 (잠김·반영 필요 2개여야 함)`);
+    await inspect(page, tagOf(w, "4상태"), w, { focus: w === 1440 });
+    check(page.errors.length === 0, `${tagOf(w, "4상태")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    if (w === 1440) {
+      // [공유하기] → S8 주소
+      await cards(page).nth(0).getByRole("button", { name: "11월 정산 공유하기" }).click();
+      await page.waitForURL("**/admin/share/**", { timeout: 3000 }).catch(() => {});
+      check(new URL(page.url()).pathname === `/admin/share/${encodeURIComponent(`${named[0].id}-0`)}`, `${tagOf(w, "공유하기")}: ${page.url()}`);
+    }
+    await page.close();
+  }
+  {
+    // 카운트다운이 다 되면 상태를 한 번 다시 받아온다 (매초 묻지 않는다). 열리는 시각은 첫 요청 기준 2초 뒤 (화면이 늦게 떠도 흔들리지 않게)
+    const page = await context.newPage();
+    let asked = 0;
+    let opens = null;
+    await page.route("**/api/admin/dashboard", (r) => {
+      asked++;
+      opens ??= soonMs(2);
+      return r.fulfill({ json: fake({ locked: { ...SHARE.locked, opens_at: opens } }) });
+    });
+    await page.goto(DEV.baseUrl + "/admin");
+    await ready(page);
+    await page.waitForTimeout(1500);
+    const before = asked;
+    await page.waitForTimeout(3000);
+    const after = asked;
+    await page.waitForTimeout(2000);
+    // 개발 서버는 StrictMode 라 처음 요청이 두 번일 수 있다: 열린 뒤 딱 한 번 더, 그 뒤로는 묻지 않는지 본다
+    check(after === before + 1 && asked === after, `${tagOf(1440, "다시 받아오기")}: 열리기 전 ${before}번, 열린 뒤 ${after}번, 2초 더 지나 ${asked}번`);
+    await page.close();
+  }
+  }
+  {
+    // 401: S1 로 보내고 "다시 로그인해 주세요" (전에 관리자로 들어온 기기)
+    const page = await open(context, "/", 390);
+    await page.evaluate(() => window.localStorage.setItem("sageledger.lastPlace", "admin"));
+    await page.route("**/api/admin/dashboard", (r) => r.fulfill({ status: 401, json: { error: "x" } }));
+    await page.goto(DEV.baseUrl + "/admin");
+    const ok = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(ok && new URL(page.url()).pathname === "/", `${tagOf(390, "401")}: S1 안내로 가지 않음 (${page.url()})`);
+    await page.evaluate(() => window.localStorage.removeItem("sageledger.lastPlace"));
     await page.close();
   }
 }

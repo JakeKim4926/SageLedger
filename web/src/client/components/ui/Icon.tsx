@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export type IconName =
   | "home" | "table" | "arrows" | "chart" | "book" | "more" | "logout" | "chevron-left" | "chevron-right" | "chevron-down" | "inbox" | "close"
   | "circle"
-  | "check" | "alert" | "eye" | "eye-off" | "lock";
+  | "check" | "alert" | "eye" | "eye-off" | "lock" | "monitor" | "share" | "download" | "copy";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -51,6 +51,20 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>
+  ),
+  monitor: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  share: <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />,
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
     </>
   ),
 };
