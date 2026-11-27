@@ -22,7 +22,7 @@
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
- *  13) 4단계 요청 상태: 로고 로더 단계(0.3초·3초·10초 실패), 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
+ *  13) 4단계 요청 상태: 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
  *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
@@ -83,6 +83,10 @@ const SCREENS = [
   ['S1 로그인 풀림', 'screen=login&state=expired'],
   ['S1 연결 오류', 'screen=login&state=neterror'],
   ['S8 캡처 없음', 'screen=share&group=fit&device=pc&capture=none'],
+  ['S2 막 시작한 모임', 'screen=home&fixture=fresh'],
+  ['S2 낼 회원 0명', 'screen=home&fixture=nodue'],
+  ['S4 막 시작한 모임', 'screen=ledger&fixture=fresh'],
+  ['S5 막 시작한 모임', 'screen=stats&fixture=fresh'],
   ['S8 폰 파일 공유 불가', 'screen=share&group=fit&device=phone&files=no'],
   ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
@@ -477,11 +481,31 @@ async function run(engineName, browser, mobileDevice) {
     const failed = new URL(lp.url()).searchParams.get('state') === 'error' && (await lp.getByRole('button', { name: '다시 시도' }).count()) === 1
     check(shown && slow && failed, `[${engineName}] 로더 단계: 보임 ${shown}, 3초 ${slow}, 10초 실패 ${failed}`)
     await lp.close()
+    // 실패 화면 [다시 시도]: 버튼만 바뀌고(폭 그대로) → 성공이면 화면, 실패면 토스트 + 버튼 돌아옴
+    for (const [q, ok] of [['screen=home&state=error', true], ['screen=home&state=error&retry=fail', false]]) {
+      const rp = await open(browser, q, { width: 390, height: 844 })
+      const btn = rp.getByRole('button', { name: /다시/ })
+      const w0 = (await btn.boundingBox()).width
+      await btn.click()
+      const busy = (await btn.innerText()).includes('다시 불러오고 있어요') && (await btn.isDisabled())
+      const w1 = (await btn.boundingBox()).width
+      await rp.waitForTimeout(1800)
+      const after = ok
+        ? new URL(rp.url()).searchParams.get('state') === null
+        : (await rp.getByText('아직 불러오지 못했어요').count()) === 1 && (await rp.getByRole('button', { name: '다시 시도' }).isEnabled())
+      check(busy && Math.abs(w1 - w0) < 1 && after, `[${engineName}] 다시 시도 ${q}: 기다림 ${busy}, 폭 ${w0}→${w1}, 결과 ${after}`)
+      await rp.close()
+    }
     const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
     const next = await ap.locator('main ul > li', { hasText: '전송 완료' }).innerText()
     check(/12월 정산까지\s*D-\d+ \d\d:\d\d:\d\d/.test(next), `[${engineName}] S7 다음 달 카운트다운 없음`)
     await ap.close()
     for (const [q, text] of [
+      ['screen=home&fixture=fresh', '아직 회비 기록이 없어요'],
+      ['screen=home&fixture=fresh', '아직 입출금 내역이 없어요'],
+      ['screen=home&fixture=fresh', '아직 회칙이 없어요'],
+      ['screen=home&fixture=nodue', '이번 달은 회비를 낼 회원이 없어요'],
+      ['screen=home&me=none', '11월 회비'],
       ['screen=home&state=error', '장부를 불러오지 못했어요'],
       ['screen=ledger&state=offline', '인터넷에 연결되어 있지 않아요'],
       ['screen=home&state=forbidden', '이 모임 장부는 볼 수 없어요'],

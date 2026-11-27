@@ -10,10 +10,23 @@
 | 1 | 처음 불러오는 중 | 상단 영역·탭은 그대로, 모임 이름·반영일 자리와 본문은 화면별 **연한 골격**(내용이 들어올 때 덜컹거리지 않게) + 화면 가운데 **로고 로더 카드**(잎 로고의 골드 체크가 그려졌다 지워짐). 시간에 따라: 0.3초 안에 끝나면 아무것도 안 보임(깜빡임 없음) → 로더 + 문구 → 3초 넘으면 문구 바뀜 → 10초면 2번 실패 화면. 엑셀 버튼은 비활성. 다시 받아올 때는 이 화면 없이 이전 화면 유지 | `states.loading` "장부를 불러오고 있어요" / 3초 뒤 `states.slowTitle` "조금 더 걸리고 있어요" + `slowBody` "인터넷이 느리면 시간이 더 걸려요." | `?screen=home\|deposits\|ledger\|stats\|rules&state=loading&hold=1` (hold 없이 열면 10초 뒤 실패로) |
 | 2 | `fetch` 자체 실패 + `navigator.onLine === false` | 상단·탭 그대로(이름 자리는 SageLedger), 본문 가운데 안내 + [다시 시도] | `states.offlineTitle` "인터넷에 연결되어 있지 않아요" / `offlineBody` "연결되면 다시 시도해 주세요." | `?screen=ledger&state=offline` |
 | 2 | 5xx·기타 오류 | 위와 같음 | `states.errorTitle` "장부를 불러오지 못했어요" / `errorBody` "잠시 뒤 다시 시도해 주세요." / `retry` "다시 시도" | `?screen=home&state=error` |
+| 16 | 2번 화면에서 [다시 시도]를 누른 뒤 | 실패 화면은 그대로, 버튼만 비활성 + CheckSpinner + 문구 (폭 그대로, `BusyLabel`). 성공하면 바로 화면. 또 실패하면 버튼이 돌아오고 오류 토스트. 인터넷이 끊겨 있으면 요청 없이 바로 토스트. 기다림은 처음 불러올 때처럼 10초까지 | `states.retrying` "다시 불러오고 있어요" / `retryFailed` "아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요." | `?screen=home&state=error` (1.5초 뒤 성공), `&retry=fail` (또 실패) |
 | 3 | 401 (쿠키 만료·비밀번호 변경) | S1 로 보내고 비밀번호 칸 위에 안내 상자(경고색 아님). 만료인지 변경인지 구분 못 해서 문구 하나 | `login.expiredTitle` "다시 로그인해 주세요" / `expiredBody` "로그인 시간이 지났거나 비밀번호가 바뀌었어요." | `?screen=login&state=expired` |
 | 4 | 403 (다른 그룹 주소) | 메뉴 없는 틀(로고 + 로그아웃), 가운데 안내 + [다른 비밀번호로 들어가기] → 로그아웃 후 S1 | `states.forbiddenTitle` "이 모임 장부는 볼 수 없어요" / `forbiddenBody` "지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요." / `otherPassword` | `?screen=home&state=forbidden` |
 | 5 | 없는 화면 주소 (라우터) | 메뉴 없는 틀(로고만, 로그아웃 없음), 안내 + [처음으로] | `states.notFoundTitle` "없는 화면이에요" / `notFoundBody` "주소를 다시 확인해 주세요." / `toStart` "처음으로" | `?screen=nope` |
 | 6 | `GET /api/groups/:id` 404 `"no data yet"` | 모임 이름도 묶음에 있어서 몰라요. 메뉴 없는 틀(로고 + 로그아웃), 탭 없이 안내만 | `states.noDataTitle` "아직 올라온 장부가 없어요" / `noDataBody` "총무가 PC에서 장부를 처음 올리면 여기서 볼 수 있어요." | `?screen=home&state=nodata` |
+
+## S2 홈 — 데이터가 빈 카드
+
+"이번 달" 은 브라우저 시각이 아니라 **묶음의 `generated_at` 이 속한 달**이에요 (spec 4.2). PC 가 `stats.monthly` 를 늘 그 달까지 만들어서, 12월 1일에 열어도 마지막 반영이 11/30 이면 11월 숫자가 나와요. 그래서 회비 카드 제목도 "이번 달 회비" 가 아니라 그 달 이름이에요.
+
+| # | 언제 | 모양 | 문구 (`copy.ts`) | 시안 주소 |
+|---|---|---|---|---|
+| 13 | `rules` 가 빈 문자열 | 회칙 카드 제목은 그대로, 본문 자리에 회색 한 줄. "회칙 보기" 링크 숨김 | `rules.empty` "아직 회칙이 없어요" (S6 빈 상태와 같은 문구) | `?screen=home&fixture=fresh` |
+| 14 | `cashbook` 0건 | 최근 입출금 카드 안에 작은 아이콘 + 회색 한 줄. "전체 보기" 링크 숨김. S4 전체 기간도 같은 문구 | `recentEmpty` "아직 입출금 내역이 없어요" | `?screen=home&fixture=fresh`, `?screen=ledger&fixture=fresh` |
+| 15 | 회비 카드 제목 | 그 달 이름 (반영한 달과 오늘이 다른 달일 수 있어서) | `progressTitle("11월")` "11월 회비" | `?screen=home` |
+| 15 | 그달 `members_due` 가 0 | 막대 없이 회색 한 줄 | `progressNoDue` "이번 달은 회비를 낼 회원이 없어요" | `?screen=home&fixture=nodue` |
+| 15 | `stats.monthly` 가 빈 배열 (막 시작한 모임) | 막대 없이 회색 한 줄 | `progressEmpty` "아직 회비 기록이 없어요" | `?screen=home&fixture=fresh` |
 
 ## S1 로그인
 
@@ -41,7 +54,7 @@
 ## 기다림 표시 (공통)
 
 - 화면: `components/Loader.tsx` 의 `LoadingCard` + `useLoadStage` (0.3초·3초·10초).
-- 버튼: 같은 파일의 `CheckSpinner` — S1 "확인하고 있어요", 엑셀 "엑셀 만드는 중…".
+- 버튼: 같은 파일의 `CheckSpinner` — S1 "확인하고 있어요", 엑셀 "엑셀 만드는 중…", 실패 화면 "다시 불러오고 있어요". 글자가 바뀌어도 폭이 그대로이게 `BusyLabel` 로 감싸요.
 - 움직임은 `tokens.css` 의 `--animate-draw` 하나. 움직임 줄이기 설정이면 체크가 다 그려진 채로 멈춰요.
 
 ## 구현 메모

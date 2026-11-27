@@ -72,7 +72,7 @@ export function S4Ledger({ data }: { data: MockData }) {
         <PeriodSummary month={month} stat={stat} cat={cat} count={rows.length} catSum={catSum} />
 
         {rows.length === 0 ? (
-          <EmptyState icon="inbox" title={cat ? c.ledger.emptyCat(cat) : c.ledger.empty} />
+          <EmptyState icon="inbox" title={cat ? c.ledger.emptyCat(cat) : month === ALL ? c.recentEmpty : c.ledger.empty} />
         ) : desktop ? (
           <LedgerTable rows={rows} grouped={month === ALL} seq={seqParam} />
         ) : (

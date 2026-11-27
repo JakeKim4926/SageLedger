@@ -16,7 +16,10 @@ export interface Copy {
   unpaidNoneTitle: string
   unpaidNoneBody: string
   unpaidMore: string
-  progressTitle: string
+  progressTitle: (month: string) => string
+  progressNoDue: string
+  progressEmpty: string
+  recentEmpty: string
   progressText: (paid: number, total: number) => string
   recentTitle: string
   seeAll: string
@@ -113,6 +116,8 @@ export interface Copy {
     errorTitle: string
     errorBody: string
     retry: string
+    retrying: string
+    retryFailed: string
     forbiddenTitle: string
     forbiddenBody: string
     otherPassword: string
@@ -194,7 +199,10 @@ const a: Copy = {
   unpaidNoneTitle: '미납 없음',
   unpaidNoneBody: '지난달까지 모두 냈어요',
   unpaidMore: '입금 표에서 보기',
-  progressTitle: '이번 달 회비',
+  progressTitle: (m) => `${m} 회비`,
+  progressNoDue: '이번 달은 회비를 낼 회원이 없어요',
+  progressEmpty: '아직 회비 기록이 없어요',
+  recentEmpty: '아직 입출금 내역이 없어요',
   progressText: (p, t) => `${t}명 중 ${p}명이 냈어요`,
   recentTitle: '최근 입출금',
   seeAll: '전체 보기',
@@ -296,6 +304,8 @@ const a: Copy = {
     errorTitle: '장부를 불러오지 못했어요',
     errorBody: '잠시 뒤 다시 시도해 주세요.',
     retry: '다시 시도',
+    retrying: '다시 불러오고 있어요',
+    retryFailed: '아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.',
     forbiddenTitle: '이 모임 장부는 볼 수 없어요',
     forbiddenBody: '지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요.',
     otherPassword: '다른 비밀번호로 들어가기',
@@ -380,7 +390,7 @@ const b: Copy = {
   unpaidNoneTitle: '미납 없음',
   unpaidNoneBody: '지난달 기준',
   unpaidMore: '입금 표',
-  progressTitle: '이번 달 납부',
+  progressTitle: (m) => `${m} 납부`,
   progressText: (p, t) => `${p} / ${t}명`,
   recentTitle: '최근 입출금',
   rulesTitle: '회칙·공지',
