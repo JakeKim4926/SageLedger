@@ -95,8 +95,11 @@ src/
 | (캡처 기본) | `src/fixtures/bundles/capture-1130.json` | 11/30 월말 정산. 회원3·12가 11/28·29에 2만 원씩 냄 → "마지막으로 기입된 달의 다음 달부터" 규칙대로 9월·7월이 채워짐. `summary` 미납 = 회원3 2개월, 회원12 4개월 |
 | `stress` | `src/fixtures/bundles/stress.json` | 긴 모임 이름, 월회비 10만 원(연 합계 7자리), 잔액 8자리, 긴 세부 내역, `review_count` 3 |
 | `scm` | `src/fixtures/bundles/scm.json` | `base` 와 같은 장부에 모임 이름만 SCM (대시보드에 모임이 여럿 보이게) |
+| `fresh` | `src/fixtures/bundles/fresh.json` | 막 시작한 모임: 회원만 있고 입출금·통계·회칙 없음 |
+| `nodue` | `src/fixtures/bundles/nodue.json` | 그달 회비를 낼 회원이 0명 (모두 다음 달 가입) |
 | `example` | `src/fixtures/contract/bundle.example.json` | `develop` 의 `contracts/examples/bundle.example.json` 을 그대로 복사 (회원 4명, 9~12월, 3개월뿐이라 S5 작년은 빈 상태) |
 
+- 기준일("이번 달")은 묶음의 `generated_at` 이 속한 날이에요 (spec 4.2). 브라우저 시각은 쓰지 않아요.
 - 타입: `src/fixtures/types.ts` (규격과 같은 모양). 규격이 바뀌면 이 파일과 JSON 을 같이 고쳐요.
 - 관리자 대시보드 응답(`src/fixtures/admin.ts`)은 `develop` 의 `DashboardRow`·`ShareState` 모양 그대로예요. 공유 상태는 서버가 판단하는 값이라, 네 가지가 한 화면에 보이도록 모임마다 정해 뒀어요.
 - 사진 아바타: `has_avatar` 인 회원에게 회색 실루엣 그림을 넣어요. 실제로는 `/api/groups/:id/avatars/:memberId` 에서 받아요.

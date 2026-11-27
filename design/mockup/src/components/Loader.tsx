@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useCopy } from '../lib/direction'
 
 /**
@@ -81,5 +81,29 @@ export function LoadingCard({ stage, inline = false }: { stage: LoadStage; inlin
         {stage === 'slow' && <p className="max-w-60 text-caption text-fg-muted">{s.slowBody}</p>}
       </div>
     </div>
+  )
+}
+
+/**
+ * 버튼 글자: 기다리는 동안 CheckSpinner + 다른 문구로 바뀌어도 버튼 폭이 그대로이게,
+ * 두 모양을 같은 칸에 겹쳐 두고(안 보이게) 지금 모양만 보여요.
+ */
+export function BusyLabel({ idle, busy, isBusy }: { idle: ReactNode; busy: string; isBusy: boolean }) {
+  const busyContent = (
+    <>
+      <CheckSpinner />
+      {busy}
+    </>
+  )
+  return (
+    <span className="grid">
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 inline-flex items-center justify-center gap-2">
+        {busyContent}
+      </span>
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 inline-flex items-center justify-center gap-2">
+        {idle}
+      </span>
+      <span className="col-start-1 row-start-1 inline-flex items-center justify-center gap-2">{isBusy ? busyContent : idle}</span>
+    </span>
   )
 }

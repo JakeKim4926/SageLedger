@@ -80,7 +80,7 @@ export function S5Stats({ data }: { data: MockData }) {
           <div className="grid grid-cols-1 gap-(--sl-gap-block) lg:grid-cols-2">
             <BalanceChart rows={rows} />
             <IncomeExpenseChart rows={rows} />
-            <CategoryBars rows={rows} />
+            <CategoryBars rows={rows} year={period === 'this' ? data.today.slice(0, 4) : period === 'last' ? String(Number(data.today.slice(0, 4)) - 1) : null} />
             <PayRateChart rows={rows} today={data.today} />
             {/* 회원별 납부는 줄이 많아 PC 에서 두 칸 높이, 회원 수 추이는 마지막 줄 전체 */}
             <MemberBars data={data} className="lg:row-span-2" />
@@ -96,7 +96,8 @@ export function S5Stats({ data }: { data: MockData }) {
 
 function MonthSelect({ label, months, value, onChange }: { label: string; months: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <label className="relative inline-flex min-h-(--sl-touch) items-center gap-1 rounded-pill border border-line-strong px-3 text-body font-semibold lg:min-h-10">
+    // 선택창이 투명해서 키보드 포커스 테두리는 보이는 겉 영역에 그려요
+    <label className="relative inline-flex min-h-(--sl-touch) items-center gap-1 rounded-pill border border-line-strong px-3 text-body font-semibold lg:min-h-10 has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-gold">
       <span className="sr-only">{label}</span>
       <span aria-hidden="true">{value ? yearMonth(value) : '–'}</span>
       <Icon name="chevron-down" size={16} className="text-fg-muted" />
@@ -173,9 +174,9 @@ function BalanceChart({ rows }: { rows: MonthlyStat[] }) {
       footer={<GoLink screen="ledger" extra={{ month: sel }}>{c.stats.seeMonth(yearMonth(sel))}</GoLink>}
       table={{ cols: [c.stats.cols.month, c.stats.balance], rows: rows.map((r) => [yearMonth(r.month), won(r.balance_end)]), numeric: [1] }}
     >
-      <div className="cursor-pointer" onClick={(e) => pick(rows[indexAt(e, rows.length, false) ?? -1]?.month)}>
+      <div aria-hidden="true" className="cursor-pointer" onClick={(e) => pick(rows[indexAt(e, rows.length, false) ?? -1]?.month)}>
         <ResponsiveContainer width="100%" height={CHART_H}>
-        <LineChart data={rows} margin={{ top: 20, right: 16, bottom: 0, left: 0 }}>
+        <LineChart accessibilityLayer={false} data={rows} margin={{ top: 20, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke={col.grid} />
           <SelLine x={sel} color={col.label} show={touch} />
           <XAxis dataKey="month" tickFormatter={monthTick} ticks={monthTicks(rows)} {...axisProps(col)} minTickGap={12} />
@@ -241,9 +242,9 @@ function IncomeExpenseChart({ rows }: { rows: MonthlyStat[] }) {
           { name: c.stats.net, color: col.gray, mark: 'line' },
         ]}
       />
-      <div className="cursor-pointer" onClick={(e) => pick(data[indexAt(e, data.length, true) ?? -1]?.month)}>
+      <div aria-hidden="true" className="cursor-pointer" onClick={(e) => pick(data[indexAt(e, data.length, true) ?? -1]?.month)}>
         <ResponsiveContainer width="100%" height={CHART_H}>
-        <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
+        <ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
           <CartesianGrid vertical={false} stroke={col.grid} />
           <SelLine x={sel} color={col.label} show={touch} />
           <XAxis dataKey="month" tickFormatter={monthTick} ticks={monthTicks(rows)} {...axisProps(col)} minTickGap={12} />
@@ -304,8 +305,8 @@ function BarRow({ href, onGo, lead, name, ratio, value, sub }: { href: string; o
   )
 }
 
-/** T4 지출 분류: 가로 막대 (많으면 상위 6개 + 그 밖) */
-function CategoryBars({ rows }: { rows: MonthlyStat[] }) {
+/** T4 지출 분류: 가로 막대 (많으면 상위 6개 + 그 밖). 누르면 입출금 그 분류 — 올해·작년을 보고 있었으면 그해 보기, 아니면 전체 기간 */
+function CategoryBars({ rows, year }: { rows: MonthlyStat[]; year: string | null }) {
   const c = useCopy()
   const cats = categoryTotals(rows)
   const max = Math.max(...cats.map((x) => x.amount), 1)
@@ -320,7 +321,8 @@ function CategoryBars({ rows }: { rows: MonthlyStat[] }) {
       ) : (
         <ul className="flex flex-col">
           {cats.map((x) => {
-            const extra: Record<string, string> = x.name ? { month: 'all', cat: x.name } : { month: 'all' }
+            const range: Record<string, string> = year ? { year } : { month: 'all' }
+            const extra: Record<string, string> = x.name ? { ...range, cat: x.name } : range
             return (
               <BarRow
                 key={x.name || 'folded'}
@@ -362,9 +364,9 @@ function PayRateChart({ rows, today }: { rows: MonthlyStat[]; today: string }) {
         numeric: [1, 2, 3],
       }}
     >
-      <div className="cursor-pointer" onClick={(e) => pick(data[indexAt(e, data.length, false) ?? -1]?.month)}>
+      <div aria-hidden="true" className="cursor-pointer" onClick={(e) => pick(data[indexAt(e, data.length, false) ?? -1]?.month)}>
         <ResponsiveContainer width="100%" height={CHART_H}>
-        <LineChart data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
+        <LineChart accessibilityLayer={false} data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke={col.grid} />
           <SelLine x={sel} color={col.label} show={touch} />
           <XAxis dataKey="month" tickFormatter={monthTick} ticks={monthTicks(rows)} {...axisProps(col)} minTickGap={12} />
@@ -484,9 +486,9 @@ function YearCompareChart({ b, today }: { b: Bundle; today: string }) {
               { name: `${c.stats.lastYear} (${year - 1})`, color: col.gray, mark: 'line' },
             ]}
           />
-          <div className="cursor-pointer" onClick={(e) => pick(data[indexAt(e, data.length, false) ?? -1]?.m)}>
+          <div aria-hidden="true" className="cursor-pointer" onClick={(e) => pick(data[indexAt(e, data.length, false) ?? -1]?.m)}>
         <ResponsiveContainer width="100%" height={CHART_H}>
-            <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <LineChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={col.grid} />
           <SelLine x={picked} color={col.label} show={touch} />
               <XAxis dataKey="m" tickFormatter={(m) => `${m}월`} {...axisProps(col)} interval="preserveStartEnd" minTickGap={8} />
@@ -544,7 +546,7 @@ function TopExpenses({ b, months }: { b: Bundle; months: string[] }) {
                   <span className="min-w-0">
                     <span className="block truncate text-body group-hover:underline group-hover:underline-offset-4">{r.detail}</span>
                     <span className="text-caption text-fg-muted">
-                      {r.date!.slice(0, 4)}. {md(r.date!)} · {r.category}
+                      {r.date!.slice(0, 4)}. {md(r.date!)} · {r.category ?? '–'}
                     </span>
                   </span>
                   <Amount value={r.amount!} kind="expense" unit={false} className="text-body font-semibold" />
@@ -577,37 +579,39 @@ function MemberCountChart({ b, rows, className }: { b: Bundle; rows: MonthlyStat
         numeric: [1],
       }}
     >
-      <ResponsiveContainer width="100%" height={CHART_H}>
-        <LineChart data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke={col.grid} />
-          <XAxis dataKey="month" tickFormatter={monthTick} ticks={monthTicks(rows)} {...axisProps(col)} minTickGap={12} />
-          <YAxis domain={[lo, hi]} allowDecimals={false} tickFormatter={(v) => `${v}명`} {...axisProps(col)} axisLine={false} width={44} />
-          <Tooltip
-            cursor={{ stroke: col.axis }}
-            content={({ active, payload }) => {
-              if (!active || !payload?.length) return null
-              const d = payload[0].payload as (typeof data)[number]
-              const note = [d.joined.length ? `${c.stats.joined} ${d.joined.join(', ')}` : '', d.left.length ? `${c.stats.left} ${d.left.join(', ')}` : ''].filter(Boolean).join(' · ')
-              return <Tip title={yearMonth(d.month)} rows={[{ name: c.stats.members, value: `${d.n}명` }]} note={note || undefined} />
-            }}
-          />
-          <Line
-            type="stepAfter"
-            dataKey="n"
-            stroke={col.ink}
-            strokeWidth={2}
-            dot={(p) =>
-              data[p.index]?.joined.length || data[p.index]?.left.length ? (
-                <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill={col.ink} stroke={col.bg} strokeWidth={2} />
-              ) : (
-                <g key={p.index} />
-              )
-            }
-            activeDot={{ r: 5, fill: col.ink, stroke: col.bg, strokeWidth: 2 }}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
+      <div aria-hidden="true">
+        <ResponsiveContainer width="100%" height={CHART_H}>
+          <LineChart accessibilityLayer={false} data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke={col.grid} />
+            <XAxis dataKey="month" tickFormatter={monthTick} ticks={monthTicks(rows)} {...axisProps(col)} minTickGap={12} />
+            <YAxis domain={[lo, hi]} allowDecimals={false} tickFormatter={(v) => `${v}명`} {...axisProps(col)} axisLine={false} width={44} />
+            <Tooltip
+              cursor={{ stroke: col.axis }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null
+                const d = payload[0].payload as (typeof data)[number]
+                const note = [d.joined.length ? `${c.stats.joined} ${d.joined.join(', ')}` : '', d.left.length ? `${c.stats.left} ${d.left.join(', ')}` : ''].filter(Boolean).join(' · ')
+                return <Tip title={yearMonth(d.month)} rows={[{ name: c.stats.members, value: `${d.n}명` }]} note={note || undefined} />
+              }}
+            />
+            <Line
+              type="stepAfter"
+              dataKey="n"
+              stroke={col.ink}
+              strokeWidth={2}
+              dot={(p) =>
+                data[p.index]?.joined.length || data[p.index]?.left.length ? (
+                  <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill={col.ink} stroke={col.bg} strokeWidth={2} />
+                ) : (
+                  <g key={p.index} />
+                )
+              }
+              activeDot={{ r: 5, fill: col.ink, stroke: col.bg, strokeWidth: 2 }}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
     </ChartCard>
   )
 }

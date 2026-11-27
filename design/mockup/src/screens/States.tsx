@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { AppShell, BareShell, type Tab } from '../components/AppShell'
 import { Button } from '../components/Button'
-import { EmptyState, Skeleton } from '../components/Feedback'
-import { LoadingCard, useLoadStage } from '../components/Loader'
+import { EmptyState, Skeleton, Toast } from '../components/Feedback'
+import { BusyLabel, LoadingCard, useLoadStage } from '../components/Loader'
 import { useCopy, useTraits } from '../lib/direction'
 import { navigate, setParams, useParam } from '../lib/url'
 
@@ -36,12 +37,33 @@ export function GroupStateScreen({ tab, state }: { tab: Tab; state: GroupState }
   return <NoData />
 }
 
-/** 다시 시도: 시안에서는 상태를 지워 정상 화면으로 */
-const retry = () => setParams({ state: null }, 'replace')
-
+/**
+ * 불러오기 실패 → [다시 시도]. 실패 화면은 그대로 두고 버튼만 "다시 불러오고 있어요"로 (골격으로 바꾸면 깜빡여서).
+ * 성공하면 바로 화면, 또 실패하면 버튼이 돌아오고 오류 토스트 (화면이 같아 보여서 다시 해 봤다는 걸 알려요).
+ * 인터넷이 끊겨 있으면 요청 없이 바로 토스트. 실제로는 처음 불러올 때처럼 10초면 실패로 쳐요.
+ * 시안: 1.5초 뒤 정상 화면, &retry=fail 이면 다시 실패.
+ */
 function LoadError({ offline }: { offline: boolean }) {
   const c = useCopy()
   const s = c.states
+  const [retryParam] = useParam('retry', '')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(0)
+  useEffect(() => {
+    if (!failed) return
+    const t = window.setTimeout(() => setFailed(0), 2600)
+    return () => window.clearTimeout(t)
+  }, [failed])
+  const retry = () => {
+    if (busy) return
+    if (!navigator.onLine) return setFailed(Date.now())
+    setBusy(true)
+    window.setTimeout(() => {
+      setBusy(false)
+      if (retryParam === 'fail') setFailed(Date.now())
+      else setParams({ state: null }, 'replace')
+    }, 1500)
+  }
   return (
     <div className="mx-auto max-w-(--sl-content-max) px-(--sl-pad-page) py-(--sl-gap-section)">
       <h1 className="sr-only">{offline ? s.offlineTitle : s.errorTitle}</h1>
@@ -50,11 +72,12 @@ function LoadError({ offline }: { offline: boolean }) {
         title={offline ? s.offlineTitle : s.errorTitle}
         body={offline ? s.offlineBody : s.errorBody}
         action={
-          <Button variant="primary" onClick={retry}>
-            {s.retry}
+          <Button variant="primary" onClick={retry} busy={busy}>
+            <BusyLabel idle={s.retry} busy={s.retrying} isBusy={busy} />
           </Button>
         }
       />
+      {failed > 0 && <Toast key={failed} message={s.retryFailed} tone="error" />}
     </div>
   )
 }

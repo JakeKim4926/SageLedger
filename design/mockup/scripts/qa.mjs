@@ -14,16 +14,17 @@
  *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
  *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
  *   6) 화면 값 = 묶음 값 (S3 미납 칸 수 = unpaid[].months, S9 미납 칸 수 = summary.unpaid 합, S2 잔액 = 마지막 cashbook 잔액,
- *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액,
+ *      S4 한 달 줄 수 = 그달 cashbook 줄 수, 마지막 줄 잔액 = 묶음 잔액, S4 한 해 요약 = 그해 stats.monthly 합·마지막 달 잔액,
  *      S5 요약 = 올해 stats.monthly 합, 큰 지출 1위 = 올해 cashbook 지출 최댓값)
  *   8) S5 누르기: 마우스는 바로 그 달 입출금으로, 터치는 고르기만(링크가 그 달로 바뀜), 회원별 납부 → 회원별 보기에서 그 회원 표시,
  *      납부율 → 입금 표 그 달 행에 골드 선
  *   9) S7·S8: 모임 카드 수·잔액 = 묶음 값, 보낼 문구 = summary.text, [보냈어요]는 복사·저장·공유 전엔 비활성이고 누르면 완료 상태
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
- *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요
- *  13) 4단계 요청 상태: 로고 로더 단계(0.3초·3초·10초 실패), 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
- *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구
+ *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요 (투명한 겹친 선택창은 보이는 겉 영역의 테두리로)
+ *  13) 4단계 요청 상태: 말풍선(터치 탭 열고 닫기·하나만·바깥 탭·스크롤로 닫힘, 마우스 올림·Esc), 입금일 없는 칸 읽기 문구, 회원별 보기 미납 = 그해, 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림(aria-disabled, 포커스 유지)·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
+ *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구, S4 날짜 없는 줄(전체 맨 아래 묶음·한 달 안내)·구분 없는 줄(−, 기타 합계에 포함), S5 지출 분류 → 그해/전체 보기,
+ *      S5 차트 그림은 Tab 정지점 없음·화면 읽기 숨김, 펼친 표 영역은 포커스 받음(axe)
  *   7) iOS 위험 지점: 입력칸 글자 16px 이상(자동 확대 방지), 바텀 시트가 열리면 뒤 화면 고정
  */
 import { spawn } from 'node:child_process'
@@ -57,6 +58,9 @@ const SCREENS = [
   ['S4 분류·거래', 'screen=ledger&month=2026-07&cat=여행비&seq=71'],
   ['S4 검수용', 'screen=ledger&month=2025-12&fixture=stress'],
   ['S4 규격 예시', 'screen=ledger&month=all&fixture=example'],
+  ['S4 한 해', 'screen=ledger&year=2025'],
+  ['S4 한 해 검수용', 'screen=ledger&year=2025&fixture=stress'],
+  ['S4 전체 검수용', 'screen=ledger&month=all&fixture=stress'],
   ['S5', 'screen=stats'],
   ['S5 작년', 'screen=stats&period=last'],
   ['S5 직접 지정', 'screen=stats&period=custom&from=2025-06&to=2025-09'],
@@ -83,6 +87,10 @@ const SCREENS = [
   ['S1 로그인 풀림', 'screen=login&state=expired'],
   ['S1 연결 오류', 'screen=login&state=neterror'],
   ['S8 캡처 없음', 'screen=share&group=fit&device=pc&capture=none'],
+  ['S2 막 시작한 모임', 'screen=home&fixture=fresh'],
+  ['S2 낼 회원 0명', 'screen=home&fixture=nodue'],
+  ['S4 막 시작한 모임', 'screen=ledger&fixture=fresh'],
+  ['S5 막 시작한 모임', 'screen=stats&fixture=fresh'],
   ['S8 폰 파일 공유 불가', 'screen=share&group=fit&device=phone&files=no'],
   ['S6 빈 회칙', 'screen=rules&state=empty'],
 ]
@@ -124,7 +132,8 @@ async function open(browser, q, viewport, extra = {}) {
   const page = await browser.newPage({ viewport, ...extra })
   await page.goto(`${BASE}?${q}`)
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(200)
+  // 불러오는 중 화면은 로더가 0.3초 뒤 서서히 나타나요. 나타나는 중간에 재면 대비가 낮게 나와서 다 나타난 뒤에 봐요
+  await page.waitForTimeout(q.includes('state=loading') ? 700 : 200)
   return page
 }
 
@@ -169,8 +178,16 @@ async function focusGaps(page) {
       if (!el || el === document.body) return null
       const again = el.hasAttribute('data-qa-seen')
       el.setAttribute('data-qa-seen', '')
-      const st = getComputedStyle(el)
-      const vis = (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== 'none')
+      const ring = (e) => {
+        const st = getComputedStyle(e)
+        return (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== 'none')
+      }
+      const shown = (e) => {
+        for (let x = e; x; x = x.parentElement) if (parseFloat(getComputedStyle(x).opacity) === 0) return false
+        return true
+      }
+      // 투명한 요소(겹친 기본 선택창)는 자기 테두리가 안 보여요. 그때는 보이는 바로 위 요소의 테두리를 봐요
+      const vis = shown(el) ? ring(el) : !!el.parentElement && shown(el.parentElement) && ring(el.parentElement)
       return { again, vis, id: `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 12)}"` }
     })
     if (!r || r.again) break
@@ -352,7 +369,7 @@ async function run(engineName, browser, mobileDevice) {
       const inc = yr.reduce((s, m) => s + m.income, 0).toLocaleString('ko-KR')
       const exp = yr.reduce((s, m) => s + m.expense, 0).toLocaleString('ko-KR')
       check(tiles.includes(inc) && tiles.includes(exp), `[${engineName}] S5 ${fx}: 요약 ${inc}/${exp} 이 화면에 없음`)
-      const exps = b.cashbook.filter((r) => r.kind === '지출' && r.date?.startsWith(year)).map((r) => r.amount)
+      const exps = b.cashbook.filter((r) => r.kind !== '수입' && r.amount !== null && r.date?.startsWith(year)).map((r) => r.amount)
       if (exps.length) {
         const top = Math.max(...exps).toLocaleString('ko-KR')
         const first = await sp.locator('figure', { hasText: '큰 지출' }).locator('ol li').first().innerText()
@@ -449,8 +466,12 @@ async function run(engineName, browser, mobileDevice) {
       const ep = await open(browser, q, { width: 1440, height: 900 })
       const btn = ep.locator('header button', { hasText: '엑셀' })
       const w0 = (await btn.boundingBox()).width
-      await btn.click()
-      const making = (await btn.innerText()).includes('만드는 중') && (await btn.isDisabled())
+      await btn.focus()
+      await ep.keyboard.press('Enter')
+      const making =
+        (await btn.innerText()).includes('만드는 중') &&
+        (await btn.getAttribute('aria-disabled')) === 'true' &&
+        (await btn.evaluate((b) => b === document.activeElement))
       const w1 = (await btn.boundingBox()).width
       const toast = await ep.getByRole('status').filter({ hasText: want }).waitFor({ timeout: 4000 }).then(() => true, () => false)
       check(making && Math.abs(w1 - w0) < 1 && toast, `[${engineName}] 엑셀 ${q}: 만드는 중 ${making}, 폭 ${w0}→${w1}, 토스트 "${want}" ${toast}`)
@@ -477,11 +498,139 @@ async function run(engineName, browser, mobileDevice) {
     const failed = new URL(lp.url()).searchParams.get('state') === 'error' && (await lp.getByRole('button', { name: '다시 시도' }).count()) === 1
     check(shown && slow && failed, `[${engineName}] 로더 단계: 보임 ${shown}, 3초 ${slow}, 10초 실패 ${failed}`)
     await lp.close()
+    // 실패 화면 [다시 시도]: 버튼만 바뀌고(폭 그대로) → 성공이면 화면, 실패면 토스트 + 버튼 돌아옴
+    for (const [q, ok] of [['screen=home&state=error', true], ['screen=home&state=error&retry=fail', false]]) {
+      const rp = await open(browser, q, { width: 390, height: 844 })
+      const btn = rp.getByRole('button', { name: /다시/ })
+      const w0 = (await btn.boundingBox()).width
+      await btn.focus()
+      await rp.keyboard.press('Enter')
+      // 기다리는 동안: 누를 수 없음 표시(aria-disabled)만, 포커스는 그대로
+      const busy =
+        (await btn.innerText()).includes('다시 불러오고 있어요') &&
+        (await btn.getAttribute('aria-disabled')) === 'true' &&
+        (await btn.evaluate((b) => b === document.activeElement))
+      const w1 = (await btn.boundingBox()).width
+      await rp.waitForTimeout(1800)
+      const after = ok
+        ? new URL(rp.url()).searchParams.get('state') === null
+        : (await rp.getByText('아직 불러오지 못했어요').count()) === 1 && (await rp.getByRole('button', { name: '다시 시도' }).isEnabled())
+      check(busy && Math.abs(w1 - w0) < 1 && after, `[${engineName}] 다시 시도 ${q}: 기다림 ${busy}, 폭 ${w0}→${w1}, 결과 ${after}`)
+      await rp.close()
+    }
+    // 말풍선: 터치는 누를 때마다 열고 닫기, 마우스는 올리면 열림
+    {
+      const tctx = await browser.newContext({ ...(mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) })
+      const tp = await tctx.newPage()
+      await tp.goto(`${BASE}?screen=deposits&me=none`)
+      await tp.evaluate(() => document.fonts.ready)
+      const head = tp.locator('thead button').first()
+      await head.tap()
+      await tp.waitForTimeout(300)
+      const openAfterTap = await tp.getByRole('tooltip').count()
+      await head.tap()
+      await tp.waitForTimeout(300)
+      const closedAfterSecond = await tp.getByRole('tooltip').count()
+      check(openAfterTap === 1 && closedAfterSecond === 0, `[${engineName}] 말풍선 터치: 첫 탭 ${openAfterTap}, 두 번째 탭 ${closedAfterSecond}`)
+      // 하나만 열림 · 바깥을 누르면 닫힘 · 스크롤하면 닫힘
+      await head.tap()
+      await tp.locator('thead button').nth(1).tap()
+      await tp.waitForTimeout(200)
+      const one = await tp.getByRole('tooltip').allInnerTexts()
+      await tp.locator('h1').first().tap({ force: true })
+      await tp.waitForTimeout(200)
+      const outside = await tp.getByRole('tooltip').count()
+      await head.tap()
+      await tp.waitForTimeout(150)
+      await tp.evaluate(() => window.scrollBy(0, 120))
+      await tp.waitForTimeout(250)
+      const scrolled = await tp.getByRole('tooltip').count()
+      check(one.length === 1 && one[0].startsWith('회원2') && outside === 0 && scrolled === 0, `[${engineName}] 말풍선 터치: 두 개 누름 ${JSON.stringify(one)}, 바깥 ${outside}, 스크롤 ${scrolled}`)
+      await tctx.close()
+      const mp = await open(browser, 'screen=deposits&me=none', { width: 1440, height: 900 })
+      await mp.locator('thead button').first().hover()
+      await mp.waitForTimeout(150)
+      const hovered = await mp.getByRole('tooltip').count()
+      await mp.locator('thead button').first().click()
+      await mp.waitForTimeout(150)
+      const afterClick = await mp.getByRole('tooltip').count()
+      await mp.keyboard.press('Escape')
+      await mp.waitForTimeout(150)
+      const afterEsc = await mp.getByRole('tooltip').count()
+      check(hovered === 1 && afterClick === 1 && afterEsc === 0, `[${engineName}] 말풍선 마우스: 올림 ${hovered}, 클릭 뒤 ${afterClick}, Esc 뒤 ${afterEsc}`)
+      await mp.close()
+    }
+    // 입금일 없는 기록 읽기 문구, 회원별 보기 미납 개월 = 그해
+    {
+      const sp2 = await open(browser, 'screen=deposits&view=members&year=2025&me=none&fixture=stress', { width: 390, height: 844 })
+      const label = await sp2.locator('[aria-label^="회원6 3월"]').first().getAttribute('aria-label')
+      check(label === '회원6 3월 125,000원 입금', `[${engineName}] 입금일 없는 칸 읽기 문구: "${label}"`)
+      await sp2.close()
+      for (const [y, want] of [['2025', 0], ['2026', 2]]) {
+        const mp2 = await open(browser, `screen=deposits&view=members&year=${y}&me=none`, { width: 390, height: 844 })
+        const n = await mp2.locator('main li').filter({ hasText: /미납 \d+개월/ }).count()
+        const cells = await mp2.locator('main li [aria-label$="미납"]').count()
+        check(n === want, `[${engineName}] 회원별 보기 ${y}: 미납 표시 회원 ${n} ≠ ${want} (빨간 칸 ${cells})`)
+        await mp2.close()
+      }
+    }
+    // S4 한 해 보기·날짜 없는 줄·구분 없는 줄, S5 지출 분류 → 그해 보기
+    {
+      const yr = bundles.base.stats.monthly.filter((m) => m.month.startsWith('2025'))
+      const yRows = bundles.base.cashbook.filter((r) => r.date?.startsWith('2025'))
+      const won = (n) => n.toLocaleString('ko-KR')
+      const yp = await open(browser, 'screen=ledger&year=2025', { width: 1440, height: 900 })
+      const sum = await yp.locator('main').innerText()
+      const inc = won(yr.reduce((s, m) => s + m.income, 0))
+      const exp = won(yr.reduce((s, m) => s + m.expense, 0))
+      const end = won(yr.at(-1).balance_end)
+      check(sum.includes(inc) && sum.includes(exp) && sum.includes(end), `[${engineName}] S4 한 해 2025: 요약 ${inc}/${exp}/${end} 이 화면에 없음`)
+      const n = await yp.locator('tbody tr[data-seq]').count()
+      check(n === yRows.length, `[${engineName}] S4 한 해 2025: 줄 ${n} ≠ 묶음 ${yRows.length}`)
+      const first = (await yp.locator('tbody th[scope="colgroup"]').first().innerText()).split(' · ')[0]
+      check(first === '2025년 12월', `[${engineName}] S4 한 해: 맨 위 묶음 "${first}" (최신 달이 위여야 함)`)
+      await yp.close()
+      const ap4 = await open(browser, 'screen=ledger&month=all&fixture=stress', { width: 390, height: 844 })
+      const last = await ap4.locator('main section').last().innerText()
+      check(/^날짜 없음 · 1건/.test(last.trim()) && last.includes('모임 다과'), `[${engineName}] S4 전체 stress: 맨 아래가 날짜 없음 묶음이 아님`)
+      await ap4.close()
+      const mp4 = await open(browser, 'screen=ledger&month=2025-10&fixture=stress', { width: 390, height: 844 })
+      check((await mp4.getByText('날짜가 없는 거래 1건은 전체 기간에서 볼 수 있어요').count()) === 1, `[${engineName}] S4 한 달 stress: 날짜 없는 거래 안내 없음`)
+      const row = await mp4.locator('main li[data-seq="38"]').innerText()
+      check(/−\s*300,000/.test(row), `[${engineName}] S4 구분 없는 줄: 지출(−)로 안 보임 (${row.replace(/\s+/g, ' ')})`)
+      await mp4.close()
+      // 분류 합계에도 넣어요 (PC 의 기타 합계와 같게)
+      const cp4 = await open(browser, 'screen=ledger&month=2025-10&cat=기타&fixture=stress', { width: 390, height: 844 })
+      const catText = await cp4.locator('main').innerText()
+      check(/−\s*300,000원/.test(catText), `[${engineName}] S4 기타 합계에 구분 없는 줄이 안 들어감`)
+      await cp4.close()
+      // 차트 그림은 Tab 정지점이 없고 화면 읽기에서 숨김, 펼친 "표로 보기"는 포커스를 받는 이름 있는 영역 (axe 전체 규칙)
+      const cp = await open(browser, 'screen=stats', { width: 1440, height: 900 })
+      const tabStops = await cp.locator('figure [tabindex]:not([tabindex="-1"]):not([role="region"])').count()
+      const exposed = await cp.locator('figure svg.recharts-surface').evaluateAll((svgs) => svgs.filter((x) => !x.closest('[aria-hidden="true"]')).length)
+      for (const d of await cp.locator('figure details').all()) await d.locator('summary').click()
+      const regions = await cp.locator('figure details [role="region"][tabindex="0"][aria-label$=" 표"]').count()
+      const opened = await cp.locator('figure details').count()
+      const av = await a11yViolations(cp, false)
+      check(tabStops === 0 && exposed === 0 && regions === opened && av.length === 0, `[${engineName}] S5 차트 접근성: Tab 정지점 ${tabStops}, 드러난 차트 ${exposed}, 표 영역 ${regions}/${opened}, axe ${av.join(' | ')}`)
+      await cp.close()
+      for (const [q, want] of [['screen=stats', 'year=2026'], ['screen=stats&period=last', 'year=2025'], ['screen=stats&period=all', 'month=all']]) {
+        const sp = await open(browser, q, { width: 1440, height: 900 })
+        const href = await sp.locator('figure', { hasText: '지출 분류' }).locator('a[href*="screen=ledger"]').first().getAttribute('href')
+        check(href?.includes(want) && href.includes('cat='), `[${engineName}] ${q}: 지출 분류 링크 ${href} 에 ${want} 없음`)
+        await sp.close()
+      }
+    }
     const ap = await open(browser, 'screen=admin', { width: 1440, height: 900 })
     const next = await ap.locator('main ul > li', { hasText: '전송 완료' }).innerText()
     check(/12월 정산까지\s*D-\d+ \d\d:\d\d:\d\d/.test(next), `[${engineName}] S7 다음 달 카운트다운 없음`)
     await ap.close()
     for (const [q, text] of [
+      ['screen=home&fixture=fresh', '아직 회비 기록이 없어요'],
+      ['screen=home&fixture=fresh', '아직 입출금 내역이 없어요'],
+      ['screen=home&fixture=fresh', '아직 회칙이 없어요'],
+      ['screen=home&fixture=nodue', '이번 달은 회비를 낼 회원이 없어요'],
+      ['screen=home&me=none', '11월 회비'],
       ['screen=home&state=error', '장부를 불러오지 못했어요'],
       ['screen=ledger&state=offline', '인터넷에 연결되어 있지 않아요'],
       ['screen=home&state=forbidden', '이 모임 장부는 볼 수 없어요'],

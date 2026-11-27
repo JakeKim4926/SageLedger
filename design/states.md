@@ -1,6 +1,6 @@
 # 서비스 상태 — 4단계(`web/`) 구현용
 
-4단계 구현 중 요청받은 12가지 상태예요. 시안 주소로 바로 볼 수 있고, 문구는 `design/mockup/src/copy.ts` 에 있어요 (확정안은 A 문구).
+4단계 구현 중 요청받은 상태예요 (1~12 처음 요청, 13~ 추가 요청). 시안 주소로 바로 볼 수 있고, 문구는 `design/mockup/src/copy.ts` 에 있어요 (확정안은 A 문구).
 시안은 `npm run dev` → 프리뷰 페이지의 "상태 · …" 항목에도 있어요.
 
 ## 그룹 화면 공통 (S2~S6)
@@ -10,10 +10,23 @@
 | 1 | 처음 불러오는 중 | 상단 영역·탭은 그대로, 모임 이름·반영일 자리와 본문은 화면별 **연한 골격**(내용이 들어올 때 덜컹거리지 않게) + 화면 가운데 **로고 로더 카드**(잎 로고의 골드 체크가 그려졌다 지워짐). 시간에 따라: 0.3초 안에 끝나면 아무것도 안 보임(깜빡임 없음) → 로더 + 문구 → 3초 넘으면 문구 바뀜 → 10초면 2번 실패 화면. 엑셀 버튼은 비활성. 다시 받아올 때는 이 화면 없이 이전 화면 유지 | `states.loading` "장부를 불러오고 있어요" / 3초 뒤 `states.slowTitle` "조금 더 걸리고 있어요" + `slowBody` "인터넷이 느리면 시간이 더 걸려요." | `?screen=home\|deposits\|ledger\|stats\|rules&state=loading&hold=1` (hold 없이 열면 10초 뒤 실패로) |
 | 2 | `fetch` 자체 실패 + `navigator.onLine === false` | 상단·탭 그대로(이름 자리는 SageLedger), 본문 가운데 안내 + [다시 시도] | `states.offlineTitle` "인터넷에 연결되어 있지 않아요" / `offlineBody` "연결되면 다시 시도해 주세요." | `?screen=ledger&state=offline` |
 | 2 | 5xx·기타 오류 | 위와 같음 | `states.errorTitle` "장부를 불러오지 못했어요" / `errorBody` "잠시 뒤 다시 시도해 주세요." / `retry` "다시 시도" | `?screen=home&state=error` |
+| 16 | 2번 화면에서 [다시 시도]를 누른 뒤 | 실패 화면은 그대로, 버튼만 누를 수 없음(비활성 모양, `aria-disabled` 라 포커스 유지) + CheckSpinner + 문구 (폭 그대로, `BusyLabel`). 성공하면 바로 화면. 또 실패하면 버튼이 돌아오고 오류 토스트. 인터넷이 끊겨 있으면 요청 없이 바로 토스트. 기다림은 처음 불러올 때처럼 10초까지 | `states.retrying` "다시 불러오고 있어요" / `retryFailed` "아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요." | `?screen=home&state=error` (1.5초 뒤 성공), `&retry=fail` (또 실패) |
 | 3 | 401 (쿠키 만료·비밀번호 변경) | S1 로 보내고 비밀번호 칸 위에 안내 상자(경고색 아님). 만료인지 변경인지 구분 못 해서 문구 하나 | `login.expiredTitle` "다시 로그인해 주세요" / `expiredBody` "로그인 시간이 지났거나 비밀번호가 바뀌었어요." | `?screen=login&state=expired` |
 | 4 | 403 (다른 그룹 주소) | 메뉴 없는 틀(로고 + 로그아웃), 가운데 안내 + [다른 비밀번호로 들어가기] → 로그아웃 후 S1 | `states.forbiddenTitle` "이 모임 장부는 볼 수 없어요" / `forbiddenBody` "지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요." / `otherPassword` | `?screen=home&state=forbidden` |
 | 5 | 없는 화면 주소 (라우터) | 메뉴 없는 틀(로고만, 로그아웃 없음), 안내 + [처음으로] | `states.notFoundTitle` "없는 화면이에요" / `notFoundBody` "주소를 다시 확인해 주세요." / `toStart` "처음으로" | `?screen=nope` |
 | 6 | `GET /api/groups/:id` 404 `"no data yet"` | 모임 이름도 묶음에 있어서 몰라요. 메뉴 없는 틀(로고 + 로그아웃), 탭 없이 안내만 | `states.noDataTitle` "아직 올라온 장부가 없어요" / `noDataBody` "총무가 PC에서 장부를 처음 올리면 여기서 볼 수 있어요." | `?screen=home&state=nodata` |
+
+## S2 홈 — 데이터가 빈 카드
+
+"이번 달" 은 브라우저 시각이 아니라 **묶음의 `generated_at` 이 속한 달**이에요 (spec 4.2). PC 가 `stats.monthly` 를 늘 그 달까지 만들어서, 12월 1일에 열어도 마지막 반영이 11/30 이면 11월 숫자가 나와요. 그래서 회비 카드 제목도 "이번 달 회비" 가 아니라 그 달 이름이에요.
+
+| # | 언제 | 모양 | 문구 (`copy.ts`) | 시안 주소 |
+|---|---|---|---|---|
+| 13 | `rules` 가 빈 문자열 | 회칙 카드 제목은 그대로, 본문 자리에 회색 한 줄. "회칙 보기" 링크 숨김 | `rules.empty` "아직 회칙이 없어요" (S6 빈 상태와 같은 문구) | `?screen=home&fixture=fresh` |
+| 14 | `cashbook` 0건 | 최근 입출금 카드 안에 작은 아이콘 + 회색 한 줄. "전체 보기" 링크 숨김. S4 전체 기간도 같은 문구 | `recentEmpty` "아직 입출금 내역이 없어요" | `?screen=home&fixture=fresh`, `?screen=ledger&fixture=fresh` |
+| 15 | 회비 카드 제목 | 그 달 이름 (반영한 달과 오늘이 다른 달일 수 있어서) | `progressTitle("11월")` "11월 회비" | `?screen=home` |
+| 15 | 그달 `members_due` 가 0 | 막대 없이 회색 한 줄 | `progressNoDue` "이번 달은 회비를 낼 회원이 없어요" | `?screen=home&fixture=nodue` |
+| 15 | `stats.monthly` 가 빈 배열 (막 시작한 모임) | 막대 없이 회색 한 줄 | `progressEmpty` "아직 회비 기록이 없어요" | `?screen=home&fixture=fresh` |
 
 ## S1 로그인
 
@@ -34,14 +47,45 @@
 
 | # | 언제 | 모양 | 문구 | 시안 주소 |
 |---|---|---|---|---|
-| 12 | 누른 뒤 ExcelJS 를 불러와 만드는 동안 | 버튼 비활성 + 아이콘 자리에 골드 체크가 그려지는 작은 표시 + 글자 바뀜 (폭은 그대로: 두 문구 중 긴 쪽 자리를 겹쳐 둠). PC 상단 버튼, 폰 더보기 시트 둘 다 | `excelState.making` "엑셀 만드는 중…" | `?screen=home` → 엑셀 |
+| 12 | 누른 뒤 ExcelJS 를 불러와 만드는 동안 | 버튼 누를 수 없음(비활성 모양, `aria-disabled` 라 포커스 유지) + 아이콘 자리에 골드 체크가 그려지는 작은 표시 + 글자 바뀜 (폭은 그대로: 두 문구 중 긴 쪽 자리를 겹쳐 둠). PC 상단 버튼, 폰 더보기 시트 둘 다 | `excelState.making` "엑셀 만드는 중…" | `?screen=home` → 엑셀 |
 | 12 | 다 만듦 | 성공 토스트 | `excelState.done` "엑셀 파일을 받았어요" | 위와 같음 |
 | 12 | 실패 | 오류 토스트, 버튼은 다시 누를 수 있게 | `excelState.failed` "엑셀을 만들지 못했어요. 다시 눌러 주세요." | `?screen=home&excel=fail` → 엑셀 |
+
+## 구현 리뷰로 고친 시안 코드
+
+| 무엇 | 고친 내용 | 검수 |
+|---|---|---|
+| 말풍선 (`components/Tooltip.tsx`) | 폰에서 누르면 mouseenter·focus·click 이 연달아 와서 열렸다 바로 닫히던 것 → 입력 방식으로 나눠요: 마우스는 올림, 키보드는 `:focus-visible` 포커스, 터치·펜·Enter 는 누를 때마다 열고 닫기 | 터치 첫 탭 열림·두 번째 탭 닫힘, 마우스 올림 열림·클릭해도 유지 |
+| 입금 칸 읽기 문구 (`cellLabel`) | 입금일이 없으면 날짜 자리를 빼요: "회원1 2월 입금", 다른 금액이면 "회원1 2월 25,000원 입금" | 검수용 데이터(stress) 회원6 2025년 3월 = 입금일 없음 |
+| 회원별 보기 "미납 N개월" | 전체 기간 값 → **보고 있는 해의 값** (`unpaid[].months` 중 그해 달만). 같은 줄의 "낸 금액"(그해 합계), 표 보기의 빨간 칸 수와 기준이 같아요. 전체 기간 미납은 홈 미납 안내·통계 T6 에 있어요 | 2025년 0명, 2026년 2명 |
+
+## S4 입출금 내역 — 한 해 보기·빈 칸이 있는 줄
+
+| # | 언제 | 모양 | 문구 (`copy.ts`) | 시안 주소 |
+|---|---|---|---|---|
+| 17 | 기간 고르기 | 제목 오른쪽 [한 달 · 한 해 · 전체] 세그먼트 (`stats.monthly` 가 비면 숨김). 한 달은 ‹ 2026년 11월 › 고르개, 한 해는 S3 처럼 연도 버튼 (`stats.monthly` 에 있는 해). 한 해로 바꾸면 보던 달의 해가 골라져요 | `ledger.period` "기간", `periods` "한 달·한 해·전체" | `?screen=ledger&year=2025` (기존 `month=2026-11`·`month=all` 그대로) |
+| 17 | 한 해 요약 | 들어온 돈·나간 돈 = 그해 `stats.monthly` 의 `income`·`expense` 합, 잔액 = 그해 마지막 달 `balance_end` | `ledger.yearEnd("12월")` "12월 말 잔액" | 위와 같음 |
+| 17 | 한 해 목록 | 전체 기간처럼 달 제목으로 나눠요. 최신 달이 위, 한 달 안은 장부 순서. 분류 칩은 그해에 있는 분류만 | — | 위와 같음 |
+| 17 | 그해 `cashbook` 줄이 0건 | 빈 상태 (아이콘 + 한 줄) | `ledger.emptyYear("2025")` "2025년에는 입출금이 없어요" | 지금 예시 데이터로는 안 생겨요 (`stats.monthly` 에 있는 해는 줄도 있어서) |
+| 17 | S5 지출 분류(T4) 누르기 | 기간이 올해·작년이면 **그해 보기**로, 그 밖(최근 12개월·전체·직접 지정)은 전체 보기로. 분류는 `cat=` 으로 같이 | — | `?screen=stats` → 지출 분류 줄 |
+| 18 | `cashbook[].date` 가 null | 날짜 자리 "–". 전체 기간: 맨 아래 따로 "날짜 없음 · n건" 묶음. 한 달·한 해: 어느 달인지 몰라서 목록에 넣지 않고 아래에 안내 한 줄 (분류를 골랐으면 그 분류 건수) | `ledger.undated` "날짜 없음" / `undatedNote(1)` "날짜가 없는 거래 1건은 전체 기간에서 볼 수 있어요" | `?screen=ledger&month=all&fixture=stress` (맨 아래), `?screen=ledger&month=2025-10&fixture=stress` |
+| 19 | `cashbook[].kind` 가 null | PC 처럼 **지출로 쳐요** (PC 는 "수입"이 아닌 줄을 모두 빼요: 엑셀 `=IF(구분="수입", +, −)`, 잔액도 그만큼 줄어 있어요). 금액 **− 차콜**, 구분 칸 "–" (장부에 없는 "지출"을 지어 쓰지 않게). 분류 합계·S5 큰 지출 TOP 5 에도 넣어요. 분류가 빈 줄은 칸은 "–", 칩·합계는 "기타"로 묶어요 (PC `expense_by_category` 와 같게). S2 최근 입출금도 같은 규칙 (`lib/ledger.ts` 의 `amountKind`·`categoryOf`) | — | `?screen=ledger&month=2025-10&fixture=stress` ("가을 운동회 대관" −300,000), `&cat=기타` 합계 −300,000원 |
+| 20 | 통계 화면 코드(나눠 받는 JS)를 못 받음 | 2번 실패 화면과 같은 안내 + [다시 시도] = 페이지 새로 불러오기. 인터넷이 끊겨 있으면 새로 불러오지 않고 16번 토스트 (구현 결정, 시안 화면은 따로 없음) | 2번·16번 문구 그대로 | `?screen=home&state=error` 와 같은 모양 |
+
+## 접근성 리뷰로 정한 것 (S5 차트·달 고르기·기다림 버튼·말풍선)
+
+| 무엇 | 정한 내용 | 시안 코드 | 검수 |
+|---|---|---|---|
+| S5 차트 그림 | Recharts `accessibilityLayer={false}` (차트마다 생기던 이름 없는 Tab 정지점 없앰) + 그림 감싸개 `aria-hidden="true"`. 키보드·화면 읽기는 카드 아래 링크와 "표로 보기"로. 마우스 클릭·터치 고르기는 그대로 | `screens/S5Stats.tsx` | Tab 정지점 0, 드러난 차트 0 |
+| "표로 보기" 펼친 표 | 넘치면 스크롤되는 영역이라 `tabIndex={0}` + `role="region"` + 이름 "{차트 제목} 표". 포커스일 때 공통 포커스 테두리 | `components/ChartCard.tsx`, `stats.tableRegion` | 모두 펼친 상태로 axe 전체 규칙 0 |
+| 달 고르기 (S4 ‹ 2026년 11월 ›, S5 직접 지정) | 투명한 기본 선택창이 포커스를 받으면 **보이는 겉 영역**에 공통 포커스 테두리 (골드 2px, 2px 띄움): `has-[select:focus-visible]:outline-…`. Chrome 은 선택창을 마우스로 눌러도 `:focus-visible` 로 쳐서 그때도 테두리가 보여요 (보이는 기본 선택창과 같은 동작이라 그대로 둠) | `S4Ledger.tsx` MonthStepper, `S5Stats.tsx` MonthSelect | 키보드 검사가 투명한 요소면 겉 영역 테두리를 봐요 |
+| 기다리는 동안 버튼 (S1 [확인], 실패 화면 [다시 시도], 엑셀) | `disabled` 대신 `aria-disabled="true"` + `aria-busy`: 모양은 비활성과 같고 누름은 무시, **포커스는 그대로**(테두리도 보임). 버튼 이름이 "다시 불러오고 있어요" 등으로 바뀐 걸 화면 읽기가 읽어요 | `components/Button.tsx` 의 `busy`, 폰 더보기 시트 엑셀 줄 | Enter 로 누른 뒤 aria-disabled·포커스 유지 |
+| 말풍선 | 한 번에 하나만 열려요 (다른 머리를 누르면 앞의 것이 닫힘). 바깥을 누르면·스크롤하면·Esc 면 닫혀요 (iOS 는 탭해도 포커스가 안 옮겨져서 blur 로는 안 닫혀서). 키보드 포커스로 연 것만 스크롤하면 따라가요 (Tab 이 화면을 스크롤해서). 마우스 올림은 그대로 | `components/Tooltip.tsx` | 터치: 두 개 누름 → 1개, 바깥 탭·스크롤 → 0 / 마우스: Esc → 0 |
 
 ## 기다림 표시 (공통)
 
 - 화면: `components/Loader.tsx` 의 `LoadingCard` + `useLoadStage` (0.3초·3초·10초).
-- 버튼: 같은 파일의 `CheckSpinner` — S1 "확인하고 있어요", 엑셀 "엑셀 만드는 중…".
+- 버튼: 같은 파일의 `CheckSpinner` — S1 "확인하고 있어요", 엑셀 "엑셀 만드는 중…", 실패 화면 "다시 불러오고 있어요". 글자가 바뀌어도 폭이 그대로이게 `BusyLabel` 로 감싸요. 기다리는 동안은 `Button` 의 `busy` (aria-disabled, 포커스 유지).
 - 움직임은 `tokens.css` 의 `--animate-draw` 하나. 움직임 줄이기 설정이면 체크가 다 그려진 채로 멈춰요.
 
 ## 구현 메모

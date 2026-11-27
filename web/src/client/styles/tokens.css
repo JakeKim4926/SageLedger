@@ -111,6 +111,8 @@
   --animate-skeleton: sl-skeleton 1.4s ease-in-out infinite;
   --animate-sheet: sl-sheet var(--sl-duration-sheet) var(--sl-ease);
   --animate-fade: sl-fade var(--sl-duration) var(--sl-ease);
+  /* 로더: 로고의 골드 체크가 그려졌다 지워진다 (움직임 줄이기면 다 그려진 채로 멈춤) */
+  --animate-draw: sl-draw 1.1s var(--sl-ease) infinite alternate;
 
   @keyframes sl-skeleton {
     0%, 100% { opacity: 1; }
@@ -123,6 +125,10 @@
   @keyframes sl-fade {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+  @keyframes sl-draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
   }
 }
 
@@ -229,5 +235,92 @@
   *::after {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+  }
+}
+
+/* ── 회칙 본문 (S6, 마크다운) ───────────────────
+ * 회칙은 총무가 쓴 마크다운이라 요소 이름으로만 꾸며요. 값은 모두 위 토큰.
+ */
+@layer components {
+  .sl-prose {
+    max-width: var(--sl-prose-max);
+    font-size: var(--text-body);
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+  }
+  .sl-prose > * + * {
+    margin-top: 0.875em;
+  }
+  .sl-prose h1 {
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    font-weight: var(--text-title--font-weight);
+    letter-spacing: var(--text-title--letter-spacing);
+  }
+  .sl-prose h2 {
+    margin-top: 2em;
+    padding-top: 0.75em;
+    border-top: 1px solid var(--color-line);
+    font-size: var(--text-card);
+    line-height: var(--text-card--line-height);
+    font-weight: var(--text-card--font-weight);
+  }
+  .sl-prose h3 {
+    margin-top: 1.5em;
+    font-weight: 700;
+  }
+  .sl-prose strong {
+    font-weight: 700;
+  }
+  .sl-prose em {
+    font-style: normal;
+    color: var(--color-fg-muted);
+  }
+  .sl-prose a {
+    color: var(--color-gold);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .sl-prose ul,
+  .sl-prose ol {
+    padding-left: 1.25em;
+  }
+  .sl-prose ul {
+    list-style: disc;
+  }
+  .sl-prose ol {
+    list-style: decimal;
+  }
+  .sl-prose li + li {
+    margin-top: 0.25em;
+  }
+  .sl-prose ul > li::marker {
+    color: var(--color-gold-line); /* 점은 그림이라 3:1 이면 충분 */
+  }
+  .sl-prose ol > li::marker {
+    color: var(--color-gold); /* 번호는 글자라 4.5:1 */
+  }
+  .sl-prose blockquote {
+    border-left: 2px solid var(--color-gold-line);
+    padding-left: 1em;
+  }
+  .sl-prose hr {
+    border: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .sl-prose table {
+    border-collapse: collapse;
+    font-size: var(--text-table);
+  }
+  .sl-prose th,
+  .sl-prose td {
+    border-bottom: 1px solid var(--color-line);
+    padding: 0.5em 1.5em 0.5em 0;
+    text-align: left;
+  }
+  .sl-prose th {
+    border-bottom-color: var(--color-ink);
+    color: var(--color-fg-muted);
+    font-weight: 600;
   }
 }

@@ -22,7 +22,7 @@ export function S2Home({ data }: { data: MockData }) {
   const b = data.bundle
   const c = useCopy()
   const { cards } = useTraits()
-  // 모두 묶음 값을 그대로 써요 (PC 계산)
+  // 모두 묶음 값을 그대로 써요 (PC 계산). 이번 달 = generated_at 이 속한 달 (spec 4.2, PC 가 stats 를 늘 그 달까지 만들어요)
   const month = currentMonth(data.today)
   const stat = monthStat(b, month)
   const balance = currentBalance(b)
@@ -73,20 +73,27 @@ export function S2Home({ data }: { data: MockData }) {
             {unpaid.length ? unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(', ') : c.unpaidNoneBody}
           </Notice>
 
-          <Section title={c.progressTitle}>
-            <div className="flex flex-col gap-2">
-              <p className="text-amount">{c.progressText(progress.paid, progress.total)}</p>
-              <div
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={progress.total}
-                aria-valuenow={progress.paid}
-                aria-label={c.progressTitle}
-                className="h-1.5 overflow-hidden rounded-full bg-line"
-              >
-                <div className="h-full rounded-full bg-ink" style={{ width: `${progress.total ? (progress.paid / progress.total) * 100 : 0}%` }} />
+          {/* 제목은 그 달 이름: 반영한 달과 오늘이 다른 달일 수 있어서 */}
+          <Section title={c.progressTitle(monthName(month))}>
+            {!stat ? (
+              <p className="text-body text-fg-muted">{c.progressEmpty}</p>
+            ) : progress.total === 0 ? (
+              <p className="text-body text-fg-muted">{c.progressNoDue}</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <p className="text-amount">{c.progressText(progress.paid, progress.total)}</p>
+                <div
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={progress.total}
+                  aria-valuenow={progress.paid}
+                  aria-label={c.progressTitle(monthName(month))}
+                  className="h-1.5 overflow-hidden rounded-full bg-line"
+                >
+                  <div className="h-full rounded-full bg-ink" style={{ width: `${(progress.paid / progress.total) * 100}%` }} />
+                </div>
               </div>
-            </div>
+            )}
           </Section>
         </div>
 
@@ -95,17 +102,26 @@ export function S2Home({ data }: { data: MockData }) {
           title={c.recentTitle}
           className="lg:col-span-7"
           action={
-            <a href={hrefFor('ledger')} onClick={(e) => go(e, 'ledger')} className={linkCls}>
-              {c.seeAll}
-              <Icon name="chevron-right" size={16} />
-            </a>
+            recent.length > 0 && (
+              <a href={hrefFor('ledger')} onClick={(e) => go(e, 'ledger')} className={linkCls}>
+                {c.seeAll}
+                <Icon name="chevron-right" size={16} />
+              </a>
+            )
           }
         >
-          <ul className="flex flex-col">
-            {recent.map((r, i) => (
-              <CashRowItem key={`${r.seq}-${i}`} row={r} />
-            ))}
-          </ul>
+          {recent.length === 0 ? (
+            <p className="flex items-center gap-2 text-body text-fg-muted">
+              <Icon name="inbox" size={20} className="shrink-0 text-fg-subtle" />
+              {c.recentEmpty}
+            </p>
+          ) : (
+            <ul className="flex flex-col">
+              {recent.map((r, i) => (
+                <CashRowItem key={`${r.seq}-${i}`} row={r} />
+              ))}
+            </ul>
+          )}
         </Section>
 
         {/* 회칙 한 줄 미리보기 */}
@@ -113,13 +129,15 @@ export function S2Home({ data }: { data: MockData }) {
           title={c.rulesTitle}
           className="lg:col-span-5"
           action={
-            <a href={hrefFor('rules')} onClick={(e) => go(e, 'rules')} className={linkCls}>
-              {c.rulesMore}
-              <Icon name="chevron-right" size={16} />
-            </a>
+            b.rules.trim() && (
+              <a href={hrefFor('rules')} onClick={(e) => go(e, 'rules')} className={linkCls}>
+                {c.rulesMore}
+                <Icon name="chevron-right" size={16} />
+              </a>
+            )
           }
         >
-          <p className="line-clamp-2 text-body">{rulesPreview(b.rules)}</p>
+          {b.rules.trim() ? <p className="line-clamp-2 text-body">{rulesPreview(b.rules)}</p> : <p className="text-body text-fg-muted">{c.rules.empty}</p>}
         </Section>
       </div>
     </AppShell>

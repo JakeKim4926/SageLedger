@@ -155,7 +155,7 @@ export function TopBar({
               {c.dash.toDashboard}
             </a>
           )}
-          <Button variant="secondary" onClick={onExcel} disabled={excel === 'making' || !data} aria-busy={excel === 'making'}>
+          <Button variant="secondary" onClick={onExcel} disabled={!data} busy={excel === 'making'}>
             <span className="inline-flex size-4.5 items-center justify-center">{excel === 'making' ? <CheckSpinner size={18} /> : <Icon name="download" size={18} />}</span>
             <ExcelLabel state={excel} />
           </Button>
@@ -248,9 +248,10 @@ export function AppShell({
             <button
               type="button"
               onClick={excel.run}
-              disabled={excel.state === 'making' || !data}
-              aria-busy={excel.state === 'making'}
-              className="flex min-h-12 w-full items-center gap-3 text-body text-fg disabled:text-fg-subtle"
+              disabled={!data}
+              aria-disabled={excel.state === 'making' || undefined}
+              aria-busy={excel.state === 'making' || undefined}
+              className="flex min-h-12 w-full items-center gap-3 text-body text-fg disabled:text-fg-subtle aria-disabled:text-fg-subtle"
             >
               {excel.state === 'making' ? <CheckSpinner size={20} /> : <Icon name="download" size={20} />}
               {excel.state === 'making' ? c.excelState.making : c.excel}

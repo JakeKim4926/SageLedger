@@ -95,11 +95,11 @@ export interface Bundle {
   last_import: { exported_at: string | null; last_tx: string; bank_balance: number | null } | null
 }
 
-/** 시안 전용: 묶음 + 보는 날짜 + 사진 자리 (실제 서비스에서는 기준일 = 오늘, 사진 = API) */
+/** 시안 전용: 묶음 + 보는 날짜 + 사진 자리 (기준일 = generated_at, 사진은 실제로는 API) */
 export interface MockData {
   id: string
   bundle: Bundle
-  /** 기준일 YYYY-MM-DD */
+  /** 기준일 YYYY-MM-DD = generated_at 의 날짜 (spec 4.2: "이번 달"은 브라우저 시각이 아니라 묶음 기준) */
   today: string
   avatars: Record<string, string>
 }

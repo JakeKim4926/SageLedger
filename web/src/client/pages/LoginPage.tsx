@@ -4,11 +4,16 @@ import { placePath } from "../features/auth/auth";
 import { LoginForm } from "../features/auth/components/LoginForm";
 import { isExpiredState, readLastPlace } from "../lib/session";
 
-/** S1 비밀번호 입력. 전에 로그인한 기기면 마지막으로 간 곳으로 바로 보낸다 (docs/spec.md 6장 화면 주소). */
+/**
+ * S1 비밀번호 입력 (docs/spec.md 6장 화면 주소).
+ * - 전에 로그인한 기기면 마지막으로 간 곳으로 바로 보낸다.
+ * - 화면이 401 을 받고 보냈으면 머문다. "다시 로그인해 주세요" 는 전에 로그인한 기기에서만 (처음 연 사람은 만료가 아님).
+ */
 export function LoginPage() {
-  const expired = isExpiredState(useLocation().state);
-  const last = expired ? null : readLastPlace();
-  if (last) return <Navigate to={placePath(last)} replace />;
+  const sentBack = isExpiredState(useLocation().state);
+  const last = readLastPlace();
+  if (last && !sentBack) return <Navigate to={placePath(last)} replace />;
+  const expired = sentBack && last !== null;
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-(--sl-pad-page) pt-[max(env(safe-area-inset-top),--spacing(6))] pb-[max(env(safe-area-inset-bottom),--spacing(6))]">

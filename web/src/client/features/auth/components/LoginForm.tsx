@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../../components/ui/Button";
+import { CheckSpinner } from "../../../components/ui/CheckSpinner";
 import { Notice } from "../../../components/ui/Notice";
 import { TextField } from "../../../components/ui/TextField";
 import { formatWait } from "../auth";
@@ -74,11 +75,18 @@ export function LoginForm({ expired }: LoginFormProps) {
       <Button
         type="submit"
         variant="primary"
-        disabled={!password || blocked || state === "checking"}
-        aria-busy={state === "checking"}
+        disabled={!password || blocked}
+        busy={state === "checking"}
         className="w-full"
       >
-        {state === "checking" ? "확인하고 있어요" : "들어가기"}
+        {state === "checking" ? (
+          <>
+            <CheckSpinner />
+            확인하고 있어요
+          </>
+        ) : (
+          "들어가기"
+        )}
       </Button>
       <p className="text-center text-caption text-fg-muted">이 기기에서는 7일 동안 다시 묻지 않아요.</p>
     </form>

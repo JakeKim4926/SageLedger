@@ -260,9 +260,9 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | W2 | 미납 현황 | "미납 2명: 회원3 (2개월), 회원12 (4개월)". 없으면 "미납 없음" |
 | W3 | 개인 입금 내역 | 월 × 회원 표. 회원 머리에 아바타, 칸에는 입금일(회비와 다른 금액만 추가 표시), 미납은 빨간색, 가입 전은 "–". 연도 선택 |
 | W4 | 내 이름 강조 | 회원을 고르면 그 사람 열·행을 강조. 선택은 이 기기에만 기억 |
-| W5 | 입출금 내역 | 순번, 날짜, 수입/지출, 분류, 세부 내역, 금액, 잔액. 월 필터 |
+| W5 | 입출금 내역 | 순번, 날짜, 수입/지출, 분류, 세부 내역, 금액, 잔액. 기간 필터: 한 달 / 한 해 / 전체 기간 (2026-11-27 연도 보기 추가). 한 해 요약의 들어온 돈·나간 돈은 그해 월별 통계를 더한 표시용 합계, 잔액은 그해 마지막 달 말 잔액(PC 값). 날짜 없는 줄은 전체 기간 맨 아래 "날짜 없음" 묶음 |
 | W6 | 통계 | 차트로 보는 그룹 통계 (4.5) |
-| W7 | 회칙·공지 | `rules.md` 를 렌더링해서 표시 |
+| W7 | 회칙·공지 | `rules.md` 를 렌더링해서 표시. 허용: 제목(h1~h3)·문단·목록·표·인용·구분선·굵게·기울임·취소선·링크 (시안에 모양이 있는 것만). 그 밖의 요소(코드 블록, 작은 제목 등)는 글자만 남긴다. 그림·입력칸·`style`·`data-*`·`aria-*`·스크립트는 지운다 (외부 그림이 회원 접속 기록을 남기지 않게, 그림은 대체 글자도 남지 않음). 다른 사이트 링크는 지금 창에서 열고 `rel="noopener noreferrer"` (2026-11-27) |
 | W8 | 엑셀 내려받기 | 브라우저에서 JSON으로 엑셀 생성 (ExcelJS). 시트: 개인 입금 내역, 입출금 내역. 기본 서식만 (머리 굵게, 금액 서식, 열 너비) |
 
 **화면의 기준일**: "이번 달"(대기 칸, W1 이번 달 수입·지출, 통계의 "올해" 등)은 묶음의 `generated_at` 이 속한 달이다. PC 가 미납을 판정한 기준일과 같아서, 반영이 늦어져도 화면과 PC 계산이 어긋나지 않는다. 브라우저 시각은 쓰지 않는다 (2026-11-27 확정). 예외: 공유 버튼 상태·카운트다운은 서버가 판단한다 (4.4).
@@ -356,7 +356,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
   ]
 }
 ```
-- 월별 집계를 PC에서 한 번 만들어 두므로 웹은 기간에 맞게 잘라서 그리기만 하면 된다.
+- 월별 집계를 PC에서 한 번 만들어 두므로 웹은 기간에 맞게 잘라서 그린다. 고른 기간의 합계·평균(T1 요약, T4 분류 합계·비중)과 정렬(T8), 달별 차이(T3 수입−지출)·납부율(T5 낸 회원÷내야 할 회원, T1 평균 납부율은 `generated_at` 의 달을 뺀 지난달까지)은 표시용으로 웹에서 한다 ("직접 지정" 기간이 있어 PC가 미리 만들 수 없음, 2026-11-27). 미납·납부 회원 수·잔액 같은 판정값은 웹에서 새로 만들지 않는다.
 - 월별 집계는 기준일이 속한 달까지 만든다 (월말 정산 때 그 달이 빠지지 않게). 회원별 `unpaid_months` 만 그 전 달까지 센다 ("대기").
 - T8 큰 지출 TOP 5는 따로 만들지 않고 웹이 묶음의 `cashbook` 지출 행을 기간으로 걸러 금액순으로 정렬해 보여준다 (정렬·필터는 웹에서 해도 되는 일).
 - 통계는 반영할 때마다 다시 만든다.
@@ -381,6 +381,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | PC 업로드 위조·오염 | 업로드 토큰 필수. 규격 검증은 PC가 올리기 전에, Worker는 `schema_version`·크기 확인 (2.3) |
 | 브라우저·중간 캐시에 장부가 남음 | 모든 `/api/*` 응답에 `Cache-Control: no-store` |
 | 정적 파일로 데이터 노출 | 장부·회칙·아바타·캡처는 전부 Worker가 로그인 확인 후 내려준다. 정적 자산에는 데이터가 없다 |
+| 회칙 글로 스크립트 주입(XSS)·다른 사이트의 틀 안에 넣기 | 회칙은 DOMPurify 로 허용 요소만 남긴다 (W7). 화면 파일에 `web/public/_headers` 로 보안 헤더: `Content-Security-Policy`(스크립트·글꼴·연결은 우리 주소만, 그림은 우리 주소·`data:`·`blob:`, 스타일은 인라인 허용, `frame-ancestors 'none'`, `base-uri 'none'`, `object-src 'none'`, `form-action 'self'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (2026-11-27) |
 | 레포를 통한 유출 | 레포는 비공개(Private)로 전환함 (2026-11-26). 실제 데이터는 `data/`, `input/` 에만 두고 git에 올리지 않는다. 테스트는 가짜 데이터만 쓴다 |
 
 - 다른 사람의 그룹을 맡을 때는 "장부를 이 사이트에 올린다"는 동의를 먼저 받는다.
@@ -395,7 +396,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | S1 | 비밀번호 입력 | 누구나 | PC + 폰 | 서비스 이름, 비밀번호 칸 하나, 틀림·차단 안내 |
 | S2 | 그룹 장부 홈 | 그룹 회원 | PC + 폰 | W1 요약, W2 미납, 탭(입금 / 입출금 / 통계 / 회칙), 엑셀 받기, 로그아웃 |
 | S3 | 개인 입금 내역 | 그룹 회원 | PC + 폰 | W3 표 (회원 10~12명 × 12개월이 폰에서 보여야 함), 아바타, 연도 선택, W4 내 이름 강조 |
-| S4 | 입출금 내역 | 그룹 회원 | PC + 폰 | W5 목록, 월 필터, 수입·지출 색 구분 |
+| S4 | 입출금 내역 | 그룹 회원 | PC + 폰 | W5 목록, 기간 필터(한 달·한 해·전체 기간), 수입·지출 색 구분 |
 | S5 | 통계 | 그룹 회원 | PC + 폰 | 기간 선택, T1 요약 카드, T2~T9 차트 (폰에서는 세로로 한 줄씩) |
 | S6 | 회칙·공지 | 그룹 회원 | PC + 폰 | 마크다운 본문 |
 | S7 | 관리자 대시보드 | 관리자 | PC + 폰 | A1 그룹 카드 목록, 그룹별 공유 상태 4가지(잠김·카운트다운 / 반영 필요 / 전송 가능 / 완료), [공유] 버튼 |
@@ -455,7 +456,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | | Playwright(Node) + axe-core | 로컬 화면 검수 `npm run qa` (7.5) |
 | **공통** | JSON Schema (`contracts/`) | Python과 TypeScript가 같은 데이터 규격을 쓴다 |
 배포: 서비스 주소는 **`ledger.sageastro.co.kr`** (Worker 사용자 지정 도메인, `*.workers.dev` 주소는 끔).
-- 브랜치 흐름: 작업 브랜치 → `develop` → `main`. **`main` 에 push 하면** GitHub Actions(`.github/workflows/deploy-web.yml`)가 `web/` 검사(tsc·ESLint·Vitest)를 통과한 경우에만 `wrangler deploy` 한다. `web/`·`contracts/` 가 바뀐 push 에서만 돈다. Actions 가 돌지 않을 때(2026-11 현재 GitHub 결제 문제로 막힘)는 `deploy` 스킬로 같은 `main` 커밋을 로컬에서 배포한다.
+- 브랜치 흐름: 작업 브랜치 → `develop` → `main`. **`main` 에 push 하면** GitHub Actions(`.github/workflows/deploy-web.yml`)가 `web/` 검사(tsc·ESLint·Vitest)를 통과한 경우에만 `npm run deploy`(vite build → wrangler deploy) 한다. `web/`·`contracts/` 가 바뀐 push 에서만 돈다. Actions 가 돌지 않을 때(2026-11 현재 GitHub 결제 문제로 막힘)는 `deploy` 스킬로 같은 `main` 커밋을 로컬에서 배포한다.
 - GitHub 저장소 Secrets: `CLOUDFLARE_API_TOKEN`(Workers 편집 권한), `CLOUDFLARE_ACCOUNT_ID`.
 - Worker 비밀값(`AUTH_SALT`, `ADMIN_HASH`, `SESSION_KEY`, `UPLOAD_TOKEN_HASH`)은 CI 에 두지 않고 Cloudflare 에 `wrangler secret put` 으로 한 번 넣는다.
 - 실제 데이터 회귀는 CI 에서 돌리지 않는다 (로컬 전용).
