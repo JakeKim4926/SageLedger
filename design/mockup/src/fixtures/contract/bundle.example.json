@@ -1,5 +1,5 @@
 {
- "schema_version": 1,
+ "schema_version": 2,
  "generated_at": "2026-11-26T09:00:00",
  "group": {
   "id": "test",
@@ -181,7 +181,7 @@
    {
     "member_id": "m02",
     "name": "회원이",
-    "months": 1
+    "months": ["2026-10"]
    }
   ],
   "exported_at": "2026-10-31T23:00:00",
