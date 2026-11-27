@@ -31,6 +31,8 @@ export interface DashboardRow {
 
 /** 잠김 카운트다운이 늘 살아 있게, 열리는 시각을 "지금부터 3일 4시간 12분 55초 뒤"로 둬요 */
 const soon = () => new Date(Date.now() + ((3 * 24 + 4) * 3600 + 12 * 60 + 55) * 1000).toISOString()
+/** 지난달 완료 뒤 이번 달 공유가 열리는 시각 (next_opens_at) — "지금부터 30일 남짓" */
+const nextMonthOpens = () => new Date(Date.now() + ((30 * 24 + 4) * 3600 + 12 * 60 + 55) * 1000).toISOString()
 
 /** 모임 → 그 모임 화면에 쓰는 시안 데이터 */
 export const groupFixture: Record<string, FixtureId> = { fit: 'capture', badminton: 'stress', test: 'example', scm: 'scm' }
@@ -51,7 +53,7 @@ function row(fx: FixtureId, share: ShareStateDto): DashboardRow {
 export function dashboardRows(): DashboardRow[] {
   return [
     row('capture', { state: 'ready', month: '2026-11', opens_at: '2026-11-29T15:00:00.000Z', done_at: null, next_opens_at: null }),
-    row('stress', { state: 'done', month: '2026-11', opens_at: '2026-11-29T15:00:00.000Z', done_at: '2026-11-30T12:04:00.000Z', next_opens_at: null }),
+    row('stress', { state: 'done', month: '2026-11', opens_at: '2026-11-29T15:00:00.000Z', done_at: '2026-11-30T12:04:00.000Z', next_opens_at: nextMonthOpens() }),
     row('example', { state: 'needs_import', month: '2026-11', opens_at: '2026-11-29T15:00:00.000Z', done_at: null, next_opens_at: null }),
     row('scm', { state: 'locked', month: '2026-11', opens_at: soon(), done_at: null, next_opens_at: null }),
     {

@@ -1,0 +1,46 @@
+# 서비스 상태 — 4단계(`web/`) 구현용
+
+4단계 구현 중 요청받은 12가지 상태예요. 시안 주소로 바로 볼 수 있고, 문구는 `design/mockup/src/copy.ts` 에 있어요 (확정안은 A 문구).
+시안은 `npm run dev` → 프리뷰 페이지의 "상태 · …" 항목에도 있어요.
+
+## 그룹 화면 공통 (S2~S6)
+
+| # | 언제 (서버 응답) | 모양 | 문구 (`copy.ts`) | 시안 주소 |
+|---|---|---|---|---|
+| 1 | 처음 불러오는 중 | 상단 영역·탭은 그대로, 모임 이름·반영일 자리와 본문을 화면별 스켈레톤으로. 엑셀 버튼은 비활성. 다시 받아올 때는 스켈레톤 없이 이전 화면 유지 | 화면 읽기용 `states.loading` "불러오고 있어요" | `?screen=home\|deposits\|ledger\|stats\|rules&state=loading` |
+| 2 | `fetch` 자체 실패 + `navigator.onLine === false` | 상단·탭 그대로(이름 자리는 SageLedger), 본문 가운데 안내 + [다시 시도] | `states.offlineTitle` "인터넷에 연결되어 있지 않아요" / `offlineBody` "연결되면 다시 시도해 주세요." | `?screen=ledger&state=offline` |
+| 2 | 5xx·기타 오류 | 위와 같음 | `states.errorTitle` "장부를 불러오지 못했어요" / `errorBody` "잠시 뒤 다시 시도해 주세요." / `retry` "다시 시도" | `?screen=home&state=error` |
+| 3 | 401 (쿠키 만료·비밀번호 변경) | S1 로 보내고 비밀번호 칸 위에 안내 상자(경고색 아님). 만료인지 변경인지 구분 못 해서 문구 하나 | `login.expiredTitle` "다시 로그인해 주세요" / `expiredBody` "로그인 시간이 지났거나 비밀번호가 바뀌었어요." | `?screen=login&state=expired` |
+| 4 | 403 (다른 그룹 주소) | 메뉴 없는 틀(로고 + 로그아웃), 가운데 안내 + [다른 비밀번호로 들어가기] → 로그아웃 후 S1 | `states.forbiddenTitle` "이 모임 장부는 볼 수 없어요" / `forbiddenBody` "지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요." / `otherPassword` | `?screen=home&state=forbidden` |
+| 5 | 없는 화면 주소 (라우터) | 메뉴 없는 틀(로고만, 로그아웃 없음), 안내 + [처음으로] | `states.notFoundTitle` "없는 화면이에요" / `notFoundBody` "주소를 다시 확인해 주세요." / `toStart` "처음으로" | `?screen=nope` |
+| 6 | `GET /api/groups/:id` 404 `"no data yet"` | 모임 이름도 묶음에 있어서 몰라요. 메뉴 없는 틀(로고 + 로그아웃), 탭 없이 안내만 | `states.noDataTitle` "아직 올라온 장부가 없어요" / `noDataBody` "총무가 PC에서 장부를 처음 올리면 여기서 볼 수 있어요." | `?screen=home&state=nodata` |
+
+## S1 로그인
+
+| # | 언제 | 모양 | 문구 | 시안 주소 |
+|---|---|---|---|---|
+| 7 | `POST /api/login` 이 네트워크 오류·5xx (401 틀림·429 차단이 아닌 경우) | 버튼 위 경고 안내 상자. 비밀번호 칸은 빨갛게 하지 않고 입력값도 그대로 | `login.netTitle` "지금은 확인할 수 없어요" / `netBody` "연결 상태를 확인하고 다시 눌러 주세요." | `?screen=login&state=neterror` |
+
+## S7·S8 관리자 공유
+
+| # | 언제 | 모양 | 문구 | 시안 주소 |
+|---|---|---|---|---|
+| 8 | `share.state === 'done'` 이고 `next_opens_at` 이 있음 | 완료 버튼 아래 자물쇠 + 남은 시간 한 줄, 1초마다 (브라우저 안에서만). 시각이 되면 상태를 한 번 다시 받아오기 | `share.lockedUntil("12월")` + "D-30 04:12:55" | `?screen=admin` (두 번째 카드) |
+| 9 | 전송 가능인데 `GET …/share/capture` 가 404 | 미리보기 자리에 점선 상자 + 안내. [이미지 저장]·[문구 복사]·[문구 복사하고 이미지 공유하기]·[보냈어요] 모두 비활성 (정상 운영에서는 캡처가 묶음보다 먼저 올라와서 생기지 않아요) | `shareFlow.noCaptureTitle` "아직 캡처 이미지가 없어요" / `noCaptureBody` "PC에서 반영하면 함께 만들어져요." | `?screen=share&group=fit&capture=none` |
+| 10 | 폰인데 `navigator.canShare({ files })` 가 false | PC 와 같은 [이미지 저장] + [문구 복사], 안내 문구만 폰용 | `shareFlow.phoneNoFilesGuide` "이미지를 저장한 다음, 카톡 단톡방에서 사진으로 보내고 문구를 붙여넣어 주세요." | `?screen=share&group=fit&device=phone&files=no` |
+| 11 | `navigator.clipboard.writeText` 실패 | 문구 상자를 전체 선택해 두고 오류 토스트. 실패한 복사는 [보냈어요]를 켜는 행동으로 치지 않아요. 폰의 [문구 복사하고 이미지 공유하기]는 이미지 공유는 했으니 행동으로 치고, 문구만 직접 복사하라고 안내 | `shareFlow.copyFailed` "복사하지 못했어요. 문구를 길게 눌러 직접 복사해 주세요." | `?screen=share&group=fit&clipboard=fail` → [문구 복사] |
+
+## W8 엑셀 내려받기
+
+| # | 언제 | 모양 | 문구 | 시안 주소 |
+|---|---|---|---|---|
+| 12 | 누른 뒤 ExcelJS 를 불러와 만드는 동안 | 버튼 비활성 + 글자만 바뀜 (폭은 그대로: 두 문구 중 긴 쪽 자리를 겹쳐 둠). PC 상단 버튼, 폰 더보기 시트 둘 다 | `excelState.making` "엑셀 만드는 중…" | `?screen=home` → 엑셀 |
+| 12 | 다 만듦 | 성공 토스트 | `excelState.done` "엑셀 파일을 받았어요" | 위와 같음 |
+| 12 | 실패 | 오류 토스트, 버튼은 다시 누를 수 있게 | `excelState.failed` "엑셀을 만들지 못했어요. 다시 눌러 주세요." | `?screen=home&excel=fail` → 엑셀 |
+
+## 구현 메모
+
+- 메뉴 없는 틀은 `components/AppShell.tsx` 의 `BareShell` (관리자 화면 `AdminShell` 도 이걸 써요).
+- 그룹 화면 상태는 `screens/States.tsx` 한 곳: `GroupStateScreen`(1·2·4·6), `NotFound`(5).
+- 엑셀 상태는 `AppShell` 의 `useExcel` 과 `ExcelLabel`.
+- 상태 화면도 검수 대상이에요 (`npm run qa`): 넘침·44px·대비·접근성 규칙·키보드, 그리고 엑셀·복사 실패·캡처 없음·카운트다운 흐름.
