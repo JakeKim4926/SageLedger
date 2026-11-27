@@ -23,7 +23,7 @@ export interface ShareState {
   month: YearMonth; // 정산 대상 월
   opens_at: string; // 그 달 말일 00:00 KST (ISO, UTC)
   done_at: string | null;
-  next_opens_at: string | null; // 지난달이 완료로 보일 때, 이번 달 공유가 열리는 시각 (카운트다운용)
+  next_opens_at: string | null; // 지난달을 보는 동안(모든 상태), 이번 달 공유가 열리는 시각. 완료면 카운트다운, 그 밖에는 다시 받는 시각
 }
 
 /** GET /api/admin/dashboard 의 그룹 한 줄 (A1) */

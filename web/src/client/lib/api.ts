@@ -93,9 +93,9 @@ export function captureUrl(id: string): string {
 }
 
 /** 캡처 이미지를 파일로 (공유·저장용). 없으면(404) null, 연결 실패면 "failed" */
-export async function getCaptureFile(id: string, name: string): Promise<File | null | "failed"> {
+export async function getCaptureFile(id: string, name: string, signal?: AbortSignal): Promise<File | null | "failed"> {
   try {
-    const res = await fetch(captureUrl(id));
+    const res = await fetch(captureUrl(id), { signal });
     if (res.status === 404) return null;
     if (!res.ok) return "failed";
     const blob = await res.blob();
@@ -106,9 +106,9 @@ export async function getCaptureFile(id: string, name: string): Promise<File | n
 }
 
 /** POST /api/admin/groups/:id/share/done — 409 = 그새 공유할 수 없는 상태가 됨 */
-export async function markShareDone(id: string): Promise<AdminReply<ShareDoneReply> | { status: 409 }> {
+export async function markShareDone(id: string, signal?: AbortSignal): Promise<AdminReply<ShareDoneReply> | { status: 409 }> {
   try {
-    const res = await fetch(`/api/admin/groups/${encodeURIComponent(id)}/share/done`, { method: "POST" });
+    const res = await fetch(`/api/admin/groups/${encodeURIComponent(id)}/share/done`, { method: "POST", signal });
     if (res.status === 200) return { status: 200, body: (await res.json()) as ShareDoneReply };
     if (res.status === 401 || res.status === 403 || res.status === 409) return { status: res.status };
     return { status: "failed" };

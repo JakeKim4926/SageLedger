@@ -1,16 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { AdminForbidden } from "../app/AdminForbidden";
 import { BareShell } from "../app/BareShell";
+import { RetryState } from "../app/RetryState";
+import { BusyLabel } from "../components/ui/BusyLabel";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Icon } from "../components/ui/Icon";
+import { LoadingCard } from "../components/ui/LoadingCard";
 import { Notice } from "../components/ui/Notice";
 import { Section } from "../components/ui/Section";
 import { Toast } from "../components/ui/Toast";
+import { useLoadStage } from "../components/ui/useLoadStage";
+import { CapturePending } from "../features/share/components/CapturePending";
 import { NoCapture } from "../features/share/components/NoCapture";
 import { ShareButton } from "../features/share/components/ShareButton";
+import { ShareSkeleton } from "../features/share/components/ShareSkeleton";
 import { Step } from "../features/share/components/Step";
 import { useCapture } from "../features/share/hooks/useCapture";
+import { useShareRefetch } from "../features/share/hooks/useShareRefetch";
 import { captureUrl, getShare, markShareDone, type AdminReply } from "../lib/api";
 import { useCanHover } from "../lib/media";
 import { EXPIRED_STATE } from "../lib/session";
@@ -18,51 +26,78 @@ import type { ShareReply, ShareState } from "../../shared/api";
 import { kstMdHm, monthName } from "../../shared/time";
 
 const TOAST_MS = 2_400;
+const LOAD_TIMEOUT_MS = 10_000;
 type Act = "share" | "save" | "copy";
 
 /**
  * S8 공유 미리보기 (A2·A3, design/mockup/src/screens/S8Share.tsx). 서버가 '전송 가능'·'완료'일 때만 요약 문구와 캡처를 내준다 (spec 4.4).
- * - 폰: [문구 복사하고 이미지 공유하기] 한 번 → 카톡에서 붙여넣기 안내
+ * - 폰: [문구 복사하고 이미지 공유하기] 한 번 → 카톡에서 붙여넣기 안내. 공유창을 닫으면 행동으로 치지 않는다 (28번)
  * - PC(또는 이미지 파일 공유가 안 되는 폰): [이미지 저장] + [문구 복사]
- * - 어느 쪽이든 [보냈어요] 를 눌러야 완료 (공유창을 열거나 복사만 해서는 완료가 아님)
+ * - [보냈어요] 를 눌러야 완료 (27번: 기다림·연결 없음·실패·409 다시 받기). 불러오기는 25·26번, 403 은 24번
  */
 export function SharePage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const canHover = useCanHover();
   const [reply, setReply] = useState<AdminReply<ShareReply> | null>(null);
+  const [body, setBody] = useState<ShareReply | null>(null); // 마지막으로 받은 공유 화면 (다시 받기가 실패해도 둔다)
   const [view, setView] = useState<ShareState | null>(null); // 화면의 공유 상태 (완료 표시·다시 보내기로 바뀐다)
-  const [didAct, setDidAct] = useState<Act[]>([]);
+  const [forbidden, setForbidden] = useState(false);
+  const [acted, setActed] = useState<{ month: string; keys: Act[] } | null>(null); // 이 달에 한 저장·복사·공유 (다른 달로 바뀌면 버린다)
+  const [marking, setMarking] = useState(false);
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error"; at: number } | null>(null);
   const textBox = useRef<HTMLParagraphElement>(null);
+  const loading = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  /** 공유 상태 받기 (10초 넘으면 끊는다). 성공하면 true */
+  const load = useCallback(async () => {
+    loading.current?.abort();
     const ctrl = new AbortController();
-    void getShare(id, ctrl.signal).then((r) => {
-      if (ctrl.signal.aborted) return;
-      setReply(r);
-      if (r.status === 200) setView(r.body.share);
-    });
-    return () => ctrl.abort();
+    loading.current = ctrl;
+    const timer = window.setTimeout(() => ctrl.abort(), LOAD_TIMEOUT_MS);
+    const r = await getShare(id, ctrl.signal);
+    window.clearTimeout(timer);
+    if (loading.current !== ctrl) return false;
+    setReply(r);
+    if (r.status === 200) {
+      setBody(r.body);
+      setView(r.body.share);
+    }
+    return r.status === 200;
   }, [id]);
+  useEffect(() => {
+    void load();
+    return () => loading.current?.abort();
+  }, [load]);
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), TOAST_MS);
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const body = reply?.status === 200 ? reply.body : null;
   const open = view?.state === "ready" || view?.state === "done";
   const capture = useCapture(id, `${id}-${view?.month ?? ""}.png`, open && body?.name != null);
+  // 잠김이 열리는 시각·이번 달이 열리는 시각이 되면 한 번 다시 받는다 (S7 과 같은 규칙)
+  const shares = useMemo(() => (view ? [view] : null), [view]);
+  useShareRefetch(shares, () => void load());
+  const stage = useLoadStage(reply === null && !body, () => loading.current?.abort());
 
   if (reply?.status === 401) return <Navigate to="/" replace state={EXPIRED_STATE} />;
+  if (reply?.status === 403 || forbidden) return <AdminForbidden />;
   const shell = (children: ReactNode) => (
     <BareShell badge="관리자" home="/admin">
       {children}
     </BareShell>
   );
-  // TODO(시안 대기, 디자이너 승인 완료): 불러오는 중·불러오기 실패·403 은 디자이너 커밋(states.md 21~28)이 오면 넣는다
-  if (!body || !view) return shell(<h1 className="sr-only">공유 미리보기</h1>);
+  if (reply === null)
+    return shell(
+      <>
+        <h1 className="sr-only">공유 화면을 불러오고 있어요</h1>
+        <ShareSkeleton />
+        <LoadingCard stage={stage} title="공유 화면을 불러오고 있어요" slowTitle="조금 더 걸리고 있어요" slowBody="인터넷이 느리면 시간이 더 걸려요." />
+      </>,
+    );
+  if (!body || !view) return shell(<RetryState title="공유 화면을 불러오지 못했어요" onRetry={load} />);
   if (body.name === null)
     return shell(
       <>
@@ -72,6 +107,7 @@ export function SharePage() {
     );
 
   const month = monthName(view.month);
+  const didAct = acted?.month === view.month ? acted.keys : [];
   const text = body.summary ?? "";
   const file = capture.file;
   const noCapture = file === null;
@@ -80,7 +116,13 @@ export function SharePage() {
   // 폰이라도 이미지 파일 공유가 안 되면 PC 와 같은 [이미지 저장] + [문구 복사] (states.md 10번)
   const canShareFiles = phone && (!hasFile || (navigator.canShare?.({ files: [file] }) ?? false));
   const say = (message: string, tone: "success" | "error" = "success") => setToast({ message, tone, at: Date.now() });
-  const act = (key: Act) => setDidAct((d) => (d.includes(key) ? d : [...d, key]));
+  const act = (key: Act) => {
+    const m = view.month;
+    setActed((a) => {
+      const keys = a?.month === m ? a.keys : [];
+      return { month: m, keys: keys.includes(key) ? keys : [...keys, key] };
+    });
+  };
 
   /** 복사 실패: 문구 상자를 전체 선택해 두고 직접 복사하라고 안내 (states.md 11번) */
   const copyFailed = () => {
@@ -115,20 +157,41 @@ export function SharePage() {
     if (!hasFile) return;
     // 복사와 공유창을 누름 안에서 바로 시작한다 (await 뒤에 부르면 iOS Safari 에서 사용자 활성화가 끝나 공유창이 막힐 수 있다)
     const copying = copyText();
-    const sharing = navigator.share({ files: [file] }).catch(() => undefined);
-    const [copied] = await Promise.all([copying, sharing]);
-    // TODO(시안 대기): 공유창 취소는 행동으로 치지 않기·공유 실패 토스트 (디자이너 승인, states.md 28번 예정)
+    const sharing = navigator.share({ files: [file] }).then(
+      () => "ok" as const,
+      (e: unknown) => (e instanceof DOMException && e.name === "AbortError" ? ("cancel" as const) : ("fail" as const)),
+    );
+    const [copied, shared] = await Promise.all([copying, sharing]);
+    // 공유창을 닫았으면 이미지를 안 보냈을 수 있어서 행동으로 치지 않는다. 본인이 닫은 거라 토스트도 없다 (28번)
+    if (shared === "cancel") return;
+    if (shared === "fail") return say("공유창을 열지 못했어요. 다시 눌러 주세요.", "error");
     act("share");
     if (copied) say("문구를 복사했어요 · 공유창을 열었어요");
     else copyFailed();
   };
+  /** [보냈어요] → 완료 표시 (27번). 실패해도 이미 한 저장·복사 표시는 그대로 둬서 바로 다시 누를 수 있다 */
   const confirm = async () => {
-    // TODO(시안 대기): 저장 중 기다림·연결 없음·실패·거절 처리 (디자이너 승인, states.md 27번 예정)
-    const r = await markShareDone(id);
+    if (marking) return;
+    if (!navigator.onLine) return say("인터넷에 연결되어 있지 않아요. 연결되면 다시 눌러 주세요.", "error");
+    setMarking(true);
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), LOAD_TIMEOUT_MS); // 응답 없이 걸려 있으면 10초에 끊고 실패로
+    const r = await markShareDone(id, ctrl.signal);
+    window.clearTimeout(timer);
+    if (r.status !== 409) setMarking(false);
     if (r.status === 401) return void navigate("/", { replace: true, state: EXPIRED_STATE });
-    if (r.status !== 200) return;
+    if (r.status === 403) return setForbidden(true);
+    if (r.status === 409) {
+      // 그새 잠김·반영 필요로 바뀜: 상태를 한 번 다시 받아 그 화면으로. 받는 동안 버튼은 계속 기다림
+      const ok = await load();
+      setMarking(false);
+      if (!ok) return say("완료로 표시하지 못했어요. 다시 눌러 주세요.", "error");
+      setActed(null);
+      return say("공유 상태가 바뀌었어요. 화면을 새로 불러왔어요.", "error");
+    }
+    if (r.status !== 200) return say("완료로 표시하지 못했어요. 다시 눌러 주세요.", "error");
     setView(r.body.share);
-    setDidAct([]);
+    setActed(null);
     say("전송 완료로 표시했어요");
   };
 
@@ -161,9 +224,13 @@ export function SharePage() {
             <Section title="보낼 이미지">
               {noCapture ? (
                 <NoCapture />
-              ) : capture.url ? (
+              ) : file === undefined ? (
+                <CapturePending />
+              ) : file === "failed" ? (
+                <CapturePending onReload={capture.reload} />
+              ) : (
                 <>
-                  <img src={capture.url} alt="보낼 이미지" className="w-full rounded-md border border-line" />
+                  <img src={capture.url ?? undefined} alt="보낼 이미지" className="w-full rounded-md border border-line" />
                   <a
                     href={captureUrl(id)}
                     target="_blank"
@@ -174,9 +241,6 @@ export function SharePage() {
                     <Icon name="chevron-right" size={16} />
                   </a>
                 </>
-              ) : (
-                // TODO(시안 대기): 이미지 받는 중·받다가 실패 (디자이너 승인, states.md 25번 예정)
-                <span className="sr-only">보낼 이미지</span>
               )}
             </Section>
 
@@ -242,8 +306,17 @@ export function SharePage() {
                   </ol>
                   <div className="flex flex-col gap-2 border-t border-line pt-(--sl-gap-block)">
                     <p className="text-card">단톡방에 보냈나요?</p>
-                    <Button variant="primary" icon="check" disabled={didAct.length === 0 || !hasFile} onClick={() => void confirm()}>
-                      보냈어요
+                    <Button variant="primary" disabled={didAct.length === 0 || noCapture} busy={marking} onClick={() => void confirm()}>
+                      <BusyLabel
+                        idle={
+                          <>
+                            <Icon name="check" size={18} />
+                            보냈어요
+                          </>
+                        }
+                        busy="완료로 표시하고 있어요"
+                        isBusy={marking}
+                      />
                     </Button>
                     <p className="text-caption text-fg-muted">공유창을 열거나 문구를 복사한 것만으로는 완료되지 않아요.</p>
                   </div>
