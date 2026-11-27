@@ -2,7 +2,7 @@
 //
 //   npm run dev                                   (다른 창, npm run dev:seed 까지)
 //   npm run qa                                  첫 화면(/)을 설치된 Edge 로 검사
-//   npm run qa -- --login=fit deposits ledger   그룹(또는 admin)으로 로그인한 뒤 /deposits, /ledger 검사
+//   npm run qa -- --login=fit g/fit g/fit/ledger   그룹(또는 admin)으로 로그인한 뒤 /g/fit, /g/fit/ledger 검사 (주소: spec 6장)
 //   npm run qa -- --webkit                      WebKit + iPhone 13 에뮬레이션 (처음 한 번 npx playwright install webkit)
 // 화면 주소는 앞의 / 없이 쓴다 (Git Bash 가 /로 시작하는 인자를 C:/Program Files/Git/... 로 바꿔 버려서).
 //
@@ -16,6 +16,8 @@
 //   7) S1 (로그인 없이 / 를 검사할 때): 틀림·차단·연결 오류·로그인 풀림 상태에서 1~4, 그리고 실제 로그인 흐름
 //      (맞는 비밀번호 → /g/fit, 다시 / 를 열면 /g/fit). 틀림·차단·연결 오류는 /api/login 응답을 가로채 만든다
 //      (실제로 5번 틀리면 이 PC 의 IP 가 15분 막힌다).
+//   8) S2 (--login=<그룹> 으로 g/<그룹> 을 검사할 때): 화면 값 = 묶음 값(잔액·미납·최근 입출금·반영일),
+//      불러오는 중·불러오기 실패(+다시 시도)·연결 끊김·장부 없음·403·401·관리자 배지·로그아웃.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -193,6 +195,7 @@ if (!login && paths.includes("/")) {
     wrong: { text: "비밀번호가 맞지 않아요", route: (r) => r.fulfill({ status: 401, json: { error: "wrong password" } }) },
     blocked: { text: "잠시 입력을 막았어요", route: (r) => r.fulfill({ status: 429, json: { error: "too many attempts", retry_after: 900 } }) },
     neterror: { text: "지금은 확인할 수 없어요", route: (r) => r.abort() },
+    checking: { text: "확인하고 있어요", route: () => new Promise(() => {}) }, // 응답을 안 줘서 확인 중에 머문다
   };
   for (const [name, st] of Object.entries(S1_STATES)) {
     for (const w of [320, 390, 1440]) {
@@ -210,18 +213,25 @@ if (!login && paths.includes("/")) {
       await page.close();
     }
   }
-  for (const w of [320, 390, 1440]) {
-    const page = await open(context, "/", w);
-    // 그룹 화면이 401 을 받고 보내는 것과 같은 라우터 state (src/client/lib/session.ts EXPIRED_STATE).
-    // { usr, key, idx } 는 React Router 가 history.state 에 두는 내부 모양이라 라우터를 올리면 확인한다.
-    await page.evaluate(() => window.history.replaceState({ usr: { expired: true }, key: "qa", idx: 0 }, ""));
-    await page.reload();
-    const tag = `[${engine} ${w}] S1 expired`;
-    const shown = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
-    check(shown, `${tag}: "다시 로그인해 주세요" 가 안 보임`);
-    await inspect(page, tag, w, { focus: false });
-    check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
-    await page.close();
+  // 401 로 돌아온 S1: 전에 로그인한 기기면 "다시 로그인해 주세요", 처음 연 기기면 안내 없음 (spec 6장 화면 주소)
+  for (const before of [true, false]) {
+    for (const w of before ? [320, 390, 1440] : [390]) {
+      const ctx = await browser.newContext(useWebkit ? devices["iPhone 13"] : {}); // localStorage 를 다른 검사와 나눈다
+      const page = await open(ctx, "/", w);
+      if (before) await page.evaluate(() => window.localStorage.setItem("sageledger.lastPlace", "fit"));
+      // 그룹 화면이 401 을 받고 보내는 것과 같은 라우터 state (src/client/lib/session.ts EXPIRED_STATE).
+      // { usr, key, idx } 는 React Router 가 history.state 에 두는 내부 모양이라 라우터를 올리면 확인한다.
+      await page.evaluate(() => window.history.replaceState({ usr: { expired: true }, key: "qa", idx: 0 }, ""));
+      await page.reload();
+      await page.getByLabel("비밀번호", { exact: true }).waitFor();
+      const tag = `[${engine} ${w}] S1 expired ${before ? "(전에 로그인)" : "(처음 연 기기)"}`;
+      const shown = await page.getByText("다시 로그인해 주세요").isVisible();
+      check(shown === before, `${tag}: "다시 로그인해 주세요" ${shown ? "보임" : "안 보임"}`);
+      check(new URL(page.url()).pathname === "/", `${tag}: S1 에 머물지 않고 ${page.url()} 로 감`);
+      if (before) await inspect(page, tag, w, { focus: false });
+      check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+      await ctx.close();
+    }
   }
 
   // 실제 로그인 흐름 (새 기기처럼 빈 상태에서)
@@ -236,6 +246,127 @@ if (!login && paths.includes("/")) {
   check(back, `[${engine}] S1 흐름: 다시 / 를 열었는데 /g/fit 로 가지 않음`);
   check(page.errors.length === 0, `[${engine}] S1 흐름: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
   await fresh.close();
+}
+
+// 8) S2 그룹 홈 (--login=<그룹> 으로 g/<그룹> 을 검사할 때)
+if (login && login !== "admin" && paths.includes(`/g/${login}`)) {
+  const home = `/g/${login}`;
+  const bundle = JSON.parse(readFileSync(new URL(DEV.groups[login].bundle, import.meta.url.replace(/scripts\/qa\.mjs$/, ""))));
+  const nf = new Intl.NumberFormat("ko-KR");
+  const tagOf = (w, what) => `[${engine} ${w}] S2 ${what}`;
+  const text = (page) => page.locator("main").innerText();
+
+  // 화면 값 = 묶음 값
+  {
+    const page = await open(context, home, 1440);
+    await page.getByText("지금 모임 잔액").waitFor();
+    const main = await text(page);
+    const bal = nf.format(bundle.cashbook.at(-1).balance);
+    check(main.includes(bal), `${tagOf(1440, "값")}: 잔액 ${bal} 이 없음`);
+    const unpaidTitle = bundle.unpaid.length ? `미납 ${bundle.unpaid.length}명이 있어요` : "미납 없음";
+    check(main.includes(unpaidTitle), `${tagOf(1440, "값")}: "${unpaidTitle}" 없음`);
+    for (const u of bundle.unpaid) check(main.includes(`${u.name} ${u.months.length}개월`), `${tagOf(1440, "값")}: 미납 ${u.name} 없음`);
+    for (const r of bundle.cashbook.slice(-3)) check(main.includes(r.detail), `${tagOf(1440, "값")}: 최근 입출금 "${r.detail}" 없음`);
+    const ga = bundle.generated_at;
+    const reflected = `${Number(ga.slice(5, 7))}/${Number(ga.slice(8, 10))} 반영`;
+    check((await page.locator("header").innerText()).includes(reflected), `${tagOf(1440, "값")}: "${reflected}" 없음`);
+    check(page.errors.length === 0, `${tagOf(1440, "값")}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+
+  // 화면 전체 상태: 묶음 응답을 가로채 만든다 (403 은 실제 다른 그룹으로)
+  const api = `**/api/groups/${login}`;
+  const STATES = {
+    loading: { text: "장부를 불러오고 있어요", route: () => new Promise(() => {}) }, // 응답을 안 줘서 불러오는 중에 머문다
+    error: { text: "장부를 불러오지 못했어요", route: (r) => r.fulfill({ status: 500, json: { error: "x" } }) },
+    offline: { text: "인터넷에 연결되어 있지 않아요", route: (r) => r.abort(), offline: true },
+    nodata: { text: "아직 올라온 장부가 없어요", route: (r) => r.fulfill({ status: 404, json: { error: "no data yet" } }) },
+  };
+  for (const [name, st] of Object.entries(STATES)) {
+    for (const w of [320, 390, 1440]) {
+      const page = await context.newPage();
+      page.errors = [];
+      page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+      page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+      if (st.offline) await page.addInitScript(() => Object.defineProperty(window.navigator, "onLine", { get: () => false }));
+      await page.route(api, st.route);
+      await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+      await page.goto(DEV.baseUrl + home);
+      const target = page.getByText(st.text);
+      const shown = await target.first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(shown, `${tagOf(w, name)}: 상태 화면이 안 보임`);
+      await page.evaluate(() => document.fonts.ready);
+      await inspect(page, tagOf(w, name), w, { focus: false });
+      const errors = page.errors.filter((e) => !e.includes("Failed to load resource"));
+      check(errors.length === 0, `${tagOf(w, name)}: 콘솔 오류 ${errors.slice(0, 3).join(" | ")}`);
+      if (name === "loading" && w === 390) {
+        // 3초: 문구가 바뀐다 → 10초: 요청을 끊고 실패 화면 (design/states.md 1번)
+        const slow = await page.getByText("조금 더 걸리고 있어요").waitFor({ timeout: 4000 }).then(() => true, () => false);
+        check(slow, `${tagOf(w, "loading")}: 3초 뒤 "조금 더 걸리고 있어요" 가 안 보임`);
+        const failed = await page.getByText("장부를 불러오지 못했어요").first().waitFor({ timeout: 9000 }).then(() => true, () => false);
+        check(failed, `${tagOf(w, "loading")}: 10초 뒤 실패 화면으로 가지 않음`);
+      }
+      if (name === "error" && w === 390) {
+        await page.unroute(api);
+        await page.getByRole("button", { name: "다시 시도" }).click();
+        const ok = await page.getByText("지금 모임 잔액").waitFor({ timeout: 5000 }).then(() => true, () => false);
+        check(ok, `${tagOf(w, "다시 시도")}: 눌러도 홈이 안 나옴`);
+      }
+      await page.close();
+    }
+  }
+  const other = Object.keys(DEV.groups).find((g) => g !== login);
+  for (const w of [320, 390, 1440]) {
+    const page = await open(context, `/g/${other}`, w);
+    const shown = await page.getByText("이 모임 장부는 볼 수 없어요").first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(shown, `${tagOf(w, "403")}: /g/${other} 에서 안내가 안 보임`);
+    await inspect(page, tagOf(w, "403"), w, { focus: false });
+    const errors = page.errors.filter((e) => !e.includes("Failed to load resource"));
+    check(errors.length === 0, `${tagOf(w, "403")}: 콘솔 오류 ${errors.slice(0, 3).join(" | ")}`);
+    await page.close();
+  }
+  {
+    // 401: 전에 로그인한 기기면 S1 + "다시 로그인해 주세요"
+    const page = await open(context, "/", 390);
+    await page.evaluate((g) => window.localStorage.setItem("sageledger.lastPlace", g), login);
+    await page.route(api, (r) => r.fulfill({ status: 401, json: { error: "x" } }));
+    await page.goto(DEV.baseUrl + home);
+    const ok = await page.getByText("다시 로그인해 주세요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(ok && new URL(page.url()).pathname === "/", `${tagOf(390, "401")}: S1 안내로 가지 않음 (${page.url()})`);
+    await page.evaluate(() => window.localStorage.removeItem("sageledger.lastPlace"));
+    await page.close();
+  }
+  {
+    // 관리자로 보면 배지 + 대시보드 링크
+    const adminCtx = await browser.newContext(useWebkit ? devices["iPhone 13"] : {});
+    await adminCtx.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.adminPassword }, headers: { Origin: DEV.baseUrl } });
+    await adminCtx.addInitScript(() => window.localStorage.setItem("sageledger.lastPlace", "admin"));
+    const page = await open(adminCtx, home, 1440);
+    await page.getByText("지금 모임 잔액").waitFor();
+    const header = await page.locator("header").innerText();
+    check(header.includes("관리자") && header.includes("관리자 대시보드"), `${tagOf(1440, "관리자")}: 배지·대시보드 링크 없음`);
+    await inspect(page, tagOf(1440, "관리자"), 1440, { focus: false });
+    await adminCtx.close();
+  }
+  {
+    // 로그아웃: 쿠키·마지막으로 간 곳을 지우고 S1 (따로 로그인한 기기로)
+    const outCtx = await browser.newContext(useWebkit ? devices["iPhone 13"] : {});
+    await outCtx.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.groups[login].password }, headers: { Origin: DEV.baseUrl } });
+    await outCtx.addInitScript((g) => {
+      if (!window.sessionStorage.getItem("qa-seeded")) {
+        window.localStorage.setItem("sageledger.lastPlace", g);
+        window.sessionStorage.setItem("qa-seeded", "1");
+      }
+    }, login);
+    const page = await open(outCtx, home, 390);
+    await page.getByRole("button", { name: "메뉴" }).click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
+    const atLogin = await page.waitForURL((u) => new URL(u).pathname === "/", { timeout: 5000 }).then(() => true, () => false);
+    const last = await page.evaluate(() => window.localStorage.getItem("sageledger.lastPlace"));
+    const after = await outCtx.request.get(`${DEV.baseUrl}/api/groups/${login}`);
+    check(atLogin && last === null && after.status() === 401, `${tagOf(390, "로그아웃")}: S1 ${atLogin}, 기억 ${last}, 그 뒤 묶음 ${after.status()}`);
+    await outCtx.close();
+  }
 }
 await browser.close();
 

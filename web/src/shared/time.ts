@@ -29,3 +29,20 @@ export function parseKst(text: string): Date {
   const [h = 0, mi = 0, s = 0] = t.split(":").map(Number);
   return new Date(Date.UTC(y, mo - 1, day, h, mi, s) - KST_OFFSET_MS);
 }
+
+// ── 화면 표시용 (PC 가 쓰는 KST 문자열 "2026-11-26T09:00:00" 을 그대로 자른다) ──
+
+/** 그 시각이 속한 달. 화면의 "이번 달" = monthOfKst(bundle.generated_at) (docs/spec.md 4.2 화면의 기준일) */
+export function monthOfKst(text: string): YearMonth {
+  return text.slice(0, 7);
+}
+
+/** "2026-11" → "11월" */
+export function monthName(ym: YearMonth): string {
+  return `${Number(ym.slice(5, 7))}월`;
+}
+
+/** "2026-11-26…" → "11/26" */
+export function shortDate(text: string): string {
+  return `${Number(text.slice(5, 7))}/${Number(text.slice(8, 10))}`;
+}

@@ -29,7 +29,7 @@ web/
       main.tsx
       app/               #   라우팅, 레이아웃(PC 상단 메뉴·모바일 하단 탭), 인증 가드
       pages/             #   화면 하나 = 파일 하나 (S1~S9). 조립만
-      features/          #   기능 단위: auth, deposits, cashbook, stats, rules, share, admin
+      features/          #   기능 단위: auth, home(S2 요약), deposits, cashbook, stats, rules, share, admin
         <기능>/
           components/
           hooks/
@@ -131,7 +131,7 @@ server:  routes → services → storage → shared
 0. 계획 승인: 조각을 시작하기 전에 만들 것을 사용자에게 보여 주고 승인받는다 (CLAUDE.md §1). **시안에 없는 상태**(로딩·오류·빈 데이터·세션 만료 등)는 Claude 가 정하지 않는다 — 목록을 만들어 사용자를 통해 Claude Design 에 요청하고, 시안에 들어온 뒤 구현한다.
 1. 읽기: `docs/spec.md` 해당 절 + 시안 화면(`design/mockup/src/screens/`) + 시안 검수(`design/mockup/scripts/qa.mjs`)의 그 화면 항목
 2. 구현: 표시 규칙 순수 함수와 Vitest → `components/ui` → `features` → `pages`
-3. 자동 검사: `npm run check` → 개발 서버를 띄운 상태에서 `npm run qa -- --login=<그룹ID|admin> <화면 경로…>` (경로는 앞의 / 없이, 예: `deposits`). 검사 항목은 `scripts/qa.mjs` 머리말이 기준이다.
+3. 자동 검사: `npm run check` → 개발 서버를 띄운 상태에서 `npm run qa -- --login=<그룹ID|admin> <화면 경로…>` (경로는 앞의 / 없이, 예: `g/fit/deposits`. 화면 주소는 spec 6장). 검사 항목은 `scripts/qa.mjs` 머리말이 기준이다.
    - **화면 값 = 묶음 값** 대조를 그 화면 조각에서 `qa.mjs` 에 추가한다 (시안 qa 의 같은 화면 항목을 옮긴다. 예: S3 미납 칸 수 = `unpaid[].months`, S2 잔액 = 마지막 `cashbook` 잔액).
    - S9 캡처는 고정 1200px 화면이라 폭별 검사 대신 캡처 검사(준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음)를 S9 조각에서 `qa.mjs` 에 추가한다. `/capture` 는 로그인 없이 열리는 정적 화면이다 (spec 7.2).
    - W8 엑셀: 만든 파일을 다시 읽어 두 시트의 행 수·합계가 묶음과 같은지 Vitest 로 확인하고, 사용자가 엑셀로 한 번 열어 본다. ExcelJS 는 동적 import (첫 화면 용량).

@@ -45,9 +45,9 @@ description: SageLedger 웹(Worker + 화면)을 ledger.sageastro.co.kr 에 로�
 | 확인 | 기대 |
 |---|---|
 | `GET /` | 200, 화면 HTML. 장부 데이터가 들어 있지 않음 |
-| `GET /api/groups/<아무 ID>` (쿠키 없이) | 401, `Cache-Control: no-store` |
+| `GET /api/groups/<형식에 맞는 아무 ID, 예: nogroup>` (쿠키 없이) | 401, `Cache-Control: no-store` |
 | `GET /api/admin/dashboard` (쿠키 없이) | 401 |
-| `PUT /api/pc/groups/<아무 ID>` (토큰 없이) | 401 |
+| `PUT /api/pc/groups/<형식에 맞는 아무 ID>` (토큰 없이) | 401 |
 | 없는 화면 주소 (`/deposits` 등) | 200, 같은 화면 HTML (SPA) |
 | `GET /capture` (S9 를 만든 뒤) | 200, 로그인 없이 열림, 데이터 없음 |
 | 화면 JS·CSS 파일 | 가짜 데이터(`회원1` 등 fixture 이름)·비밀값 이름이 들어 있지 않음 |

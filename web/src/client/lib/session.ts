@@ -19,7 +19,16 @@ export function writeLastPlace(place: string): void {
   }
 }
 
-/** 화면이 401 을 받고 S1 로 보낼 때 쓰는 라우터 state ("다시 로그인해 주세요") */
+/** 로그아웃할 때 지운다 (지우지 않으면 S1 → 그룹 화면 → 401 → "다시 로그인해 주세요" 로 잘못 안내된다) */
+export function clearLastPlace(): void {
+  try {
+    window.localStorage.removeItem(LAST_PLACE_KEY);
+  } catch {
+    // 지우지 못해도 다음 로그인 때 덮어쓴다
+  }
+}
+
+/** 화면이 401 을 받고 S1 로 replace 이동할 때 쓰는 라우터 state. 안내를 띄울지는 S1 이 정한다 */
 export const EXPIRED_STATE = { expired: true } as const;
 
 export function isExpiredState(state: unknown): boolean {

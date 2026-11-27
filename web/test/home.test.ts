@@ -1,0 +1,69 @@
+// S2 홈 표시 규칙과 그룹 묶음 응답 해석 (src/client/features/home, features/rules, lib/api, shared).
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import example from "../../contracts/examples/bundle.example.json";
+import { currentBalance, recentRows, thisMonthStat, unpaidLine } from "../src/client/features/home/home";
+import { rulesPreview } from "../src/client/features/rules/rules";
+import { getGroup } from "../src/client/lib/api";
+import type { Bundle } from "../src/shared/contract";
+import { formatNumber } from "../src/shared/money";
+import { monthName, monthOfKst, shortDate } from "../src/shared/time";
+
+const bundle = example as Bundle;
+
+describe("홈 표시 규칙", () => {
+  it("잔액은 마지막 입출금 줄의 잔액", () => {
+    expect(currentBalance(bundle)).toBe(bundle.cashbook.at(-1)!.balance);
+    expect(currentBalance({ ...bundle, cashbook: [], last_import: null })).toBe(0);
+  });
+  it("이번 달은 generated_at 의 달", () => {
+    expect(thisMonthStat(bundle)?.month).toBe(monthOfKst(bundle.generated_at));
+    expect(thisMonthStat({ ...bundle, stats: { ...bundle.stats, monthly: [] } })).toBeUndefined();
+  });
+  it("미납 한 줄", () => {
+    expect(unpaidLine([
+      { member_id: "m1", name: "회원1", months: ["2026-09", "2026-10"] },
+      { member_id: "m2", name: "회원2", months: ["2026-10"] },
+    ])).toBe("회원1 2개월, 회원2 1개월");
+    expect(unpaidLine([])).toBe("");
+  });
+  it("최근 입출금은 최근 것부터", () => {
+    const rows = recentRows(bundle, 3);
+    expect(rows.length).toBe(Math.min(3, bundle.cashbook.length));
+    expect(rows[0]).toBe(bundle.cashbook.at(-1));
+  });
+  it("회칙 첫 줄 미리보기", () => {
+    expect(rulesPreview("# 회칙\n\n- 월회비: 2만 원\n- 둘째 줄")).toBe("월회비: 2만 원");
+    expect(rulesPreview("")).toBe("");
+  });
+});
+
+describe("표시 형식", () => {
+  it("금액·날짜", () => {
+    expect(formatNumber(1234567)).toBe("1,234,567");
+    expect(monthOfKst("2026-11-26T09:00:00")).toBe("2026-11");
+    expect(monthName("2026-01")).toBe("1월");
+    expect(shortDate("2026-11-06T09:00:00")).toBe("11/6");
+  });
+});
+
+describe("getGroup 응답 해석", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const reply = (status: number, body: unknown = {}) =>
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+
+  it("200 은 묶음", async () => {
+    reply(200, bundle);
+    expect(await getGroup("test")).toEqual({ status: 200, body: bundle });
+  });
+  it("401·403·404 는 그대로, 그 밖과 연결 실패는 failed", async () => {
+    for (const s of [401, 403, 404] as const) {
+      reply(s);
+      expect(await getGroup("test")).toEqual({ status: s });
+    }
+    reply(500);
+    expect(await getGroup("test")).toEqual({ status: "failed" });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network"); }));
+    expect(await getGroup("test")).toEqual({ status: "failed" });
+  });
+});

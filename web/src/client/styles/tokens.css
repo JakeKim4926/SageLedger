@@ -111,6 +111,8 @@
   --animate-skeleton: sl-skeleton 1.4s ease-in-out infinite;
   --animate-sheet: sl-sheet var(--sl-duration-sheet) var(--sl-ease);
   --animate-fade: sl-fade var(--sl-duration) var(--sl-ease);
+  /* 로더: 로고의 골드 체크가 그려졌다 지워진다 (움직임 줄이기면 다 그려진 채로 멈춤) */
+  --animate-draw: sl-draw 1.1s var(--sl-ease) infinite alternate;
 
   @keyframes sl-skeleton {
     0%, 100% { opacity: 1; }
@@ -123,6 +125,10 @@
   @keyframes sl-fade {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+  @keyframes sl-draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
   }
 }
 
