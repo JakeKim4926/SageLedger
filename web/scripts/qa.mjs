@@ -23,6 +23,8 @@
 //      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
 //  10) S4 (--login=<그룹> 으로 g/<그룹>/ledger 를 검사할 때): 기본 달 = 마지막 달, 줄 순번·요약 = 묶음 값, ‹ ›·달 고르기·전체 기간(최근 달부터,
 //      달 제목 수), 분류 합계, ?seq= 줄 표시가 화면 안, 없는 분류·빈 장부·빈 달 문구, 불러오는 중.
+//  11) S5 (--login=<그룹> 으로 g/<그룹>/stats 를 검사할 때): 기간 4종의 T1 요약·T4 분류 줄·T8 순서와 링크·T2/T3/T5 링크·표로 보기 = 묶음 값,
+//      T6 회원별, 마우스로 차트 누르면 이동·T8 누르면 그 거래 표시, 폰 터치는 이동 없이 링크만, 빈 기록·빈 지출, 불러오는 중, 화면 코드 실패.
 // 화면 값 = 묶음 값 대조, S9 캡처 검사는 그 화면 조각에서 여기에 추가한다 (web-conventions 스킬).
 
 import { readFileSync } from "node:fs";
@@ -717,6 +719,242 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/ledger`)) {
     await page.close();
   }
 }
+// 11) S5 통계
+if (login && login !== "admin" && paths.includes(`/g/${login}/stats`)) {
+  const page0 = `/g/${login}/stats`;
+  const bundle = JSON.parse(readFileSync(new URL(DEV.groups[login].bundle, import.meta.url.replace(/scripts\/qa\.mjs$/, ""))));
+  const tagOf = (w, what) => `[${engine} ${w}] S5 ${what}`;
+  const nf = new Intl.NumberFormat("ko-KR");
+  const thisMonth = bundle.generated_at.slice(0, 7);
+  const thisYear = Number(thisMonth.slice(0, 4));
+  const monthly = bundle.stats.monthly;
+  const months = monthly.map((s) => s.month);
+  const pctOf = (r) => `${Math.round(r * 100)}%`;
+  const figure = (page, title) => page.locator("figure").filter({ has: page.locator("figcaption", { hasText: title }) });
+  const hrefOf = (tab, q) => `/g/${login}/${tab}?${new URLSearchParams(q)}`; // 코드(screenHref)와 같은 인코딩
+  const ready = (page) => page.locator("main dl, main p.text-card").first().waitFor({ timeout: 10000 }).catch(() => {}); // 따로 불러오는 화면 + 묶음
+  // 기대값: 시안 lib/stats.ts 와 같은 규칙으로 따로 계산해 화면과 대조한다
+  const PERIODS = {
+    this: { q: "", rows: monthly.filter((s) => s.month.startsWith(String(thisYear))) },
+    last: { q: "?period=last", rows: monthly.filter((s) => s.month.startsWith(String(thisYear - 1))) },
+    all: { q: "?period=all", rows: monthly },
+    custom: { q: `?period=custom&from=${months[1] ?? months[0]}&to=${months[Math.min(4, months.length - 1)]}`, rows: monthly.slice(months[1] ? 1 : 0, Math.min(4, months.length - 1) + 1) },
+  };
+  for (const [name, pd] of Object.entries(PERIODS)) {
+    for (const w of name === "this" ? [390, 1440] : [1440]) {
+      const page = await open(context, page0 + pd.q, w);
+      await ready(page);
+      const tag = tagOf(w, name);
+      if (pd.rows.length === 0) {
+        const empty = await page.getByText("이 기간에는 기록이 없어요").waitFor({ timeout: 10000 }).then(() => true, () => false);
+        check(empty, `${tag}: 기록 없는 기간인데 안내가 없음`);
+        await page.close();
+        continue;
+      }
+      // T1 요약 (표시용 합계·평균, 납부율은 지난달까지)
+      const income = pd.rows.reduce((s, r) => s + r.income, 0);
+      const expense = pd.rows.reduce((s, r) => s + r.expense, 0);
+      const done = pd.rows.filter((r) => r.month < thisMonth);
+      const due = done.reduce((s, r) => s + r.members_due, 0);
+      const paid = done.reduce((s, r) => s + r.members_paid, 0);
+      // 카드마다 제목(dt)·값(dd)을 따로 비교 (다른 숫자 안에 든 숫자로 통과하지 않게). evaluateAll 은 기다리지 않아서 카드를 먼저 기다린다
+      await page.locator("main dl > div").nth(4).waitFor({ timeout: 10000 }).catch(() => {});
+      await figure(page, "지출 분류").waitFor({ timeout: 10000 }).catch(() => {});
+      const tiles = await page
+        .locator("main dl")
+        .first()
+        .locator(":scope > div")
+        .evaluateAll((els) => els.map((e) => ({ dt: (e.querySelector("dt")?.textContent ?? "").replace(/\s+/g, " ").trim(), dd: (e.querySelector("dd")?.textContent ?? "").trim() })));
+      const net = income - expense;
+      const signed = (n, plus) => (n === 0 ? "0원" : `${plus ? "+" : "−"}${nf.format(Math.abs(n))}원`);
+      const want = [
+        ["들어온 돈", signed(income, true)],
+        ["나간 돈", signed(expense, false)],
+        [net >= 0 ? "늘어난 돈" : "줄어든 돈", signed(net, net >= 0)],
+        [`한 달 평균 지출 · ${pd.rows.length}개월`, `${nf.format(Math.round(expense / pd.rows.length))}원`],
+        ["평균 납부율 · 지난달까지", due ? pctOf(paid / due) : "–"],
+      ];
+      want.forEach(([dt, dd], i) => {
+        const t = tiles[i];
+        check(t?.dt === dt && t?.dd === dd, `${tag} T1 ${i + 1}번 카드: ${JSON.stringify(t)} ≠ ${dt} / ${dd}`);
+      });
+      // T4 분류: 상위 6개 + 그 밖 (8개 이상일 때)
+      const sums = new Map();
+      for (const r of pd.rows) for (const [k, v] of Object.entries(r.expense_by_category)) sums.set(k, (sums.get(k) ?? 0) + v);
+      const cats = [...sums].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+      const catRows = await figure(page, "지출 분류").locator("ul a").count();
+      check(catRows === (cats.length > 7 ? 7 : cats.length), `${tag} T4: 줄 ${catRows}개, 분류 ${cats.length}개`);
+      if (cats[0]) {
+        const href = await figure(page, "지출 분류").locator("ul a").first().getAttribute("href");
+        check(href === hrefOf("ledger", { month: "all", cat: cats[0][0] }), `${tag} T4: 첫 줄 링크 ${href}`);
+      }
+      // T8 큰 지출: 기간 안 지출 금액순
+      const set = new Set(pd.rows.map((r) => r.month));
+      const top = bundle.cashbook.filter((r) => r.kind === "지출" && r.amount !== null && r.date && set.has(r.date.slice(0, 7))).sort((a, b) => b.amount - a.amount).slice(0, 5);
+      const topLinks = figure(page, "큰 지출 TOP 5").locator("ol a");
+      const hrefs = await topLinks.evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+      const wantHrefs = top.map((r) => hrefOf("ledger", { month: r.date.slice(0, 7), seq: String(r.seq) }));
+      check(JSON.stringify(hrefs) === JSON.stringify(wantHrefs), `${tag} T8: 순서·링크가 묶음과 다름`);
+      // T2·T3 아래 링크 = 기간 마지막 달, 표로 보기 줄 수 = 기간 달 수
+      const last = pd.rows.at(-1).month;
+      for (const t of ["잔액 추이", "월별 수입·지출"]) {
+        const href = await figure(page, t).getByRole("link", { name: /입출금 보기/ }).getAttribute("href");
+        check(href === hrefOf("ledger", { month: last }), `${tag} ${t}: 링크 ${href}`);
+      }
+      const t5 = await figure(page, "납부율 추이").getByRole("link", { name: /입금 표 보기/ }).getAttribute("href");
+      check(t5 === hrefOf("deposits", { year: last.slice(0, 4), view: "table", month: last }), `${tag} T5: 링크 ${t5}`);
+      await figure(page, "잔액 추이").getByText("표로 보기").click();
+      const tableRows = await figure(page, "잔액 추이").locator("tbody tr").count();
+      check(tableRows === pd.rows.length, `${tag} T2 표로 보기: ${tableRows}줄 ≠ ${pd.rows.length}달`);
+      if (name === "this") {
+        // T6 회원별 (기간과 상관없음): 줄 수·낸 달
+        const ids = new Set(bundle.members.map((m) => m.id));
+        const list = bundle.stats.members.filter((s) => ids.has(s.member_id));
+        const t6 = figure(page, "회원별 납부").locator("ul a");
+        check((await t6.count()) === list.length, `${tag} T6: 줄 ${await t6.count()} ≠ ${list.length}`);
+        const firstHref = await t6.first().getAttribute("href");
+        check(firstHref === hrefOf("deposits", { view: "members", year: String(thisYear), member: list[0]?.member_id ?? "" }), `${tag} T6: 링크 ${firstHref}`);
+        // 줄마다 낸 달·낸 금액·미납 비교
+        const t6rows = await t6.evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+        list.forEach((s, i) => {
+          const t = t6rows[i] ?? "";
+          const ok = t.includes(`${s.paid_months}개월`) && t.includes(`${nf.format(s.total_paid)}원`) && (s.unpaid_months > 0) === t.includes(`미납 ${s.unpaid_months}개월`);
+          check(ok, `${tag} T6 ${i + 1}번 줄: "${t}" ≠ ${s.paid_months}개월·${s.total_paid}·미납 ${s.unpaid_months}`);
+        });
+      }
+      const tabStops = await page.locator("main svg[tabindex]").count();
+      check(tabStops === 0, `${tag}: 차트 그림에 이름 없는 Tab 정지점 ${tabStops}개 (accessibilityLayer)`);
+      await inspect(page, tag, w, { focus: false });
+      check(page.errors.length === 0, `${tag}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+      await page.close();
+    }
+  }
+  for (const w of WIDTHS) {
+    // 공통 검사를 차트가 다 그려진 뒤 7개 폭에서 (앞의 공통 반복은 따로 불러오는 화면이 그려지기 전에 잴 수 있다)
+    const page = await open(context, `${page0}?period=all`, w);
+    await ready(page);
+    await page.waitForTimeout(300);
+    await inspect(page, tagOf(w, "그린 뒤"), w, { focus: w === 390 || w === 1440 });
+    await page.close();
+  }
+  {
+    // 마우스로 잔액 추이를 누르면 그 달 입출금으로, T8 을 누르면 그 거래가 표시된 입출금
+    const page = await open(context, `${page0}?period=all`, 1440);
+    await ready(page);
+    const chart = figure(page, "잔액 추이").locator(".recharts-wrapper").first();
+    const box = await chart.boundingBox();
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
+    await page.waitForURL(`**/g/${login}/ledger?month=*`, { timeout: 3000 }).catch(() => {});
+    const m = new URL(page.url()).searchParams.get("month");
+    check(new URL(page.url()).pathname.endsWith("/ledger") && months.includes(m), `${tagOf(1440, "차트 누르기")}: ${page.url()}`);
+    await page.goto(DEV.baseUrl + `${page0}?period=all`);
+    await ready(page);
+    await figure(page, "큰 지출 TOP 5").locator("ol a").first().click();
+    const marked = await page.locator("[data-seq][aria-current]").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(marked, `${tagOf(1440, "T8 누르기")}: 입출금에서 그 거래가 표시되지 않음 (${page.url()})`);
+    // T5 아래 링크 → 입금 표 그 달 행 골드 선, T6 첫 줄 → 회원별 보기에서 그 회원 표시
+    await page.goto(DEV.baseUrl + `${page0}?period=all`);
+    await ready(page);
+    await figure(page, "납부율 추이").getByRole("link", { name: /입금 표 보기/ }).click();
+    // 그 달 행에 골드 선 (이번 달 행은 늘 골드 선이라 aria-current 는 다른 달에만 붙는다)
+    await page.waitForURL("**/deposits?*", { timeout: 3000 }).catch(() => {});
+    const target = new URL(page.url()).searchParams.get("month");
+    const row = page.locator(`th[data-month="${target}"]`);
+    const rowShown = await row.waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const shadow = rowShown ? await row.evaluate((el) => getComputedStyle(el).boxShadow) : "";
+    check(shadow.includes("inset"), `${tagOf(1440, "T5 누르기")}: 입금 표에서 ${target} 행에 골드 선이 없음 (${page.url()})`);
+    await page.goto(DEV.baseUrl + `${page0}?period=all`);
+    await ready(page);
+    await figure(page, "회원별 납부").locator("ul a").first().click();
+    const memberRow = await page.locator("li[data-member][aria-current]").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(memberRow, `${tagOf(1440, "T6 누르기")}: 회원별 보기에서 그 회원이 표시되지 않음 (${page.url()})`);
+    await page.close();
+  }
+  {
+    // 폰 터치: 누르면 이동하지 않고 아래 링크의 달만 바뀐다 (첫 달 쪽을 누름)
+    const touch = await browser.newContext(useWebkit ? devices["iPhone 13"] : devices["Pixel 7"]);
+    await touch.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.groups[login].password }, headers: { Origin: DEV.baseUrl } });
+    const page = await touch.newPage();
+    await page.goto(`${DEV.baseUrl}${page0}?period=all`);
+    await ready(page);
+    const fig = figure(page, "잔액 추이");
+    const chart = fig.locator(".recharts-wrapper").first();
+    await chart.scrollIntoViewIfNeeded();
+    const box = await chart.boundingBox();
+    await page.touchscreen.tap(box.x + box.width * 0.2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    const stayed = new URL(page.url()).pathname === page0;
+    const href = await fig.getByRole("link", { name: /입출금 보기/ }).getAttribute("href");
+    check(stayed && href !== `/g/${login}/ledger?month=${months.at(-1)}`, `[${engine} 폰] S5 차트 터치: 이동 ${!stayed}, 링크 ${href}`);
+    await touch.close();
+  }
+  // 빈 기록·빈 지출 (묶음을 바꿔 돌려준다)
+  const EMPTY = {
+    nostats: { edit: (b) => ({ ...b, stats: { ...b.stats, monthly: [] } }), texts: ["이 기간에는 기록이 없어요"] },
+    noexpense: {
+      edit: (b) => ({
+        ...b,
+        cashbook: b.cashbook.filter((r) => r.kind !== "지출"),
+        stats: { ...b.stats, monthly: b.stats.monthly.map((s) => ({ ...s, expense_by_category: {} })) },
+      }),
+      texts: ["이 기간에는 지출이 없어요"],
+    },
+  };
+  for (const [name, v] of Object.entries(EMPTY)) {
+    for (const w of [390, 1440]) {
+      const page = await context.newPage();
+      page.errors = [];
+      page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 80)));
+      await page.route(`**/api/groups/${login}`, async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: v.edit(await res.json()) });
+      });
+      await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+      await page.goto(DEV.baseUrl + page0);
+      for (const t of v.texts) {
+        const shown = await page.getByText(t).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+        check(shown, `${tagOf(w, name)}: "${t}" 없음`);
+      }
+      await inspect(page, tagOf(w, name), w, { focus: false });
+      check(page.errors.length === 0, `${tagOf(w, name)}: 콘솔 오류 ${page.errors.slice(0, 3).join(" | ")}`);
+      await page.close();
+    }
+  }
+  for (const w of [390, 1440]) {
+    // 불러오는 중 (묶음), 화면 코드를 받는 중(골격), 화면 코드를 못 받음(실패 안내)
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(String(e).slice(0, 80)));
+    await page.route(`**/api/groups/${login}`, () => new Promise(() => {}));
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 900 });
+    await page.goto(DEV.baseUrl + page0);
+    const shown = await page.getByText("장부를 불러오고 있어요").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    check(shown, `${tagOf(w, "loading")}: 로더가 안 보임`);
+    await inspect(page, tagOf(w, "loading"), w, { focus: false });
+    check(page.errors.length === 0, `${tagOf(w, "loading")}: 페이지 오류 ${page.errors.join(" | ")}`);
+    await page.close();
+  }
+  {
+    const page = await context.newPage();
+    await page.route("**/pages/StatsPage.tsx*", (r) => r.abort());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(DEV.baseUrl + page0);
+    const failed = await page.getByText("장부를 불러오지 못했어요").first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+    check(failed, `${tagOf(390, "화면 코드 실패")}: 실패 안내가 안 보임 (개발 서버 경로가 다르면 이 검사를 고친다)`);
+    const retry = page.getByRole("button", { name: "다시 시도" });
+    check((await retry.count()) === 1, `${tagOf(390, "화면 코드 실패")}: [다시 시도] 없음`);
+    if (failed) await inspect(page, tagOf(390, "화면 코드 실패"), 390, { focus: false });
+    // 연결이 끊긴 채 누르면 새로 불러오지 않고 토스트 (브라우저 오프라인 화면으로 나가지 않게)
+    await page.evaluate(() => Object.defineProperty(window.navigator, "onLine", { get: () => false, configurable: true }));
+    let navigated = false;
+    page.on("framenavigated", (f) => f === page.mainFrame() && (navigated = true));
+    await retry.click();
+    const toasted = await page.getByText("아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.").waitFor({ timeout: 2000 }).then(() => true, () => false);
+    check(toasted && !navigated, `${tagOf(390, "화면 코드 실패")}: 연결 없음 다시 시도 — 토스트 ${toasted}, 새로 불러옴 ${navigated}`);
+    await page.close();
+  }
+}
+
 await browser.close();
 
 console.log(`검사 ${checks}개, 실패 ${failures.length}개 (${engine}${login ? `, 로그인 ${login}` : ""})`);

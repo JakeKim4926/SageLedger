@@ -1,10 +1,21 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router";
+import { StatsSkeleton } from "../features/stats/components/StatsSkeleton";
 import { DepositsPage } from "../pages/DepositsPage";
 import { LedgerPage } from "../pages/LedgerPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { GroupLayout } from "./GroupLayout";
 import { NotFound } from "./NotFound";
+import { ScreenLoadFailed } from "./ScreenLoadFailed";
+
+// 통계는 차트 라이브러리(Recharts)가 커서 그 화면을 처음 열 때만 받는다. 못 받으면 실패 안내
+const StatsPage = lazy(() =>
+  import("../pages/StatsPage").then(
+    (m) => ({ default: m.StatsPage }),
+    () => ({ default: ScreenLoadFailed }),
+  ),
+);
 
 /** 화면 주소 (docs/spec.md 6장). 나머지 탭·관리자·캡처는 4단계 조각마다 여기에 추가한다. */
 export function App() {
@@ -15,6 +26,21 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="deposits" element={<DepositsPage />} />
         <Route path="ledger" element={<LedgerPage />} />
+        <Route
+          path="stats"
+          element={
+            <Suspense
+              fallback={
+                <>
+                  <h1 className="sr-only">통계</h1>
+                  <StatsSkeleton />
+                </>
+              }
+            >
+              <StatsPage />
+            </Suspense>
+          }
+        />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

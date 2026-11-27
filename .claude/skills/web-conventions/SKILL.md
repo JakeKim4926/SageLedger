@@ -76,9 +76,10 @@ server:  routes → services → storage → shared
 - **"이번 달"은 묶음의 `generated_at` 기준** (spec 4.2 화면의 기준일). 화면에서 `new Date()` 로 이번 달을 정하지 않는다.
 - 표시 규칙(칸 상태 판정, 금액·날짜 포맷, 공유 버튼 상태 문구)은 컴포넌트에 쓰지 말고 `features/<기능>/<기능>.ts` 나 `shared` 의 순수 함수로 빼고 테스트한다.
 - 아이콘·로고의 `size` 숫자(16·18·20·24·48 등 시안 값)는 SVG 크기라 예외로 직접 쓴다.
+- Recharts 차트 모양 숫자(차트 높이, margin, 점 반지름, 선 굵기, 막대 최대 폭, 축 폭)도 Recharts 가 숫자를 받아서 예외로 직접 쓴다. 토큰이 있는 값(색, 글자 크기 `--text-caption`, 막대 끝 `--radius-mark`, `--sl-mark-stroke`)은 `features/stats/chartKit.ts` 가 CSS 변수에서 읽는다.
 - **스타일은 토큰만.** 색·글꼴·간격·모서리는 `styles/tokens.css` 와 Tailwind theme 에 있는 값만 쓴다. 컴포넌트에 hex·px 값을 직접 적지 않는다 (Tailwind 임의 값 `bg-[#...]` 금지).
 - 반응형: 같은 컴포넌트에서 Tailwind 반응형 클래스로 배치만 바꾼다. 모바일용·PC용 컴포넌트를 따로 복제하지 않는다 (바텀 시트 ↔ 대화 상자처럼 부품이 달라지는 경우만 예외).
-- 접근성: 클릭되는 것은 `<button>`·`<a href>`, 입력은 `<label>` 과 함께, 아이콘만 있는 버튼은 `aria-label`. `div` 에 `onClick` 을 달지 않는다.
+- 접근성: 클릭되는 것은 `<button>`·`<a href>`, 입력은 `<label>` 과 함께, 아이콘만 있는 버튼은 `aria-label`. `div` 에 `onClick` 을 달지 않는다. 예외: 차트 그림을 감싼 `div` 는 마우스·터치로 누르는 보조 동작만 하고 `aria-hidden` 으로 숨긴다 (Recharts `accessibilityLayer={false}`). 같은 곳으로 가는 링크와 "표로 보기"를 카드에 반드시 둔다.
 - 문구는 한국어, "~해요" 말투. 지금은 다국어를 하지 않으므로 문구를 별도 파일로 빼지 않는다.
 
 ## 서버 규칙

@@ -51,3 +51,8 @@ export function yearMonthLabel(ym: YearMonth): string {
 export function shortDate(text: string): string {
   return `${Number(text.slice(5, 7))}/${Number(text.slice(8, 10))}`;
 }
+
+/** 차트 가로축 달: 1월만 연도를 붙인다 ("26년 1월", "3월") */
+export function monthTick(ym: YearMonth): string {
+  return ym.endsWith("-01") ? `${ym.slice(2, 4)}년 1월` : `${Number(ym.slice(5, 7))}월`;
+}
