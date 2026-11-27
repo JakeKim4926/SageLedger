@@ -116,6 +116,8 @@ export interface Copy {
     errorTitle: string
     errorBody: string
     retry: string
+    retrying: string
+    retryFailed: string
     forbiddenTitle: string
     forbiddenBody: string
     otherPassword: string
@@ -302,6 +304,8 @@ const a: Copy = {
     errorTitle: '장부를 불러오지 못했어요',
     errorBody: '잠시 뒤 다시 시도해 주세요.',
     retry: '다시 시도',
+    retrying: '다시 불러오고 있어요',
+    retryFailed: '아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.',
     forbiddenTitle: '이 모임 장부는 볼 수 없어요',
     forbiddenBody: '지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요.',
     otherPassword: '다른 비밀번호로 들어가기',

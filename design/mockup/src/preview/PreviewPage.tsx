@@ -36,6 +36,7 @@ const SCREENS = [
   { id: 'st-loading-s3', label: '상태 · 불러오는 중 (S3)', q: 'screen=deposits&state=loading&hold=1' },
   { id: 'st-loading-s5', label: '상태 · 불러오는 중 (S5)', q: 'screen=stats&state=loading&hold=1' },
   { id: 'st-error', label: '상태 · 불러오기 실패', q: 'screen=home&state=error' },
+  { id: 'st-retry-fail', label: '상태 · 다시 시도 → 또 실패 (다시 시도 눌러 보기)', q: 'screen=home&state=error&retry=fail' },
   { id: 'st-offline', label: '상태 · 인터넷 끊김', q: 'screen=ledger&state=offline' },
   { id: 'st-forbidden', label: '상태 · 다른 모임 (403)', q: 'screen=home&state=forbidden' },
   { id: 'st-nodata', label: '상태 · 장부 없음', q: 'screen=home&state=nodata' },
