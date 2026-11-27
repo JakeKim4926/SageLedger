@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AppShell, BareShell, type Tab } from '../components/AppShell'
+import { AdminShell, AppShell, BareShell, type Tab } from '../components/AppShell'
 import { Button } from '../components/Button'
 import { EmptyState, Skeleton, Toast } from '../components/Feedback'
 import { BusyLabel, LoadingCard, useLoadStage } from '../components/Loader'
@@ -43,7 +43,7 @@ export function GroupStateScreen({ tab, state }: { tab: Tab; state: GroupState }
  * 인터넷이 끊겨 있으면 요청 없이 바로 토스트. 실제로는 처음 불러올 때처럼 10초면 실패로 쳐요.
  * 시안: 1.5초 뒤 정상 화면, &retry=fail 이면 다시 실패.
  */
-function LoadError({ offline }: { offline: boolean }) {
+function LoadError({ offline, title }: { offline: boolean; title?: string }) {
   const c = useCopy()
   const s = c.states
   const [retryParam] = useParam('retry', '')
@@ -66,10 +66,10 @@ function LoadError({ offline }: { offline: boolean }) {
   }
   return (
     <div className="mx-auto max-w-(--sl-content-max) px-(--sl-pad-page) py-(--sl-gap-section)">
-      <h1 className="sr-only">{offline ? s.offlineTitle : s.errorTitle}</h1>
+      <h1 className="sr-only">{offline ? s.offlineTitle : (title ?? s.errorTitle)}</h1>
       <EmptyState
         icon="alert"
-        title={offline ? s.offlineTitle : s.errorTitle}
+        title={offline ? s.offlineTitle : (title ?? s.errorTitle)}
         body={offline ? s.offlineBody : s.errorBody}
         action={
           <Button variant="primary" onClick={retry} busy={busy}>
@@ -82,20 +82,108 @@ function LoadError({ offline }: { offline: boolean }) {
   )
 }
 
-function Forbidden() {
+function Forbidden({ title, body }: { title?: string; body?: string }) {
   const s = useCopy().states
   return (
     <BareShell home="login">
       <div className="mx-auto max-w-(--sl-content-max) px-(--sl-pad-page) py-(--sl-gap-section)">
-        <h1 className="sr-only">{s.forbiddenTitle}</h1>
+        <h1 className="sr-only">{title ?? s.forbiddenTitle}</h1>
         <EmptyState
           icon="lock"
-          title={s.forbiddenTitle}
-          body={s.forbiddenBody}
+          title={title ?? s.forbiddenTitle}
+          body={body ?? s.forbiddenBody}
           action={<Button onClick={() => navigate('login')}>{s.otherPassword}</Button>}
         />
       </div>
     </BareShell>
+  )
+}
+
+/**
+ * 관리자 화면(S7·S8)의 화면 전체 상태 (4단계 요청 21~26). 그룹 화면과 같은 부품, 틀은 관리자 틀, 문구만 관리자용.
+ * GET /api/admin/dashboard · GET /api/admin/groups/:id/share 결과로: 불러오는 중 → loading / 끊김 → offline / 5xx → error /
+ * 401 → S1 expired (그룹 화면과 같음) / 403(관리자 아님) → forbidden.
+ * 시안 주소: ?screen=admin|share&state=loading|error|offline|forbidden (&hold=1)
+ */
+export type AdminState = 'loading' | 'error' | 'offline' | 'forbidden'
+export const ADMIN_STATES: AdminState[] = ['loading', 'error', 'offline', 'forbidden']
+
+export function AdminStateScreen({ screen, state }: { screen: 'admin' | 'share'; state: AdminState }) {
+  const c = useCopy()
+  const d = c.dash
+  if (state === 'forbidden') return <Forbidden title={d.forbiddenTitle} body={d.forbiddenBody} />
+  const share = screen === 'share'
+  return (
+    <AdminShell>
+      {state === 'loading' ? (
+        <>
+          <h1 className="sr-only">{share ? c.shareFlow.loading : d.loading}</h1>
+          <AdminLoadingBody share={share} />
+        </>
+      ) : (
+        <LoadError offline={state === 'offline'} title={share ? c.shareFlow.errorTitle : d.errorTitle} />
+      )}
+    </AdminShell>
+  )
+}
+
+/** 관리자 화면 골격: S7 은 모임 카드 3장, S8 은 돌아가기·제목·이미지 자리·문구 상자·단계 버튼 */
+function AdminLoadingBody({ share }: { share: boolean }) {
+  const c = useCopy()
+  const [hold] = useParam('hold', '')
+  const stage = useLoadStage(timeout, hold === '1')
+  const { cards } = useTraits()
+  const box = cards ? 'rounded-lg border border-line p-(--sl-pad-card)' : 'border-t border-line-strong pt-3'
+  const body = share ? (
+    <div className="mx-auto flex max-w-(--sl-content-max) flex-col gap-(--sl-gap-block) px-(--sl-pad-page) pt-2 pb-(--sl-gap-section) lg:pt-(--sl-gap-block)">
+      <Skeleton className="h-6 w-36" />
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-8 w-56" />
+      </div>
+      <div className="grid grid-cols-1 items-start gap-(--sl-gap-block) lg:grid-cols-[minmax(0,1fr)_26rem]">
+        <div className={`flex flex-col gap-3 ${box}`}>
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="aspect-[1200/1270] max-h-96 w-full rounded-md" />
+        </div>
+        <div className="flex flex-col gap-(--sl-gap-block)">
+          <div className={`flex flex-col gap-3 ${box}`}>
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-40 w-full rounded-md" />
+          </div>
+          <div className={`flex flex-col gap-3 ${box}`}>
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-(--sl-touch) w-full rounded-md" />
+            <Skeleton className="h-(--sl-touch) w-full rounded-md" />
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="mx-auto flex max-w-(--sl-content-max) flex-col gap-(--sl-gap-block) px-(--sl-pad-page) pt-(--sl-gap-block) pb-(--sl-gap-section) lg:pt-(--sl-gap-section)">
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-8 w-44" />
+        <Skeleton className="h-5 w-16" />
+      </div>
+      <div className="grid grid-cols-1 gap-(--sl-gap-block) md:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={`flex flex-col gap-4 ${box}`}>
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-(--sl-touch) w-full rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <>
+      <div aria-hidden="true" className="opacity-60">
+        {body}
+      </div>
+      <LoadingCard stage={stage} message={share ? c.shareFlow.loading : c.dash.loading} />
+    </>
   )
 }
 

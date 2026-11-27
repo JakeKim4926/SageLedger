@@ -1,11 +1,11 @@
 import { AdminShell } from '../components/AppShell'
-import { Badge } from '../components/Feedback'
+import { Badge, EmptyState } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { ShareButton, useCountdown, type ShareState } from '../components/ShareButton'
 import { dashboardRows, groupFixture, type DashboardRow } from '../fixtures/admin'
 import { useCopy, useTraits } from '../lib/direction'
 import { kstMdHm, md, monthName, num, pcMdHm } from '../lib/format'
-import { hrefFor, navigate } from '../lib/url'
+import { hrefFor, navigate, useParam } from '../lib/url'
 
 /** 서버 상태 이름 → 공유 버튼 상태 */
 export const toButtonState = (s: DashboardRow['share']['state']): ShareState => (s === 'needs_import' ? 'needs-import' : s)
@@ -13,22 +13,28 @@ export const toButtonState = (s: DashboardRow['share']['state']): ShareState => 
 /**
  * S7 관리자 대시보드 (A1): 모임 카드 목록. 공유 상태는 서버가 판단한 값(share)을 그대로 그려요.
  * 응답 모양: develop 의 GET /api/admin/dashboard → { groups: DashboardRow[] }
+ * 모임이 하나도 없으면(처음 설치 직후) 빈 상태. 시안: state=empty. 불러오는 중·실패·403 은 States.tsx 의 AdminStateScreen
  */
 export function S7Admin() {
   const c = useCopy()
-  const rows = dashboardRows()
+  const [stateParam] = useParam('state', '')
+  const rows = stateParam === 'empty' ? [] : dashboardRows()
   return (
     <AdminShell>
       <div className="mx-auto flex max-w-(--sl-content-max) flex-col gap-(--sl-gap-block) px-(--sl-pad-page) pt-(--sl-gap-block) pb-(--sl-gap-section) lg:pt-(--sl-gap-section)">
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-title">{c.dash.title}</h1>
-          <p className="text-body text-fg-muted">{c.dash.count(rows.length)}</p>
+          {rows.length > 0 && <p className="text-body text-fg-muted">{c.dash.count(rows.length)}</p>}
         </div>
-        <ul className="grid grid-cols-1 gap-(--sl-gap-block) md:grid-cols-2 xl:grid-cols-3">
-          {rows.map((r) => (
-            <GroupCard key={r.id} row={r} />
-          ))}
-        </ul>
+        {rows.length === 0 ? (
+          <EmptyState icon="inbox" title={c.dash.emptyTitle} body={c.dash.emptyBody} />
+        ) : (
+          <ul className="grid grid-cols-1 gap-(--sl-gap-block) md:grid-cols-2 xl:grid-cols-3">
+            {rows.map((r) => (
+              <GroupCard key={r.id} row={r} />
+            ))}
+          </ul>
+        )}
       </div>
     </AdminShell>
   )

@@ -62,6 +62,13 @@ export interface Copy {
     noBundle: string
     noBundleBody: string
     toDashboard: string
+    /** 화면 전체 상태 (S7) */
+    loading: string
+    errorTitle: string
+    emptyTitle: string
+    emptyBody: string
+    forbiddenTitle: string
+    forbiddenBody: string
   }
   shareFlow: {
     title: (month: string) => string
@@ -90,6 +97,17 @@ export interface Copy {
     noCaptureBody: string
     phoneNoFilesGuide: string
     copyFailed: string
+    /** 화면 전체 상태·캡처 받기·[보냈어요] 저장·공유창 (S8) */
+    loading: string
+    errorTitle: string
+    captureLoading: string
+    captureFailed: string
+    captureRetry: string
+    marking: string
+    markOffline: string
+    markFailed: string
+    markChanged: string
+    shareFailed: string
   }
   login: {
     lead: string
@@ -259,6 +277,12 @@ const a: Copy = {
     noBundle: '아직 올린 장부가 없어요',
     noBundleBody: 'PC에서 이 모임 장부를 처음 올리면 여기에 보여요.',
     toDashboard: '관리자 대시보드',
+    loading: '대시보드를 불러오고 있어요',
+    errorTitle: '대시보드를 불러오지 못했어요',
+    emptyTitle: '아직 등록된 모임이 없어요',
+    emptyBody: 'PC 프로그램에서 모임을 추가하면 여기에 보여요.',
+    forbiddenTitle: '관리자 화면은 볼 수 없어요',
+    forbiddenBody: '지금 로그인한 비밀번호로는 모임 장부만 볼 수 있어요.',
   },
   shareFlow: {
     title: (m) => `${m} 정산 공유`,
@@ -287,6 +311,16 @@ const a: Copy = {
     noCaptureBody: 'PC에서 반영하면 함께 만들어져요.',
     phoneNoFilesGuide: '이미지를 저장한 다음, 카톡 단톡방에서 사진으로 보내고 문구를 붙여넣어 주세요.',
     copyFailed: '복사하지 못했어요. 문구를 길게 눌러 직접 복사해 주세요.',
+    loading: '공유 화면을 불러오고 있어요',
+    errorTitle: '공유 화면을 불러오지 못했어요',
+    captureLoading: '이미지를 불러오고 있어요',
+    captureFailed: '이미지를 불러오지 못했어요',
+    captureRetry: '다시 불러오기',
+    marking: '완료로 표시하고 있어요',
+    markOffline: '인터넷에 연결되어 있지 않아요. 연결되면 다시 눌러 주세요.',
+    markFailed: '완료로 표시하지 못했어요. 다시 눌러 주세요.',
+    markChanged: '공유 상태가 바뀌었어요. 화면을 새로 불러왔어요.',
+    shareFailed: '공유창을 열지 못했어요. 다시 눌러 주세요.',
   },
   login: {
     lead: '모임에서 받은 비밀번호를 넣어 주세요',
