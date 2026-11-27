@@ -83,6 +83,10 @@ export interface Copy {
     importTitle: string
     importBody: (m: string) => string
     steps: string
+    noCaptureTitle: string
+    noCaptureBody: string
+    phoneNoFilesGuide: string
+    copyFailed: string
   }
   login: {
     lead: string
@@ -94,7 +98,29 @@ export interface Copy {
     blockedBody: (left: string) => string
     help: string
     keep: string
+    expiredTitle: string
+    expiredBody: string
+    netTitle: string
+    netBody: string
   }
+  /** 화면 전체 상태 (4단계 요청): 불러오는 중·실패·권한 없음·없는 주소·장부 없음 */
+  states: {
+    loading: string
+    offlineTitle: string
+    offlineBody: string
+    errorTitle: string
+    errorBody: string
+    retry: string
+    forbiddenTitle: string
+    forbiddenBody: string
+    otherPassword: string
+    notFoundTitle: string
+    notFoundBody: string
+    toStart: string
+    noDataTitle: string
+    noDataBody: string
+  }
+  excelState: { making: string; done: string; failed: string }
   ledger: {
     title: string
     month: string
@@ -239,6 +265,10 @@ const a: Copy = {
     importTitle: 'PC에서 반영이 필요해요',
     importBody: (m) => `${m} 말일 이후에 내보낸 거래내역으로 PC에서 반영하면 공유할 수 있어요.`,
     steps: '보내는 순서',
+    noCaptureTitle: '아직 캡처 이미지가 없어요',
+    noCaptureBody: 'PC에서 반영하면 함께 만들어져요.',
+    phoneNoFilesGuide: '이미지를 저장한 다음, 카톡 단톡방에서 사진으로 보내고 문구를 붙여넣어 주세요.',
+    copyFailed: '복사하지 못했어요. 문구를 길게 눌러 직접 복사해 주세요.',
   },
   login: {
     lead: '모임에서 받은 비밀번호를 넣어 주세요',
@@ -250,7 +280,28 @@ const a: Copy = {
     blockedBody: (t) => `여러 번 틀려서 ${t} 뒤에 다시 넣을 수 있어요.`,
     help: '비밀번호를 모르면 모임 총무에게 물어봐 주세요.',
     keep: '이 기기에서는 7일 동안 다시 묻지 않아요.',
+    expiredTitle: '다시 로그인해 주세요',
+    expiredBody: '로그인 시간이 지났거나 비밀번호가 바뀌었어요.',
+    netTitle: '지금은 확인할 수 없어요',
+    netBody: '연결 상태를 확인하고 다시 눌러 주세요.',
   },
+  states: {
+    loading: '불러오고 있어요',
+    offlineTitle: '인터넷에 연결되어 있지 않아요',
+    offlineBody: '연결되면 다시 시도해 주세요.',
+    errorTitle: '장부를 불러오지 못했어요',
+    errorBody: '잠시 뒤 다시 시도해 주세요.',
+    retry: '다시 시도',
+    forbiddenTitle: '이 모임 장부는 볼 수 없어요',
+    forbiddenBody: '지금 로그인한 비밀번호로는 다른 모임만 볼 수 있어요.',
+    otherPassword: '다른 비밀번호로 들어가기',
+    notFoundTitle: '없는 화면이에요',
+    notFoundBody: '주소를 다시 확인해 주세요.',
+    toStart: '처음으로',
+    noDataTitle: '아직 올라온 장부가 없어요',
+    noDataBody: '총무가 PC에서 장부를 처음 올리면 여기서 볼 수 있어요.',
+  },
+  excelState: { making: '엑셀 만드는 중…', done: '엑셀 파일을 받았어요', failed: '엑셀을 만들지 못했어요. 다시 눌러 주세요.' },
   ledger: {
     title: '입출금 내역',
     month: '달 고르기',

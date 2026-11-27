@@ -41,3 +41,4 @@
 - [Phase 3 결과 보고](phase3-report.md)
 - [Phase 4 결과 보고](phase4-report.md)
 - [Phase 5 결과 보고 — 디자인 QA](phase5-report.md)
+- [서비스 상태 12가지 — 4단계 구현용 (모양·문구·서버 응답·시안 주소)](states.md)

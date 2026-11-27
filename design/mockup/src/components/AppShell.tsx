@@ -1,11 +1,11 @@
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
 import { md } from '../lib/format'
 import { hrefFor, navigate, useParam } from '../lib/url'
 import { BottomSheet } from './BottomSheet'
 import { Button } from './Button'
-import { Badge } from './Feedback'
+import { Badge, Skeleton, Toast } from './Feedback'
 import { Icon, type IconName } from './Icon'
 import { LogoMark } from './Logo'
 
@@ -48,22 +48,72 @@ export function TopNavLink({ tab, selected, forceHover = false }: { tab: Tab; se
   )
 }
 
-/** 상단 영역: 로고 + 모임 이름 + 마지막 반영일 + (PC) 메뉴·엑셀·로그아웃 / (모바일) 더보기 */
+export type ExcelState = 'idle' | 'making'
+
+/**
+ * W8 엑셀 내려받기: 누르면 그때 라이브러리를 불러와 만들어서 1~2초 걸려요.
+ * 시안은 1.5초 뒤 끝나고, 주소에 excel=fail 이 있으면 실패해요.
+ */
+function useExcel(): { state: ExcelState; run: () => void; toast: { message: string; tone: 'success' | 'error' } | null } {
+  const c = useCopy()
+  const [state, setState] = useState<ExcelState>('idle')
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  useEffect(() => {
+    if (!toast) return
+    const t = window.setTimeout(() => setToast(null), 2600)
+    return () => window.clearTimeout(t)
+  }, [toast])
+  const run = useCallback(() => {
+    if (state === 'making') return
+    setState('making')
+    window.setTimeout(() => {
+      setState('idle')
+      const fail = new URLSearchParams(window.location.search).get('excel') === 'fail'
+      setToast(fail ? { message: c.excelState.failed, tone: 'error' } : { message: c.excelState.done, tone: 'success' })
+    }, 1500)
+  }, [state, c])
+  return { state, run, toast }
+}
+
+/** 엑셀 버튼 글자: 바뀌어도 폭이 그대로이게 긴 문구 자리를 겹쳐 둬요 */
+function ExcelLabel({ state }: { state: ExcelState }) {
+  const c = useCopy()
+  return (
+    <span className="grid">
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+        {c.excelState.making}
+      </span>
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+        {c.excel}
+      </span>
+      <span className="col-start-1 row-start-1">{state === 'making' ? c.excelState.making : c.excel}</span>
+    </span>
+  )
+}
+
+/** 상단 영역: 로고 + 모임 이름 + 마지막 반영일 + (PC) 메뉴·엑셀·로그아웃 / (모바일) 더보기. data 가 없으면(불러오는 중·실패) 이름 자리만 비워요 */
 export function TopBar({
   data,
   active,
   admin = false,
   sticky = true,
   onMenu,
+  loading = false,
+  excel = 'idle',
+  onExcel,
 }: {
-  data: MockData
+  data: MockData | null
   active: Tab
+  /** 처음 불러오는 중: 모임 이름·반영일 자리를 스켈레톤으로 */
+  loading?: boolean
+  excel?: ExcelState
+  onExcel?: () => void
   /** 관리자로 보는 중이면 "관리자" 표시 */
   admin?: boolean
   sticky?: boolean
   onMenu?: () => void
 }) {
-  const group = data.bundle.group
+  const group = data?.bundle.group
   const c = useCopy()
   return (
     <header className={`${sticky ? 'sticky top-0 z-30 pt-[env(safe-area-inset-top)]' : ''} border-b border-line bg-bg`}>
@@ -71,13 +121,24 @@ export function TopBar({
         <div className="flex min-w-0 items-center gap-3">
           <LogoMark size={28} />
           <div className="min-w-0">
-            <p className="flex items-center gap-2">
-              <span className="truncate text-card leading-tight" title={group.name}>
-                {group.name}
+            {data && group ? (
+              <>
+                <p className="flex items-center gap-2">
+                  <span className="truncate text-card leading-tight" title={group.name}>
+                    {group.name}
+                  </span>
+                  {admin && <Badge tone="ink">{c.admin}</Badge>}
+                </p>
+                <p className="text-caption text-fg-muted">{c.reflected(md(data.bundle.generated_at.slice(0, 10)))}</p>
+              </>
+            ) : loading ? (
+              <span className="flex flex-col gap-1.5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-14" />
               </span>
-              {admin && <Badge tone="ink">{c.admin}</Badge>}
-            </p>
-            <p className="text-caption text-fg-muted">{c.reflected(md(data.bundle.generated_at.slice(0, 10)))}</p>
+            ) : (
+              <p className="text-card leading-tight">SageLedger</p>
+            )}
           </div>
         </div>
 
@@ -93,8 +154,8 @@ export function TopBar({
               {c.dash.toDashboard}
             </a>
           )}
-          <Button variant="secondary" icon="download">
-            {c.excel}
+          <Button variant="secondary" icon="download" onClick={onExcel} disabled={excel === 'making' || !data} aria-busy={excel === 'making'}>
+            <ExcelLabel state={excel} />
           </Button>
           <Button variant="quiet">{c.logout}</Button>
         </div>
@@ -147,15 +208,28 @@ export function BottomTabs({ active, fixed = true }: { active: Tab; fixed?: bool
 }
 
 /** 화면 틀: 상단 영역 + 본문 + 모바일 하단 탭 + 더보기 시트 */
-export function AppShell({ data, active, admin: adminProp = false, children }: { data: MockData; active: Tab; admin?: boolean; children: ReactNode }) {
+export function AppShell({
+  data,
+  active,
+  admin: adminProp = false,
+  loading = false,
+  children,
+}: {
+  data: MockData | null
+  active: Tab
+  admin?: boolean
+  loading?: boolean
+  children: ReactNode
+}) {
   const c = useCopy()
   // 관리자가 대시보드에서 모임 장부로 들어오면 주소에 admin=1 이 붙어요
   const [adminParam] = useParam('admin', '')
   const admin = adminProp || adminParam === '1'
   const [menuOpen, setMenuOpen] = useState(false)
+  const excel = useExcel()
   return (
     <div className="min-h-dvh pb-[calc(var(--sl-tabbar-h)+env(safe-area-inset-bottom))] lg:pb-0">
-      <TopBar data={data} active={active} admin={admin} onMenu={() => setMenuOpen(true)} />
+      <TopBar data={data} active={active} admin={admin} loading={loading} excel={excel.state} onExcel={excel.run} onMenu={() => setMenuOpen(true)} />
       <main>{children}</main>
       <BottomTabs active={active} />
       <BottomSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={c.menu}>
@@ -169,9 +243,15 @@ export function AppShell({ data, active, admin: adminProp = false, children }: {
             </li>
           )}
           <li>
-            <button type="button" className="flex min-h-12 w-full items-center gap-3 text-body text-fg">
+            <button
+              type="button"
+              onClick={excel.run}
+              disabled={excel.state === 'making' || !data}
+              aria-busy={excel.state === 'making'}
+              className="flex min-h-12 w-full items-center gap-3 text-body text-fg disabled:text-fg-subtle"
+            >
               <Icon name="download" size={20} />
-              {c.excel}
+              {excel.state === 'making' ? c.excelState.making : c.excel}
             </button>
           </li>
           <li className="border-t border-line">
@@ -182,28 +262,51 @@ export function AppShell({ data, active, admin: adminProp = false, children }: {
           </li>
         </ul>
       </BottomSheet>
+      {excel.toast && <Toast message={excel.toast.message} tone={excel.toast.tone} />}
     </div>
   )
 }
 
-/** 관리자 화면 틀 (S7·S8): 로고 + 관리자 표시 + 로그아웃. 모임 메뉴·하단 탭은 없어요 */
-export function AdminShell({ children }: { children: ReactNode }) {
+/**
+ * 메뉴 없는 화면 틀: 로고 + (배지) + (로그아웃).
+ * 관리자 화면(S7·S8)과, 모임 메뉴를 보일 수 없는 상태(장부 없음·다른 모임·없는 주소)에 써요.
+ */
+export function BareShell({ badge, logout = true, home = 'home', children }: { badge?: string; logout?: boolean; home?: string; children: ReactNode }) {
   const c = useCopy()
   return (
     <div className="min-h-dvh pb-[max(env(safe-area-inset-bottom),24px)]">
       <header className="sticky top-0 z-30 border-b border-line bg-bg pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-(--sl-topbar-h) max-w-(--sl-content-max) items-center gap-3 px-(--sl-pad-page)">
-          <a href={hrefFor('admin')} onClick={(e) => go(e, 'admin')} className="flex min-h-(--sl-touch) min-w-0 items-center gap-3">
+          <a
+            href={hrefFor(home)}
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(home)
+            }}
+            className="flex min-h-(--sl-touch) min-w-0 items-center gap-3"
+          >
             <LogoMark size={28} decorative />
             <span className="text-card leading-tight">SageLedger</span>
           </a>
-          <Badge tone="ink">{c.admin}</Badge>
-          <Button variant="quiet" className="ml-auto -mr-2 shrink-0">
-            {c.logout}
-          </Button>
+          {badge && <Badge tone="ink">{badge}</Badge>}
+          {logout && (
+            <Button variant="quiet" className="ml-auto -mr-2 shrink-0">
+              {c.logout}
+            </Button>
+          )}
         </div>
       </header>
       <main>{children}</main>
     </div>
+  )
+}
+
+/** 관리자 화면 틀 (S7·S8) */
+export function AdminShell({ children }: { children: ReactNode }) {
+  const c = useCopy()
+  return (
+    <BareShell badge={c.admin} home="admin">
+      {children}
+    </BareShell>
   )
 }

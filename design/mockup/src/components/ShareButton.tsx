@@ -17,7 +17,7 @@ interface Props {
 }
 
 /** 1초마다 남은 시간. 서버에 묻지 않고 브라우저 안에서만 돌아요 (spec 4.4) */
-function useCountdown(target?: string): string {
+export function useCountdown(target?: string): string {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!target) return
