@@ -4,7 +4,8 @@
 
 import type { Bundle, BundleMember, YearMonth } from "../../../shared/contract";
 import { formatManwon, formatNumber } from "../../../shared/money";
-import { monthName, shortDate } from "../../../shared/time";
+import { monthName, shortDate, yearMonthLabel } from "../../../shared/time";
+import type { SheetCell, SheetData } from "../../lib/excel";
 
 export type CellKind = "paid" | "paid-diff" | "unpaid" | "na" | "waiting" | "future";
 
@@ -129,4 +130,43 @@ export function cellLabel(member: BundleMember, month: YearMonth, cell: Cell): s
     case "future":
       return `${member.name} ${m}`;
   }
+}
+
+/**
+ * W8 엑셀 "개인 입금 내역" 시트: 장부 기간의 모든 달 × 모든 회원. 칸 판정은 화면(S3)과 같다 (미납 = PC 의 unpaid[].months).
+ * 낸 달은 금액(숫자, 합계를 낼 수 있게). 금액이 없는 입금 기록은 화면처럼 날짜나 "입금", 미납·해당 없음·대기는 글자. 월 합계·총계는 표시용으로 더한 것.
+ */
+export function depositSheet(b: Bundle, rule: CellRule): SheetData {
+  const months = yearsOf(b).flatMap(monthsOf).filter((mo) => mo >= b.dues.months.first && mo <= b.dues.months.last);
+  const members = b.members;
+  const cells = months.map((mo) => members.map((m) => cellOf(b, m, mo, rule)));
+  const sheetCell = (c: Cell, m: BundleMember, mo: YearMonth): SheetCell => {
+    switch (c.kind) {
+      case "paid":
+      case "paid-diff":
+        return b.dues.deposits[m.id]?.[mo]?.amount == null ? paidWhen(c) : c.amount;
+      case "unpaid":
+        return { text: "미납", tone: "warn" };
+      case "na":
+        return { text: "–", tone: "muted" };
+      case "waiting":
+        return { text: "대기", tone: "muted" };
+      case "future":
+        return null;
+    }
+  };
+  const sum = (cs: Cell[]) => cs.reduce((s, c) => s + c.amount, 0);
+  const memberTotals = members.map((_, i) => sum(cells.map((row) => row[i] as Cell)));
+  return {
+    name: "개인 입금 내역",
+    columns: [{ header: "월", width: 12 }, ...members.map((m) => ({ header: m.name, width: Math.max(10, m.name.length * 2 + 2), align: "center" as const })), { header: "합계", width: 12 }],
+    rows: months.map((mo, r) => {
+      const row = cells[r] ?? [];
+      // 아직 아무도 안 낸 앞으로의 달은 합계 칸도 비운다
+      const future = mo > rule.thisMonth && row.every((c) => c.amount === 0);
+      return [yearMonthLabel(mo), ...row.map((c, i) => sheetCell(c, members[i] as BundleMember, mo)), future ? null : sum(row)];
+    }),
+    total: ["총계", ...memberTotals, memberTotals.reduce((a, c) => a + c, 0)],
+    freezeCols: 1,
+  };
 }

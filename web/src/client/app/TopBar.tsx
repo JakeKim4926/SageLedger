@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { CheckSpinner } from "../components/ui/CheckSpinner";
 import { Icon } from "../components/ui/Icon";
 import { LogoMark } from "../components/ui/Logo";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -18,10 +19,13 @@ export interface TopBarProps {
   admin: boolean;
   onMenu: () => void;
   onLogout: () => void;
+  /** W8 엑셀: 만드는 중이면 기다림, 장부가 없으면(불러오는 중·실패) 꺼짐 */
+  excelMaking: boolean;
+  onExcel: () => void;
 }
 
-/** 상단 영역: 로고 + 모임 이름 + 마지막 반영일 + (PC) 메뉴·로그아웃 / (폰) 더보기 (design/mockup/src/components/AppShell.tsx TopBar) */
-export function TopBar({ groupId, bundle, loading, active, admin, onMenu, onLogout }: TopBarProps) {
+/** 상단 영역: 로고 + 모임 이름 + 마지막 반영일 + (PC) 메뉴·엑셀·로그아웃 / (폰) 더보기 (design/mockup/src/components/AppShell.tsx TopBar) */
+export function TopBar({ groupId, bundle, loading, active, admin, onMenu, onLogout, excelMaking, onExcel }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-(--sl-topbar-h) max-w-(--sl-content-max) items-center gap-3 px-(--sl-pad-page) lg:gap-6">
@@ -78,6 +82,19 @@ export function TopBar({ groupId, bundle, loading, active, admin, onMenu, onLogo
               관리자 대시보드
             </Link>
           )}
+          <Button variant="secondary" onClick={onExcel} disabled={!bundle} busy={excelMaking}>
+            <span className="inline-flex size-4.5 items-center justify-center">{excelMaking ? <CheckSpinner size={18} /> : <Icon name="download" size={18} />}</span>
+            {/* 글자가 바뀌어도 폭이 그대로이게 긴 문구 자리를 겹쳐 둔다 (시안 ExcelLabel) */}
+            <span className="grid">
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                엑셀 만드는 중…
+              </span>
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                엑셀 내려받기
+              </span>
+              <span className="col-start-1 row-start-1">{excelMaking ? "엑셀 만드는 중…" : "엑셀 내려받기"}</span>
+            </span>
+          </Button>
           <Button variant="quiet" onClick={onLogout}>
             로그아웃
           </Button>

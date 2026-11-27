@@ -76,6 +76,31 @@ try {
       await page.close();
     }
   }
+  // W8 엑셀: ExcelJS 를 받아 파일을 만들고 내려받을 때 CSP(script-src 등)에 막히지 않는지
+  {
+    const page = await ctx.newPage();
+    watch(page, "W8 엑셀");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(base + "/g/fit");
+    await page.getByRole("button", { name: "엑셀 내려받기" }).waitFor({ timeout: 10000 });
+    const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }).catch(() => null), page.getByRole("button", { name: "엑셀 내려받기" }).click()]);
+    check(dl !== null && dl.suggestedFilename().endsWith(".xlsx"), `W8 엑셀: 파일을 못 받음 (${dl?.suggestedFilename() ?? "없음"})`);
+    await page.close();
+  }
+  {
+    // 빌드 결과에서도 라이브러리 받기가 한 번 실패한 뒤 다시 누르면 받아지는지 (실패한 import 가 남지 않는지)
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(/exceljs/, (r) => r.abort());
+    await page.goto(base + "/g/fit");
+    const btn = page.getByRole("button", { name: "엑셀 내려받기" });
+    await btn.click();
+    const failed = await page.getByText("엑셀을 만들지 못했어요. 다시 눌러 주세요.").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await page.unroute(/exceljs/);
+    const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }).catch(() => null), btn.click()]);
+    check(failed && dl !== null, `W8 엑셀 실패 뒤 다시: 실패 토스트 ${failed}, 다시 받음 ${dl !== null}`);
+    await page.close();
+  }
   // 관리자 화면 (S7·S8): S8 은 공유 상태를 '전송 가능'으로 고정해 캡처 미리보기(blob: 그림)가 날짜와 상관없이 CSP img-src 를 거치게 한다
   const admin = await browser.newContext();
   const ares = await loginTo(admin, DEV.adminPassword);

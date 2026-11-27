@@ -1,6 +1,7 @@
 // S4 입출금 내역 표시 규칙 (순수 함수). 금액·잔액은 묶음 값 그대로, 화면에서 더하는 건 표시용 합계(분류 합계, 한 해 요약)뿐 (docs/spec.md W5).
 
 import type { Bundle, CashbookRow, MonthlyStat, YearMonth } from "../../../shared/contract";
+import type { SheetData } from "../../lib/excel";
 
 /** 전체 기간 (?month=all) */
 export const ALL = "all";
@@ -132,4 +133,33 @@ export function groupByMonth(rows: CashbookRow[]): [string, CashbookRow[]][] {
   const undated = rows.filter((r) => !r.date);
   if (undated.length) out.push([UNDATED, undated]);
   return out;
+}
+
+/**
+ * W8 엑셀 "입출금 내역" 시트: 모든 줄을 장부 순서대로. 금액은 수입 +, 그 밖은 − (PC 잔액 계산과 같이, 구분이 빈 줄도 뺀다).
+ * 잔액은 PC 가 계산한 줄별 잔액 그대로. 빈 칸은 화면처럼 "–".
+ */
+export function cashbookSheet(b: Bundle): SheetData {
+  const dash = { text: "–", tone: "muted" } as const;
+  return {
+    name: "입출금 내역",
+    columns: [
+      { header: "순번", width: 7, align: "center", number: "int" },
+      { header: "날짜", width: 12, align: "center" },
+      { header: "구분", width: 8, align: "center" },
+      { header: "분류", width: 14 },
+      { header: "세부 내역", width: 36 },
+      { header: "금액", width: 14 },
+      { header: "잔액", width: 14 },
+    ],
+    rows: b.cashbook.map((r) => [
+      r.seq ?? dash,
+      r.date ? r.date.slice(0, 10) : dash,
+      r.kind ?? dash,
+      r.category ?? dash,
+      r.detail ?? "",
+      r.amount === null ? dash : (r.kind === "수입" ? 1 : -1) * r.amount,
+      r.balance,
+    ]),
+  };
 }
