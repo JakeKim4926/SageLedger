@@ -7,7 +7,7 @@
 
 | # | 언제 (서버 응답) | 모양 | 문구 (`copy.ts`) | 시안 주소 |
 |---|---|---|---|---|
-| 1 | 처음 불러오는 중 | 상단 영역·탭은 그대로, 모임 이름·반영일 자리와 본문을 화면별 스켈레톤으로. 엑셀 버튼은 비활성. 다시 받아올 때는 스켈레톤 없이 이전 화면 유지 | 화면 읽기용 `states.loading` "불러오고 있어요" | `?screen=home\|deposits\|ledger\|stats\|rules&state=loading` |
+| 1 | 처음 불러오는 중 | 상단 영역·탭은 그대로, 모임 이름·반영일 자리와 본문은 화면별 **연한 골격**(내용이 들어올 때 덜컹거리지 않게) + 화면 가운데 **로고 로더 카드**(잎 로고의 골드 체크가 그려졌다 지워짐). 시간에 따라: 0.3초 안에 끝나면 아무것도 안 보임(깜빡임 없음) → 로더 + 문구 → 3초 넘으면 문구 바뀜 → 10초면 2번 실패 화면. 엑셀 버튼은 비활성. 다시 받아올 때는 이 화면 없이 이전 화면 유지 | `states.loading` "장부를 불러오고 있어요" / 3초 뒤 `states.slowTitle` "조금 더 걸리고 있어요" + `slowBody` "인터넷이 느리면 시간이 더 걸려요." | `?screen=home\|deposits\|ledger\|stats\|rules&state=loading&hold=1` (hold 없이 열면 10초 뒤 실패로) |
 | 2 | `fetch` 자체 실패 + `navigator.onLine === false` | 상단·탭 그대로(이름 자리는 SageLedger), 본문 가운데 안내 + [다시 시도] | `states.offlineTitle` "인터넷에 연결되어 있지 않아요" / `offlineBody` "연결되면 다시 시도해 주세요." | `?screen=ledger&state=offline` |
 | 2 | 5xx·기타 오류 | 위와 같음 | `states.errorTitle` "장부를 불러오지 못했어요" / `errorBody` "잠시 뒤 다시 시도해 주세요." / `retry` "다시 시도" | `?screen=home&state=error` |
 | 3 | 401 (쿠키 만료·비밀번호 변경) | S1 로 보내고 비밀번호 칸 위에 안내 상자(경고색 아님). 만료인지 변경인지 구분 못 해서 문구 하나 | `login.expiredTitle` "다시 로그인해 주세요" / `expiredBody` "로그인 시간이 지났거나 비밀번호가 바뀌었어요." | `?screen=login&state=expired` |
@@ -34,9 +34,15 @@
 
 | # | 언제 | 모양 | 문구 | 시안 주소 |
 |---|---|---|---|---|
-| 12 | 누른 뒤 ExcelJS 를 불러와 만드는 동안 | 버튼 비활성 + 글자만 바뀜 (폭은 그대로: 두 문구 중 긴 쪽 자리를 겹쳐 둠). PC 상단 버튼, 폰 더보기 시트 둘 다 | `excelState.making` "엑셀 만드는 중…" | `?screen=home` → 엑셀 |
+| 12 | 누른 뒤 ExcelJS 를 불러와 만드는 동안 | 버튼 비활성 + 아이콘 자리에 골드 체크가 그려지는 작은 표시 + 글자 바뀜 (폭은 그대로: 두 문구 중 긴 쪽 자리를 겹쳐 둠). PC 상단 버튼, 폰 더보기 시트 둘 다 | `excelState.making` "엑셀 만드는 중…" | `?screen=home` → 엑셀 |
 | 12 | 다 만듦 | 성공 토스트 | `excelState.done` "엑셀 파일을 받았어요" | 위와 같음 |
 | 12 | 실패 | 오류 토스트, 버튼은 다시 누를 수 있게 | `excelState.failed` "엑셀을 만들지 못했어요. 다시 눌러 주세요." | `?screen=home&excel=fail` → 엑셀 |
+
+## 기다림 표시 (공통)
+
+- 화면: `components/Loader.tsx` 의 `LoadingCard` + `useLoadStage` (0.3초·3초·10초).
+- 버튼: 같은 파일의 `CheckSpinner` — S1 "확인하고 있어요", 엑셀 "엑셀 만드는 중…".
+- 움직임은 `tokens.css` 의 `--animate-draw` 하나. 움직임 줄이기 설정이면 체크가 다 그려진 채로 멈춰요.
 
 ## 구현 메모
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
 import { Notice } from '../components/Feedback'
+import { CheckSpinner } from '../components/Loader'
 import { LogoMark, Wordmark } from '../components/Logo'
 import { TextField } from '../components/TextField'
 import { useCopy, useTraits } from '../lib/direction'
@@ -99,7 +100,14 @@ export function S1Login() {
             </Notice>
           )}
           <Button type="submit" variant="primary" disabled={!password || blocked || state === 'checking'} aria-busy={state === 'checking'} className="w-full">
-            {state === 'checking' ? c.login.checking : c.login.submit}
+            {state === 'checking' ? (
+              <>
+                <CheckSpinner />
+                {c.login.checking}
+              </>
+            ) : (
+              c.login.submit
+            )}
           </Button>
           <p className="text-center text-caption text-fg-muted">{c.login.keep}</p>
         </form>

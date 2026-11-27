@@ -106,6 +106,8 @@ export interface Copy {
   /** 화면 전체 상태 (4단계 요청): 불러오는 중·실패·권한 없음·없는 주소·장부 없음 */
   states: {
     loading: string
+    slowTitle: string
+    slowBody: string
     offlineTitle: string
     offlineBody: string
     errorTitle: string
@@ -286,7 +288,9 @@ const a: Copy = {
     netBody: '연결 상태를 확인하고 다시 눌러 주세요.',
   },
   states: {
-    loading: '불러오고 있어요',
+    loading: '장부를 불러오고 있어요',
+    slowTitle: '조금 더 걸리고 있어요',
+    slowBody: '인터넷이 느리면 시간이 더 걸려요.',
     offlineTitle: '인터넷에 연결되어 있지 않아요',
     offlineBody: '연결되면 다시 시도해 주세요.',
     errorTitle: '장부를 불러오지 못했어요',
