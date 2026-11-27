@@ -72,6 +72,28 @@
 | 19 | `cashbook[].kind` 가 null | PC 처럼 **지출로 쳐요** (PC 는 "수입"이 아닌 줄을 모두 빼요: 엑셀 `=IF(구분="수입", +, −)`, 잔액도 그만큼 줄어 있어요). 금액 **− 차콜**, 구분 칸 "–" (장부에 없는 "지출"을 지어 쓰지 않게). 분류 합계·S5 큰 지출 TOP 5 에도 넣어요. 분류가 빈 줄은 칸은 "–", 칩·합계는 "기타"로 묶어요 (PC `expense_by_category` 와 같게). S2 최근 입출금도 같은 규칙 (`lib/ledger.ts` 의 `amountKind`·`categoryOf`) | — | `?screen=ledger&month=2025-10&fixture=stress` ("가을 운동회 대관" −300,000), `&cat=기타` 합계 −300,000원 |
 | 20 | 통계 화면 코드(나눠 받는 JS)를 못 받음 | 2번 실패 화면과 같은 안내 + [다시 시도] = 페이지 새로 불러오기. 인터넷이 끊겨 있으면 새로 불러오지 않고 16번 토스트 (구현 결정, 시안 화면은 따로 없음) | 2번·16번 문구 그대로 | `?screen=home&state=error` 와 같은 모양 |
 
+## S7·S8 관리자 화면 — 화면 전체 상태·캡처·[보냈어요]·공유창
+
+그룹 화면과 같은 부품(골격 + 로고 로더, 실패 안내 + [다시 시도], 403 틀)을 쓰고 틀(관리자 배지)과 문구만 관리자용이에요. 코드: `screens/States.tsx` 의 `AdminStateScreen`.
+
+| # | 언제 (서버 응답) | 모양 | 문구 (`copy.ts`) | 시안 주소 |
+|---|---|---|---|---|
+| 21 | S7 처음 불러오는 중 (`GET /api/admin/dashboard`) | 관리자 상단 + 모임 카드 모양 연한 골격 3장 + 가운데 로고 로더. 0.3초·3초·10초 단계는 1번과 같음 | `dash.loading` "대시보드를 불러오고 있어요" / 3초 뒤 `states.slowTitle` | `?screen=admin&state=loading&hold=1` |
+| 22 | S7 끊김·5xx | 2번·16번과 같음 (관리자 틀) | `dash.errorTitle` "대시보드를 불러오지 못했어요" / 끊김은 `states.offlineTitle` 그대로 | `?screen=admin&state=error`, `&state=offline`, `&retry=fail` |
+| 23 | S7 `groups` 가 빈 배열 (처음 설치 직후) | 모임 수 숨김, 카드 자리에 빈 상태 (모임은 PC 에서 추가해요, spec 그룹 추가) | `dash.emptyTitle` "아직 등록된 모임이 없어요" / `emptyBody` "PC 프로그램에서 모임을 추가하면 여기에 보여요." | `?screen=admin&state=empty` |
+| 24 | `/admin`·`/admin/share/:id` 와 그 API 가 403 (그룹 비밀번호로 로그인) | 4번 틀 (로고 + 로그아웃, 관리자 배지 없음) + [다른 비밀번호로 들어가기] → 로그아웃 후 S1. 401 은 그룹 화면처럼 S1 "다시 로그인해 주세요"(3번) | `dash.forbiddenTitle` "관리자 화면은 볼 수 없어요" / `forbiddenBody` "지금 로그인한 비밀번호로는 모임 장부만 볼 수 있어요." | `?screen=admin&state=forbidden`, `?screen=share&group=fit&state=forbidden` |
+| 25 | S8 공유 상태 받는 중 (`GET …/share`) | 돌아가기·모임 이름·제목·이미지 카드·문구 카드·순서 카드 골격 + 가운데 로고 로더 | `shareFlow.loading` "공유 화면을 불러오고 있어요" | `?screen=share&group=fit&state=loading&hold=1` |
+| 25 | S8 상태를 받은 뒤 캡처 받는 중 (`GET …/share/capture`) | 화면은 바로 보이고 이미지 자리만 작은 체크 표시 + 문구. [문구 복사]는 바로 가능, 이미지가 필요한 [이미지 저장]·폰 [문구 복사하고 이미지 공유하기]는 비활성 | `shareFlow.captureLoading` "이미지를 불러오고 있어요" | `?screen=share&group=fit&device=phone&capture=slow` (2초 뒤 도착) |
+| 25 | 캡처 받기 실패 (끊김·5xx — 404 는 9번) | 이미지 자리에 안내 + [다시 불러오기] (이미지 자리만 다시 기다림) | `shareFlow.captureFailed` "이미지를 불러오지 못했어요" / `captureRetry` "다시 불러오기" | `?screen=share&group=fit&device=pc&capture=fail` |
+| 26 | S8 공유 상태 끊김·5xx | 22번과 같음. 제목만 다름 | `shareFlow.errorTitle` "공유 화면을 불러오지 못했어요" | `?screen=share&group=fit&state=error` |
+| 27 | [보냈어요] 누른 뒤 (`POST …/share/done`) | 버튼만 기다림 (`Button busy`: 비활성 모양, 포커스 유지, CheckSpinner, 폭 그대로) | `shareFlow.marking` "완료로 표시하고 있어요" | `?screen=share&group=fit&device=pc` → [이미지 저장] → [보냈어요] |
+| 27 | 인터넷이 끊겨 있음 | 요청 없이 오류 토스트 | `shareFlow.markOffline` "인터넷에 연결되어 있지 않아요. 연결되면 다시 눌러 주세요." | 위에서 기기 오프라인 |
+| 27 | 끊김·5xx | 오류 토스트, 버튼 돌아옴. 이미 한 저장·복사 표시는 그대로 (바로 다시 누를 수 있게) | `shareFlow.markFailed` "완료로 표시하지 못했어요. 다시 눌러 주세요." | `&done=fail` |
+| 27 | 409 (그새 잠김·반영 필요로 바뀜. 완료 상태에서는 서버가 다시 받아 완료 시각을 새로 써서 409 가 아님) | 공유 상태를 한 번 다시 받아 그 화면으로 + 오류 토스트 | `shareFlow.markChanged` "공유 상태가 바뀌었어요. 화면을 새로 불러왔어요." | `&done=conflict` (반영 필요로) |
+| 27 | 401 / 403 | 401 → S1 "다시 로그인해 주세요"(3번), 403 → 24번 화면 | — | `&done=expired`, `&done=forbidden` |
+| 28 | 폰 공유창을 닫음 (`navigator.share` 가 `AbortError`) | 행동으로 치지 않아요: 1단계 체크 없음, [보냈어요] 그대로 꺼짐. 문구가 복사됐더라도 이미지는 안 보냈을 수 있어서. 본인이 닫은 거라 토스트 없음 | — | `?screen=share&group=fit&device=phone&share=cancel` |
+| 28 | 그 밖의 공유 실패 | 오류 토스트, 행동으로 치지 않음 | `shareFlow.shareFailed` "공유창을 열지 못했어요. 다시 눌러 주세요." | `&share=fail` |
+
 ## 접근성 리뷰로 정한 것 (S5 차트·달 고르기·기다림 버튼·말풍선)
 
 | 무엇 | 정한 내용 | 시안 코드 | 검수 |
@@ -91,6 +113,6 @@
 ## 구현 메모
 
 - 메뉴 없는 틀은 `components/AppShell.tsx` 의 `BareShell` (관리자 화면 `AdminShell` 도 이걸 써요).
-- 그룹 화면 상태는 `screens/States.tsx` 한 곳: `GroupStateScreen`(1·2·4·6), `NotFound`(5).
+- 그룹 화면 상태는 `screens/States.tsx` 한 곳: `GroupStateScreen`(1·2·4·6), `NotFound`(5). 관리자 화면은 같은 파일의 `AdminStateScreen`(21·22·24·25·26).
 - 엑셀 상태는 `AppShell` 의 `useExcel` 과 `ExcelLabel`.
 - 상태 화면도 검수 대상이에요 (`npm run qa`): 넘침·44px·대비·접근성 규칙·키보드, 그리고 엑셀·복사 실패·캡처 없음·카운트다운 흐름.
