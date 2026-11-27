@@ -99,7 +99,7 @@ export function S1Login() {
               {c.login.netBody}
             </Notice>
           )}
-          <Button type="submit" variant="primary" disabled={!password || blocked || state === 'checking'} aria-busy={state === 'checking'} className="w-full">
+          <Button type="submit" variant="primary" disabled={!password || blocked} busy={state === 'checking'} className="w-full">
             {state === 'checking' ? (
               <>
                 <CheckSpinner />

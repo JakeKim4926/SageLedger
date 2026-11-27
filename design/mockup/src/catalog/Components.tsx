@@ -241,13 +241,13 @@ export function Components() {
               <LoadingCard stage="slow" inline />
             </div>
           </Specimen>
-          <Specimen label="버튼 안 기다림" note="골드 체크가 그려지기를 반복 (움직임 줄이기면 멈춤)">
+          <Specimen label="버튼 안 기다림" note="골드 체크가 그려지기를 반복 (움직임 줄이기면 멈춤). 비활성 모양이지만 포커스는 남아요 (aria-disabled)">
             <div className="flex flex-wrap gap-3">
-              <Button variant="primary" disabled aria-busy>
+              <Button variant="primary" busy>
                 <CheckSpinner />
                 확인하고 있어요
               </Button>
-              <Button disabled aria-busy>
+              <Button busy>
                 <CheckSpinner size={18} />
                 엑셀 만드는 중…
               </Button>

@@ -72,7 +72,7 @@ function LoadError({ offline }: { offline: boolean }) {
         title={offline ? s.offlineTitle : s.errorTitle}
         body={offline ? s.offlineBody : s.errorBody}
         action={
-          <Button variant="primary" onClick={retry} disabled={busy} aria-busy={busy}>
+          <Button variant="primary" onClick={retry} busy={busy}>
             <BusyLabel idle={s.retry} busy={s.retrying} isBusy={busy} />
           </Button>
         }

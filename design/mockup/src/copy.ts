@@ -183,6 +183,8 @@ export interface Copy {
     seeMonth: (m: string) => string
     seeDeposits: (m: string) => string
     table: string
+    /** 펼친 표 스크롤 영역 이름 (화면 읽기) */
+    tableRegion: (title: string) => string
     empty: string
     emptyExpense: string
     cols: { month: string; monthNum: string; category: string; paid: string; due: string; rate: string; count: string }
@@ -377,6 +379,7 @@ const a: Copy = {
     seeMonth: (m) => `${m} 입출금 보기`,
     seeDeposits: (m) => `${m} 입금 표 보기`,
     table: '표로 보기',
+    tableRegion: (t) => `${t} 표`,
     empty: '이 기간에는 기록이 없어요',
     emptyExpense: '이 기간에는 지출이 없어요',
     cols: { month: '달', monthNum: '월', category: '분류', paid: '낸 회원', due: '내야 할 회원', rate: '납부율', count: '회원 수' },
