@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
+import type { LoginBlocked, LoginOk } from "../../shared/api";
 import type { AppEnv } from "../env";
 import { COOKIE } from "../services/auth";
 import { login, loginRequestProblem } from "../services/login";
@@ -15,11 +16,11 @@ export const authRoutes = new Hono<AppEnv>()
     const r = await login(c.env, c.req.header("CF-Connecting-IP") ?? "unknown", body.password, new Date());
     if (r.kind === "blocked") {
       c.header("Retry-After", String(r.retryAfter));
-      return c.json({ error: "too many attempts", retry_after: r.retryAfter }, 429);
+      return c.json({ error: "too many attempts", retry_after: r.retryAfter } satisfies LoginBlocked, 429);
     }
     if (r.kind === "wrong") return c.json({ error: "wrong password" }, 401);
     setCookie(c, COOKIE, r.token, { ...COOKIE_OPTS, maxAge: r.maxAge });
-    return c.json({ ok: true, admin: r.admin, group: r.group });
+    return c.json({ ok: true, admin: r.admin, group: r.group } satisfies LoginOk);
   })
   .post("/logout", (c) => {
     deleteCookie(c, COOKIE, COOKIE_OPTS);
