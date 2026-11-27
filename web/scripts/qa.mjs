@@ -514,13 +514,20 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     await ctx.close();
   }
   {
-    // 회원별 보기: 줄 수 = 그해 회원 수
-    const y = Number(thisMonth.slice(0, 4));
-    const page = await open(context, `${page0}?year=${y}&view=members`, 390);
-    await page.locator("li[data-member]").first().waitFor({ timeout: 5000 }).catch(() => {}); // 묶음을 받기 전에 세지 않게
-    const rows = await page.locator("li[data-member]").count();
-    check(rows === membersOf(y).length, `${tagOf(390, "회원별")}: 줄 ${rows} ≠ 회원 ${membersOf(y).length}`);
-    await page.close();
+    // 회원별 보기: 줄 수 = 그해 회원 수, "미납 N개월" = unpaid[].months 중 그해 달 수 (연도마다)
+    for (const y of years) {
+      const page = await open(context, `${page0}?year=${y}&view=members`, 390);
+      await page.locator("li[data-member]").first().waitFor({ timeout: 5000 }).catch(() => {}); // 묶음을 받기 전에 세지 않게
+      const rows = await page.locator("li[data-member]").count();
+      check(rows === membersOf(y).length, `${tagOf(390, `회원별 ${y}`)}: 줄 ${rows} ≠ 회원 ${membersOf(y).length}`);
+      for (const m of membersOf(y)) {
+        const n = (bundle.unpaid.find((u) => u.member_id === m.id)?.months ?? []).filter((mo) => mo.startsWith(String(y))).length;
+        const t = await page.locator(`li[data-member="${m.id}"]`).innerText({ timeout: 2000 }).catch(() => "");
+        const shown = Number(t.match(/미납 (\d+)개월/)?.[1] ?? 0);
+        check(shown === n, `${tagOf(390, `회원별 ${y}`)}: ${m.name} 미납 ${shown}개월 ≠ 그해 ${n}개월`);
+      }
+      await page.close();
+    }
   }
   {
     // 회원 머리 툴팁: 키보드로 열린다
@@ -528,6 +535,14 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     await page.locator("thead th button").first().focus();
     const tip = await page.getByRole("tooltip").innerText().catch(() => "");
     check(tip.includes("월 "), `${tagOf(1440, "툴팁")}: 회비 이력 말풍선이 안 보임`);
+    // 마우스: 올리면 열리고, 클릭해도 닫히지 않는다 (키보드로 연 첫 말풍선은 포커스를 빼서 닫고)
+    await page.evaluate(() => document.activeElement?.blur());
+    const head = page.locator("thead th button").nth(1);
+    await head.hover();
+    const hovered = await page.getByRole("tooltip").count();
+    await head.click();
+    const afterClick = await page.getByRole("tooltip").count();
+    check(hovered === 1 && afterClick === 1, `${tagOf(1440, "툴팁 마우스")}: 올린 뒤 ${hovered}개, 클릭한 뒤 ${afterClick}개`);
     await page.close();
   }
   {

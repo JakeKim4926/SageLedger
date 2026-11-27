@@ -4,7 +4,7 @@ import { Icon } from "../../../components/ui/Icon";
 import { avatarUrl } from "../../../lib/api";
 import type { Bundle, YearMonth } from "../../../../shared/contract";
 import { formatManShort, formatManwon, formatNumber } from "../../../../shared/money";
-import { cellLabel, feeAt, feeHistory, feeMonthOf, yearGrid, type Cell } from "../deposits";
+import { cellLabel, feeAt, feeHistory, feeMonthOf, unpaidInYear, yearGrid, type Cell } from "../deposits";
 
 function Mark({ cell }: { cell: Cell }) {
   switch (cell.kind) {
@@ -55,8 +55,7 @@ export function MemberRows({ groupId, bundle, year, thisMonth, meId, focusId }: 
       <ul className="flex flex-col">
         {g.members.map((m, ci) => {
           const isMe = m.id === meId;
-          // 미납 개월 수는 PC 가 판정한 묶음 값 (unpaid[].months)
-          const unpaid = bundle.unpaid.find((u) => u.member_id === m.id)?.months.length ?? 0;
+          const unpaid = unpaidInYear(bundle, m.id, year);
           const fee = feeAt(m, feeMonth);
           return (
             <li

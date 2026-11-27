@@ -10,6 +10,7 @@ import {
   feeMonthOf,
   membersOfYear,
   pickYear,
+  unpaidInYear,
   yearGrid,
   yearsOf,
 } from "../src/client/features/deposits/deposits";
@@ -63,6 +64,12 @@ describe("칸 판정", () => {
   it("이번 달(generated_at 의 달)은 대기", () => {
     expect(cellOf(b, m1, "2026-11", rule).kind).toBe("waiting");
     expect(cellOf(b, m1, "2026-11", { thisMonth: "2026-12" }).kind).toBe("future");
+  });
+  it("회원별 보기 미납 개월은 그해 달만", () => {
+    const b2 = { ...b, unpaid: [{ member_id: "m02", name: "회원2", months: ["2025-12", "2026-07", "2026-08"] }] };
+    expect(unpaidInYear(b2, "m02", 2026)).toBe(2);
+    expect(unpaidInYear(b2, "m02", 2025)).toBe(1);
+    expect(unpaidInYear(b2, "m01", 2026)).toBe(0);
   });
   it("화면 읽기 문구", () => {
     expect(cellLabel(m1, "2026-01", cellOf(b, m1, "2026-01", rule))).toBe("회원1 1월 1/5 입금");

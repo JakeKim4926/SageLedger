@@ -104,6 +104,11 @@ export function yearGrid(b: Bundle, year: number, rule: CellRule): YearGrid {
 /** 입금일이 비어 있는 기록(예전 장부에서 옮긴 것 등)은 "입금" */
 export const paidWhen = (cell: Cell): string => (cell.date ? shortDate(cell.date) : "입금");
 
+/** 회원별 보기 "미납 N개월": PC 가 판정한 unpaid[].months 중 그해 달만 (같은 줄의 낸 금액·빨간 칸과 같은 기준) */
+export function unpaidInYear(b: Bundle, memberId: string, year: number): number {
+  return b.unpaid.find((u) => u.member_id === memberId)?.months.filter((m) => m.startsWith(String(year))).length ?? 0;
+}
+
 /** 칸을 화면 읽기로 읽을 때 (날짜 없는 기록은 날짜 자리를 뺀다: "회원1 2월 입금") */
 export function cellLabel(member: BundleMember, month: YearMonth, cell: Cell): string {
   const m = monthName(month);
