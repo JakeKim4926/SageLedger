@@ -197,6 +197,16 @@ describe("PC 업로드", () => {
     }
   });
 
+  it("그룹 비밀번호는 6자부터 받는다", async () => {
+    await setup();
+    const put = (password: string) =>
+      call("/api/pc/groups/test/password", { method: "PUT", headers: PC, body: JSON.stringify({ password }) });
+    expect((await put("abcde")).status).toBe(400);
+    expect((await put("abcdef")).status).toBe(200);
+    const { cookie } = await login("abcdef");
+    expect((await call("/api/groups/test", { cookie })).status).toBe(200);
+  });
+
   it("아바타 업로드 후 그룹 세션으로 조회", async () => {
     await setup();
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);

@@ -24,7 +24,7 @@ from .pc_api import UploadClient, UploadError
 
 YM = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")  # contracts/bundle.schema.json $defs/id
-MIN_GROUP_PASSWORD = 12  # 명세 5장 권장 (서버 최소는 8)
+MIN_GROUP_PASSWORD = 6  # 서버 최소와 같다. 기존 장부 read 비밀번호를 그대로 쓴다 (명세 5장, 2026-11-28)
 
 
 class Console(Protocol):
