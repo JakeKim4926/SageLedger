@@ -2,8 +2,8 @@
 
 입출력·업로드·시계는 Context 로 받는다 (테스트 가능하게).
 
-모든 변경은 같은 순서로 끝난다: 장부 저장(이전 파일은 history/ 스냅샷) → 웹 묶음 업로드.
-업로드만 실패하면 저장은 그대로 두고 `sage.py upload <그룹>` 으로 다시 올리면 된다.
+모든 변경은 같은 순서로 끝난다: 장부 저장(이전 파일은 history/ 스냅샷) → 캡처 → 캡처·묶음 업로드.
+캡처나 업로드만 실패하면 저장은 그대로 두고 `sage.py upload <그룹>` 으로 다시 올리면 된다.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from .ledger_convert import convert, roster_and_tiers
 from .ledger_report import build_bundle, validate_bundle
 from .models import KakaoTransaction
 from .pc_api import UploadClient, UploadError
+from .pc_capture import CaptureError, avatar_data_urls, capture_page
 
 YM = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")  # contracts/bundle.schema.json $defs/id
@@ -48,6 +49,7 @@ class Context:
     load_transactions: Callable[[Path, Optional[str]], list[KakaoTransaction]] = field(
         default=lambda path, pw: parse_kakaobank_transactions(path, password=pw))
     env: dict = field(default_factory=dict)  # .env 값 (거래내역 파일 비번)
+    capture: Callable[[str, dict, dict], bytes] = capture_page  # (API 주소, 묶음, 아바타) → PNG (명세 7.2)
 
     def ledger_path(self, g: str) -> Path:
         return self.root / "data" / g / "ledger.json"
@@ -57,6 +59,9 @@ class Context:
 
     def avatar_path(self, g: str, member_id: str) -> Path:
         return self.root / "data" / g / "avatars" / f"{member_id}.png"
+
+    def share_path(self, g: str) -> Path:
+        return self.root / "data" / g / "share" / "latest.png"
 
     def category_rules(self) -> dict:
         return load_yaml(self.root / "config" / "category_rules.yml")
@@ -102,12 +107,32 @@ def _upload(ctx: Context, g: str, ledger: dict) -> None:
     except ValueError as e:  # 값은 빼고 위치만 (validate_bundle 이 그렇게 만든다)
         raise CommandError(f"{e}\n저장은 끝났어요. 원인을 고친 뒤 `sage.py upload {g}` 로 "
                            "다시 올리세요.") from None
+    png = _capture(ctx, g, bundle, avatars)
     try:
+        if png is not None:
+            # 캡처가 먼저: 묶음이 보이면 그에 맞는 캡처도 올라가 있다 (명세 2.3)
+            ctx.client.put_capture(g, png)
         ctx.client.put_bundle(g, bundle)
     except UploadError as e:
         ctx.console.say(f"{e}\n저장은 끝났어요. 연결을 확인한 뒤 `sage.py upload {g}` 로 다시 올리세요.")
         raise CommandError("업로드 실패") from None
     ctx.console.say("웹에 올렸어요.")
+
+
+def _capture(ctx: Context, g: str, bundle: dict, avatars: frozenset[str]) -> Optional[bytes]:
+    """P7. 실패하면 묶음도 올리지 않는다 (옛 캡처가 새 묶음과 함께 단톡방에 나가지 않게)."""
+    if bundle["summary"] is None:  # 반영한 거래내역이 없으면 월말 요약도 없다
+        ctx.console.say("월말 요약이 없어 캡처는 건너뛰었어요.")
+        return None
+    try:
+        png = ctx.capture(ctx.client.base_url, bundle,
+                          avatar_data_urls({mid: ctx.avatar_path(g, mid) for mid in sorted(avatars)}))
+    except CaptureError as e:
+        raise CommandError(f"{e}\n저장은 끝났어요. 원인을 고친 뒤 `sage.py upload {g}` 로 "
+                           "다시 올리세요.") from None
+    ctx.share_path(g).parent.mkdir(parents=True, exist_ok=True)
+    ctx.share_path(g).write_bytes(png)
+    return png
 
 
 def _member(ledger: dict, who: str) -> dict:
@@ -160,7 +185,7 @@ def latest_kakao_file(ctx: Context, g: str) -> Path:
 
 
 def apply(ctx: Context, g: str, kakao: Optional[Path] = None) -> bool:
-    """P1~P6, P8 (캡처 P7 은 5단계에서 연결). 반영해서 저장했으면 True."""
+    """P1~P8. 반영해서 저장했으면 True."""
     con = ctx.console
     ledger = _load(ctx, g)
     kakao = kakao or latest_kakao_file(ctx, g)
@@ -216,7 +241,7 @@ def apply(ctx: Context, g: str, kakao: Optional[Path] = None) -> bool:
     if not con.confirm("이대로 저장하고 웹에 올릴까요?"):
         con.say("취소했어요. 아무것도 바꾸지 않았습니다.")
         return False
-    _commit(ctx, g, new, f"{g} 장부에 {kakao.name} 반영")  # P6, P8
+    _commit(ctx, g, new, f"{g} 장부에 {kakao.name} 반영")  # P6~P8
     return True
 
 

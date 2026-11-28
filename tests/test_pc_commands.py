@@ -11,6 +11,7 @@ from factories import RULES, deposit, make_ledger, member, tx
 from SageLedger import pc_commands as cmd
 from SageLedger.ledger import load_ledger, save_ledger
 from SageLedger.pc_api import UploadError
+from SageLedger.pc_capture import CaptureError
 
 
 class FakeConsole:
@@ -36,9 +37,16 @@ class FakeConsole:
 
 
 class FakeClient:
-    def __init__(self, fail=False):
+    base_url = "https://ledger.example.com"
+
+    def __init__(self, fail=False, fail_capture=False):
         self.calls: list[tuple] = []
-        self.fail = fail
+        self.fail, self.fail_capture = fail, fail_capture
+
+    def put_capture(self, g, png):
+        if self.fail_capture:
+            raise UploadError("업로드 실패 500")
+        self.calls.append(("capture", g, png))
 
     def put_bundle(self, g, bundle):
         if self.fail:
@@ -66,9 +74,21 @@ def root(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def context(root, console, client=None, txs=TXS):
+class FakeCapture:
+    def __init__(self, fail=False):
+        self.calls: list[tuple] = []
+        self.fail = fail
+
+    def __call__(self, base_url, bundle, avatars):
+        if self.fail:
+            raise CaptureError("캡처 화면이 준비되지 않았습니다 (시간 초과).")
+        self.calls.append((base_url, bundle, avatars))
+        return b"PNG"
+
+
+def context(root, console, client=None, txs=TXS, capture=None):
     return cmd.Context(root=root, console=console, client=client, now=lambda: datetime(2026, 2, 1, 9),
-                       load_transactions=lambda path, pw: list(txs))
+                       load_transactions=lambda path, pw: list(txs), capture=capture or FakeCapture())
 
 
 def ledger_of(root):
@@ -216,9 +236,48 @@ def test_member_avatar_is_cropped_and_flagged(root, tmp_path):
 
 
 def test_no_upload_mode_skips_upload(root):
-    console = FakeConsole(confirms=[True])
-    assert cmd.apply(context(root, console, None), "test", FILE)
+    console, capture = FakeConsole(confirms=[True]), FakeCapture()
+    assert cmd.apply(context(root, console, None, capture=capture), "test", FILE)
     assert any("건너뛰었어요" in s for s in console.said)
+    assert capture.calls == []
+
+
+def test_apply_captures_then_uploads_capture_before_bundle(root):
+    from PIL import Image
+
+    (root / "data" / "test" / "avatars").mkdir()
+    Image.new("RGB", (8, 8)).save(root / "data" / "test" / "avatars" / "m02.png")
+    client, capture = FakeClient(), FakeCapture()
+    cmd.apply(context(root, FakeConsole(confirms=[True]), client, capture=capture), "test", FILE)
+    assert [c[0] for c in client.calls] == ["capture", "bundle"]  # 명세 2.3: 캡처 먼저
+    assert client.calls[0] == ("capture", "test", b"PNG")
+    base_url, bundle, avatars = capture.calls[0]
+    assert base_url == client.base_url and bundle == client.calls[1][2]  # 찍은 묶음 = 올린 묶음
+    assert list(avatars) == ["m02"] and avatars["m02"].startswith("data:image/png;base64,")
+    assert (root / "data" / "test" / "share" / "latest.png").read_bytes() == b"PNG"
+
+
+def test_capture_failure_uploads_nothing_but_keeps_saved_ledger(root):
+    client = FakeClient()
+    with pytest.raises(cmd.CommandError, match="sage.py upload test"):
+        cmd.apply(context(root, FakeConsole(confirms=[True]), client, capture=FakeCapture(fail=True)),
+                  "test", FILE)
+    assert client.calls == []
+    assert "m01" in ledger_of(root)["dues"]["deposits"]
+
+
+def test_capture_upload_failure_does_not_upload_bundle(root):
+    client = FakeClient(fail_capture=True)
+    with pytest.raises(cmd.CommandError):
+        cmd.apply(context(root, FakeConsole(confirms=[True]), client), "test", FILE)
+    assert client.calls == []
+
+
+def test_upload_without_summary_skips_capture(root):
+    client, capture, console = FakeClient(), FakeCapture(), FakeConsole()
+    cmd.upload(context(root, console, client, capture=capture), "test")  # 반영한 거래내역이 없음
+    assert capture.calls == [] and [c[0] for c in client.calls] == ["bundle"]
+    assert any("캡처는 건너뛰었어요" in s for s in console.said)
 
 
 def test_ledger_group_id_must_match_folder(root):
