@@ -194,6 +194,14 @@ def test_group_new_rejects_mismatched_password(root):
     assert not (root / "data" / "newg").exists()
 
 
+def test_group_password_minimum_is_six(root):
+    client = FakeClient()
+    with pytest.raises(cmd.CommandError, match="6자 이상"):
+        cmd.group_password(context(root, FakeConsole(secrets=["abcde"]), client), "test")
+    cmd.group_password(context(root, FakeConsole(secrets=["abcdef", "abcdef"]), client), "test")
+    assert client.calls == [("password", "test", "abcdef")]
+
+
 def test_member_avatar_is_cropped_and_flagged(root, tmp_path):
     from PIL import Image
 
