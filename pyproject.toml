@@ -13,6 +13,7 @@ dependencies = [
     "pywin32>=312",
     "jsonschema>=4.23",
     "pillow>=12.2.0,<13",
+    "playwright>=1.49",
 ]
 
 [tool.uv]
