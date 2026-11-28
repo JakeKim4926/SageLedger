@@ -6,7 +6,7 @@ import { type Blob, ledgerStore } from "../storage/ledgerStore";
 import { hashPassword, MAX_PASSWORD_LENGTH } from "./auth";
 import { type ShareState, shareState } from "./shareState";
 
-export const MIN_GROUP_PASSWORD_LENGTH = 8;
+export const MIN_GROUP_PASSWORD_LENGTH = 6; // 기존 장부 read 비밀번호를 그대로 쓴다 (명세 5장, 2026-11-28)
 
 export const groupData = {
   bundleText: (env: Env, id: string) => ledgerStore.bundleText(env.LEDGER, id),
