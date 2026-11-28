@@ -21,8 +21,8 @@ if (saltArg > -1 && !/^[0-9a-f]{32,}$/i.test(existingSalt)) {
 }
 
 const [adminPassword = "", tokenInput = ""] = readFileSync(0, "utf8").split(/\r?\n/);
-if (adminPassword.length < 12) {
-  console.error("관리자 비밀번호는 12자 이상이어야 합니다.");
+if (adminPassword.length < 6) { // 그룹 비밀번호 최소와 같다 (명세 2.5, 2026-11-28)
+  console.error("관리자 비밀번호는 6자 이상이어야 합니다.");
   process.exit(1);
 }
 

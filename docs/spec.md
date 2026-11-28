@@ -175,7 +175,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | 값 | 위치 |
 |---|---|
 | 그룹 보기용 비밀번호 | KV `auth:groups` (PBKDF2 해시만) |
-| 관리자 비밀번호 | Cloudflare Secret (해시만) |
+| 관리자 비밀번호 | Cloudflare Secret (해시만). 최소 6자로 그룹 비밀번호와 같다 (사용자 결정, 2026-11-28). 모든 그룹을 볼 수 있는 비밀번호라 짧은 만큼 위험이 크다는 점은 감수. 최소 길이는 그룹 쪽(`MIN_GROUP_PASSWORD_LENGTH`)과 같이 바꾼다. 어떤 그룹 비밀번호와도 달라야 한다 (같으면 그 그룹 회원이 관리자로 들어간다. `make-secrets.mjs` 는 KV 를 볼 수 없어 확인하지 못함) |
 | 세션 서명 키 | Cloudflare Secret |
 | 업로드 토큰 | PC `.env` 원문, Cloudflare Secret에는 해시만 |
 | 거래내역 파일 비밀번호 (그룹별) | PC `.env` |
