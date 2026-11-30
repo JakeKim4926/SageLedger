@@ -343,6 +343,9 @@ class FakeKakao:
     def send_text(self, hwnd, text):
         self.calls.append(("text", hwnd, text))
 
+    def close_room(self, hwnd):
+        self.calls.append(("close", hwnd))
+
 
 def share_state(state="ready", month="2026-11", prev=None, summary="11월 문구"):
     return {"name": "테스트 모임", "share": {"state": state, "month": month, "opens_at": "", "done_at": None,
@@ -380,7 +383,8 @@ def share_ctx(root, client, kakao, confirms=(True,)):
 def test_share_sends_image_then_text_then_marks_done(root):
     client, kakao = ShareClient(share_state()), FakeKakao()
     cmd.share(share_ctx(root, client, kakao), ["test"])
-    assert kakao.calls == [("ready",), ("open", "테스트방"), ("file", 7, b"PNG"), ("text", 7, "11월 문구")]
+    assert kakao.calls == [("ready",), ("open", "테스트방"), ("file", 7, b"PNG"), ("text", 7, "11월 문구"),
+                           ("close", 7)]
     assert ("get_capture", "test", None) in client.calls and ("done", "test", None) in client.calls
 
 
@@ -416,7 +420,7 @@ def test_share_resend_done_month_only_when_asked(root):
 def test_share_dry_run_only_opens_room(root):
     client, kakao = ShareClient(share_state()), FakeKakao()
     cmd.share(share_ctx(root, client, kakao, confirms=()), ["test"], dry_run=True)
-    assert kakao.calls == [("ready",), ("open", "테스트방")]
+    assert kakao.calls == [("ready",), ("open", "테스트방"), ("close", 7)]
     assert not [c for c in client.calls if c[0] == "done"]
 
 
