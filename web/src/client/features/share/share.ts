@@ -34,11 +34,6 @@ export function planRefetch(shares: ShareState[], nowMs: number, retries: number
   return at === null ? null : { delayMs: Math.min(at - nowMs + 1000, 2 ** 31 - 1), retry: false };
 }
 
-/** S9 캡처 미납 줄: "회원3 2개월, 회원12 4개월" (개수는 PC 가 판정한 달 목록의 길이, summary.unpaid 순서 그대로) */
-export function captureUnpaidText(unpaid: { name: string; months: string[] }[]): string {
-  return unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(", ");
-}
-
 /**
  * S8 이 보낼 직전 달 (spec 4.4). 주소의 ?month= 가 서버가 보낼 수 있다고 준 직전 달과 같을 때만, 아니면 null (보는 달 화면).
  * 문구·캡처·완료 요청이 모두 이 값 하나로 갈라진다.

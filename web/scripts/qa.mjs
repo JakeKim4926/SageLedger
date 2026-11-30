@@ -1984,7 +1984,7 @@ if (paths.includes("/capture")) {
         outside,
         clipped,
         tiles: [...main.querySelectorAll("dd")].map((d) => d.textContent.replace(/원$/, "").trim()),
-        unpaidLine: main.querySelector('[aria-label="미납 현황"]')?.textContent.trim() ?? "",
+        unpaidBox: main.querySelectorAll('[aria-label="미납 현황"]').length,
         unpaidCells: [...main.querySelectorAll("tbody td")].filter((td) => td.textContent.trim() === "미납").length,
         target: [...main.querySelectorAll("tr.sl-cap-target")].map((tr) => tr.querySelector("th")?.textContent.trim()),
         controls: main.querySelectorAll("a[href], button, input, select").length,
@@ -1997,8 +1997,7 @@ if (paths.includes("/capture")) {
     check(m.month === s.month, `${tag}: 정산 달 표시 ${m.month}, 묶음 ${s.month}`);
     const want = [`+${num(s.income)}`, `−${num(s.expense)}`, num(s.balance)];
     check(JSON.stringify(m.tiles) === JSON.stringify(want), `${tag}: 요약 ${m.tiles.join(" / ")}, 묶음 ${want.join(" / ")}`);
-    const line = s.unpaid.length ? `미납 ${s.unpaid.length}명 · ${s.unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(", ")}` : "미납 없음 — 모두 냈어요";
-    check(m.unpaidLine === line, `${tag}: 미납 줄 "${m.unpaidLine}", 묶음 "${line}"`);
+    check(m.unpaidBox === 0, `${tag}: 위쪽 미납 상자가 남아 있음 (미납은 표의 칸으로만, 2026-11-30)`);
     const year = s.month.slice(0, 4);
     const cells = s.unpaid.reduce((n, u) => n + u.months.filter((mo) => mo.startsWith(year)).length, 0);
     check(m.unpaidCells === cells, `${tag}: 미납 칸 ${m.unpaidCells}개, summary.unpaid 그해 달 ${cells}개`);
