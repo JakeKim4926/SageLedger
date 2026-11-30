@@ -80,14 +80,13 @@ def month_summary(ledger: dict, month: Optional[str] = None) -> Optional[dict]:
     names = {m["id"]: m["name"] for m in ledger["members"]}
     unpaid = [{"member_id": mid, "name": names[mid], "months": months}
               for mid, months in unpaid_months(ledger, month).items()]
-    unpaid_text = ", ".join(f"{u['name']} {len(u['months'])}개월" for u in unpaid) or "없음"
     m = int(month[5:])
+    # 문구에는 미납을 넣지 않는다 (미납은 캡처 이미지가 보여준다, 2026-11-30). unpaid 는 캡처용으로 남긴다
     text = (
         f"📢 {ledger['group']['name']} {m}월 장부 정리 완료됐어요!\n\n"
         f"💰 수입   {income:,}원\n"
         f"💸 지출   {expense:,}원\n"
-        f"🏦 잔액   {balance:,}원\n"
-        f"⚠️ 미납   {unpaid_text}\n\n"
+        f"🏦 잔액   {balance:,}원\n\n"
         f"{m}월 한 달도 고생 많으셨습니다 🙌"
     )
     return {"month": month, "income": income, "expense": expense, "balance": balance,
