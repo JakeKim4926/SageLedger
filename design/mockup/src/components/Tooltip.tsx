@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 interface Props {
   text: string
   /** 둘째 줄 (예: 미납 달 "9월, 10월") */
   detail?: string
-  children: ReactNode
+  /** 없으면 글자 없는 버튼 (겹쳐 놓는 누르는 영역, label 필수) */
+  children?: ReactNode
   className?: string
   /**
    * 있으면 누르기 = 고르기 (S3 회원 머리: 누르면 내 이름). 말풍선은 마우스 올림·키보드 포커스로만 열리고,
-   * 터치는 고르기만 해요 (한 번 누르기에 두 뜻을 겹치지 않게, 32번 시안)
+   * 터치는 고르기만 해요 (한 번 누르기에 두 뜻을 겹치지 않게, 32번 시안). 키보드(Enter·Space)로 누르면 e.detail 이 0
    */
-  onSelect?: () => void
-  /** onSelect 가 있을 때 지금 골라져 있는지 (aria-pressed) */
-  pressed?: boolean
+  onSelect?: (e: MouseEvent<HTMLButtonElement>) => void
+  /** 버튼 읽기 이름 (예: "회원3, 월 2만원, 내 이름"). 없으면 안의 글자를 읽어요 */
+  label?: string
 }
 
 /** 말풍선 모양 (목록 페이지에서 제자리에 그릴 때도 써요) */
@@ -35,7 +36,7 @@ export function TooltipBubble({ id, text, detail, style, className = '' }: { id?
  */
 let closeOpen: (() => void) | null = null
 
-export function Tooltip({ text, detail, children, className = '', onSelect, pressed }: Props) {
+export function Tooltip({ text, detail, children, className = '', onSelect, label }: Props) {
   const id = useId()
   const ref = useRef<HTMLButtonElement>(null)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
@@ -72,14 +73,14 @@ export function Tooltip({ text, detail, children, className = '', onSelect, pres
         ref={ref}
         type="button"
         aria-describedby={pos ? id : undefined}
-        aria-pressed={onSelect ? (pressed ?? false) : undefined}
+        aria-label={label}
         onPointerEnter={(e: PointerEvent) => e.pointerType === 'mouse' && show()}
         onPointerLeave={(e: PointerEvent) => e.pointerType === 'mouse' && hide()}
         onPointerDown={(e: PointerEvent) => (lastPointer.current = e.pointerType)}
         onFocus={(e: FocusEvent<HTMLButtonElement>) => e.currentTarget.matches(':focus-visible') && show()}
         onBlur={hide}
-        onClick={() => {
-          if (onSelect) onSelect()
+        onClick={(e) => {
+          if (onSelect) onSelect(e)
           // 마우스는 올림으로 이미 열려 있어요. 터치·펜·키보드(Enter)는 누를 때마다 열고 닫기 (고르기 버튼이면 열지 않아요)
           else if (lastPointer.current !== 'mouse') {
             if (pos) hide()

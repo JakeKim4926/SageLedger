@@ -18,6 +18,9 @@ type View = 'table' | 'members'
 /** 내 이름을 누르기로 바꾼 뒤 [되돌리기] 토스트 (32번 시안: 4초) */
 const UNDO_MS = 4000
 
+/** 내 이름을 누르는 곳(표 머리 줄·회원별 줄 목록, data-pick-area) 안인지 */
+const inPickArea = (t: EventTarget | null) => t instanceof Element && t.closest('[data-pick-area]') !== null
+
 /** S3 개인 입금 내역 (가장 중요한 화면) */
 export function S3Deposits({ data }: { data: MockData }) {
   const b = data.bundle
@@ -29,22 +32,45 @@ export function S3Deposits({ data }: { data: MockData }) {
   const [meId, setMe] = useMe(b.group.id)
   const [focusId] = useParam('member', '')
   const [focusMonth] = useParam('month', '')
-  const [undo, setUndo] = useState<{ name: string; prev: string | null; at: number } | null>(null)
+  // kbd: 키보드로 바꿈 (포커스가 누르는 곳에 있을 때만, 화면 읽기 프로그램이 포커스 없이 누른 건 아님)
+  const [undo, setUndo] = useState<{ name: string; prev: string | null; at: number; kbd: boolean } | null>(null)
+  // [되돌리기] 시간 멈춤 (35번 "구현 중 질문" ②): 토스트에 마우스·포커스가 있을 때, 키보드로 바꾼 뒤 포커스가 머리 줄에 있을 때
+  const [toastHeld, setToastHeld] = useState(false)
+  const [focusInArea, setFocusInArea] = useState(false)
+  const kbdHeld = (undo?.kbd ?? false) && focusInArea
   const year = years.includes(Number(yearParam)) ? Number(yearParam) : years[years.length - 1]
   const view: View = viewParam === 'members' ? 'members' : 'table'
 
+  // 멈춤이 풀리면 4초를 처음부터 다시 세요
   useEffect(() => {
-    if (!undo) return
+    if (!undo || toastHeld || kbdHeld) return
     const t = window.setTimeout(() => setUndo(null), UNDO_MS)
     return () => window.clearTimeout(t)
-  }, [undo])
+  }, [undo, toastHeld, kbdHeld])
+
+  // 키보드로 바꿨으면 포커스가 누르는 곳(data-pick-area: 표 머리 줄·회원별 줄)과 토스트를 모두 떠나 있을 때만 세요
+  const kbd = undo?.kbd ?? false
+  useEffect(() => {
+    if (!kbd) return
+    const onIn = (e: FocusEvent) => setFocusInArea(inPickArea(e.target))
+    const onOut = (e: FocusEvent) => e.relatedTarget === null && setFocusInArea(false)
+    document.addEventListener('focusin', onIn)
+    document.addEventListener('focusout', onOut)
+    return () => {
+      document.removeEventListener('focusin', onIn)
+      document.removeEventListener('focusout', onOut)
+    }
+  }, [kbd])
 
   /** 표의 머리·칸, 회원별 줄을 누름: 그 사람이 내 이름. 이미 내 이름이면 아무 일 없어요 (풀기는 선택기에서) */
-  const pick = (id: string) => {
+  const pick = (id: string, kbd: boolean) => {
     if (id === meId) return
     const m = b.members.find((x) => x.id === id)
     if (!m) return
-    setUndo({ name: m.name, prev: meId, at: Date.now() })
+    const inArea = kbd && inPickArea(document.activeElement)
+    setUndo({ name: m.name, prev: meId, at: Date.now(), kbd: inArea })
+    setToastHeld(false)
+    setFocusInArea(inArea)
     setMe(id)
   }
   const me = b.members.find((m) => m.id === meId) ?? null
@@ -109,22 +135,24 @@ export function S3Deposits({ data }: { data: MockData }) {
         ) : (
           <MemberRows data={data} year={year} meId={meId} onPick={pick} focusId={focusId || null} />
         )}
+        {/* 토스트는 DOM 에서 표 바로 뒤: 머리 버튼 몇 개만 지나면 [되돌리기]에 닿아요 (35번 ②). 화면에서는 아래에 고정 */}
+        {undo && (
+          <Toast
+            key={undo.at}
+            message={c.s3.meChanged(undo.name)}
+            onHold={setToastHeld}
+            action={{
+              label: c.s3.undo,
+              onClick: () => {
+                setMe(undo.prev)
+                setUndo(null)
+              },
+            }}
+          />
+        )}
 
         <Legend view={view} tiers={feeTiers(b)} />
       </div>
-      {undo && (
-        <Toast
-          key={undo.at}
-          message={c.s3.meChanged(undo.name)}
-          action={{
-            label: c.s3.undo,
-            onClick: () => {
-              setMe(undo.prev)
-              setUndo(null)
-            },
-          }}
-        />
-      )}
     </AppShell>
   )
 }

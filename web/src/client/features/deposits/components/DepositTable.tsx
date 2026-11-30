@@ -16,8 +16,8 @@ export interface DepositTableProps {
   /** 화면의 이번 달 (generated_at 의 달) */
   thisMonth: YearMonth;
   meId: string | null;
-  /** 회원 머리나 그 사람 칸을 누름 → 내 이름 (design/mockup S3 32번) */
-  onPick: (id: string) => void;
+  /** 회원 머리나 그 사람 칸을 누름 → 내 이름 (design/mockup S3 32번). kbd: 키보드(Enter·Space)로 누름 */
+  onPick: (id: string, kbd: boolean) => void;
   /** 통계(T5)에서 고른 달: 이번 달 행과 같은 골드 위아래 선 */
   focusMonth: YearMonth | null;
 }
@@ -82,7 +82,8 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, onPick, f
           ))}
           <col className="w-(--sl-col-total)" />
         </colgroup>
-        <thead>
+        {/* data-pick-area: 키보드로 내 이름을 바꾼 뒤 포커스가 여기(와 토스트)를 떠나야 [되돌리기] 시간이 흐른다 (35번 ②) */}
+        <thead data-pick-area>
           <tr>
             <th scope="col" className="sticky top-0 left-0 z-30 border-b border-b-ink bg-bg px-2 text-left align-bottom font-semibold lg:px-3">
               <span className="block pb-2">월</span>
@@ -99,20 +100,23 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, onPick, f
                   style={{ boxShadow: shadow(null, ci, false) }}
                   className={`sticky top-0 z-20 border-b border-b-ink px-1 pt-1 pb-1 align-bottom font-normal ${isMe ? `${meBorder} bg-gold-tint` : `bg-bg ${colLines}`}`}
                 >
-                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 누르면 내 이름, 마우스를 올리면 전체 이름과 지금 미납 여부 */}
+                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 누르면 내 이름, 마우스를 올리면 전체 이름과 지금 미납 여부.
+                      버튼은 글자 없이 머리 위에 겹친다: 읽기 이름(35번 ③ "회원3, 월 2만원, 내 이름")이 보이는 글자("나", "2만원")와
+                      달라도 되게 (보이는 글자를 버튼 안에 두면 읽기 이름이 그 글자를 담아야 한다, WCAG 2.5.3). 회원별 줄과 같은 방식 */}
                   <Tooltip
                     text={`${m.name} · ${unpaid.count ? `미납 ${unpaid.count}개월` : "미납 없음"}`}
                     detail={unpaid.months || undefined}
-                    onSelect={() => onPick(m.id)}
-                    pressed={isMe}
-                    className="flex min-h-(--sl-touch) w-full min-w-0 flex-col items-center gap-1 rounded-sm px-0.5 py-1"
-                  >
+                    onSelect={(e) => onPick(m.id, e.detail === 0)}
+                    label={`${m.name}, 월 ${fee !== null ? formatManwon(fee) : "–"}, ${isMe ? "내 이름" : "내 이름으로 정하기"}`}
+                    className="absolute inset-0 rounded-sm -outline-offset-2"
+                  />
+                  <span aria-hidden="true" className="flex min-h-(--sl-touch) w-full min-w-0 flex-col items-center gap-1 px-0.5 py-1">
                     <Avatar name={m.name} src={m.has_avatar ? avatarUrl(groupId, m.id) : undefined} size="var(--sl-avatar-head)" />
                     <span className={`block w-full truncate text-center ${isMe || hover.c === ci ? "font-bold" : "font-semibold"}`}>{m.name}</span>
                     <span className="text-caption text-fg-muted">
                       {isMe ? <span className="font-semibold text-gold">나</span> : fee !== null ? formatManwon(fee) : "–"}
                     </span>
-                  </Tooltip>
+                  </span>
                 </th>
               );
             })}
@@ -155,12 +159,12 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, onPick, f
                       style={{ boxShadow: shadow(r, ci, marked) }}
                       className={`h-(--sl-row-h) border-b border-b-line p-0 text-center ${cellTone(cell, isMe)} ${isMe ? meBorder : colLines}`}
                     >
-                      {/* 칸도 누르면 그 사람이 내 이름. 키보드는 머리 버튼으로 (칸마다 Tab 이 멈추지 않게) */}
+                      {/* 칸도 누르면 그 사람이 내 이름. 키보드는 머리 버튼으로 (칸마다 Tab 이 멈추지 않게, 35번 ④) */}
                       <button
                         type="button"
                         tabIndex={-1}
-                        aria-label={cellLabel(member, mo, cell)}
-                        onClick={() => onPick(member.id)}
+                        aria-label={`${cellLabel(member, mo, cell)}${isMe ? "" : ", 누르면 내 이름으로"}`}
+                        onClick={(e) => onPick(member.id, e.detail === 0)}
                         className="flex h-(--sl-row-h) w-full items-center justify-center px-1"
                       >
                         <DepositCell cell={cell} />

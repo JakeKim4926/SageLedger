@@ -38,7 +38,7 @@ npm run icons      # 파비콘·홈 화면 아이콘을 public/ 에 다시 만�
 | `?screen=components` | 컴포넌트 — 8장 공통 컴포넌트 × 모든 상태 (마우스 올림·누름·포커스는 `data-force` 로 재현) |
 | `?dir=a&screen=deposits` | S3 개인 입금 내역 (표 보기) |
 | `?dir=a&screen=deposits&view=members` | S3 회원별 보기 |
-| `?dir=a&screen=deposits&me=m01` | S3 내 이름 강조 (`me=none` 이면 선택 없음). 표의 회원 머리·칸, 회원별 보기의 줄을 누르면 그 회원이 내 이름 + [되돌리기] 토스트. 마우스를 올리면 지금 미납 여부 말풍선, 폰은 선택기 밑 미납 한 줄 |
+| `?dir=a&screen=deposits&me=m01` | S3 내 이름 강조 (`me=none` 이면 선택 없음). 표의 회원 머리·칸, 회원별 보기의 줄을 누르면 그 회원이 내 이름 + [되돌리기] 토스트 (마우스·포커스가 있으면 멈춤, 키보드로 바꾸면 머리 줄을 떠날 때부터 4초, 엑셀 토스트와는 한 번에 하나). 마우스를 올리면 지금 미납 여부 말풍선, 폰은 선택기 밑 미납 한 줄 |
 | `?dir=a&screen=deposits&year=2025` | 연도 선택 |
 | `?screen=login` | S1 비밀번호 입력. 시안 비밀번호 `fit-demo` → 홈, 그 밖은 틀림. `&state=wrong\|blocked\|checking` 으로 상태를 바로 봐요 |
 | `?dir=a&screen=home` | S2 홈 |

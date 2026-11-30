@@ -32,7 +32,7 @@ export interface MemberRowsProps {
   thisMonth: YearMonth;
   meId: string | null;
   /** 줄 전체를 누름 → 내 이름 (표 보기와 같다) */
-  onPick: (id: string) => void;
+  onPick: (id: string, kbd: boolean) => void;
   /** 통계(T6)에서 고른 회원: 그 줄을 화면 가운데로 (내 이름 선택은 바꾸지 않음) */
   focusId: string | null;
 }
@@ -66,7 +66,7 @@ export function MemberRows({ groupId, bundle, year, thisMonth, meId, onPick, foc
           </span>
         ))}
       </div>
-      <ul className="flex flex-col">
+      <ul data-pick-area className="flex flex-col">
         {g.members.map((m, ci) => {
           const isMe = m.id === meId;
           const fee = feeAt(m, feeMonth);
@@ -83,9 +83,8 @@ export function MemberRows({ groupId, bundle, year, thisMonth, meId, onPick, foc
               {/* 줄 전체가 누르는 영역: 내 이름으로 정하기 (다시 눌러도 풀리지 않는다 — 지우기는 선택기에서) */}
               <button
                 type="button"
-                aria-pressed={isMe}
-                aria-label={`${m.name}, ${feeText}, 내 이름으로 정하기`}
-                onClick={() => onPick(m.id)}
+                aria-label={`${m.name}, ${feeText}, ${isMe ? "내 이름" : "내 이름으로 정하기"}`}
+                onClick={(e) => onPick(m.id, e.detail === 0)}
                 className="absolute inset-0 rounded-sm -outline-offset-2"
               />
               <div className="flex min-w-0 items-center gap-3 lg:w-64 lg:shrink-0">

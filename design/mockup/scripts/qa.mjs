@@ -23,6 +23,7 @@
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요 (투명한 겹친 선택창은 보이는 겉 영역의 테두리로)
  *  13) 4단계 요청 상태: S3 누르면 내 이름(터치는 고르기만·말풍선 없음, 칸도 누름, [되돌리기] 토스트, 폰 미납 한 줄 = 지금까지 전체 unpaid),
+ *      S3 구현 중 질문(35번): 머리·칸 읽기 이름, 토스트 한 번에 하나(엑셀 ↔ 되돌리기), 표 바로 뒤 DOM, 키보드·마우스 멈춤 → 벗어나면 4초,
  *      S3 말풍선(마우스 올림 = 지금 미납 여부, 클릭해도 그대로, Esc), 입금일 없는 칸 읽기 문구, 회원별 보기 빨간 칸 = 그해 unpaid·기호 시점 수 = 묶음 timing, 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림(aria-disabled, 포커스 유지)·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
  *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구, S4 날짜 없는 줄(전체 맨 아래 묶음·한 달 안내)·구분 없는 줄(−, 기타 합계에 포함), S5 지출 분류 → 그해/전체 보기,
  *      S5 차트 그림은 Tab 정지점 없음·화면 읽기 숨김, 펼친 표 영역은 포커스 받음(axe),
@@ -530,7 +531,9 @@ async function run(engineName, browser, mobileDevice) {
       await rp.close()
     }
     // S3 누르면 내 이름 (캔버스 32·34번): 터치는 고르기만(말풍선 없음) → 토스트 [되돌리기], 칸을 눌러도 그 사람, 폰은 선택기 밑 미납 한 줄
+    // 내 이름인지는 버튼 읽기 이름 끝 ", 내 이름"으로 봐요 (35번 ③: 켜고 끄는 버튼이 아니에요)
     {
+      const isMe = async (loc) => ((await loc.getAttribute('aria-label')) ?? '').endsWith(', 내 이름')
       const tctx = await browser.newContext({ ...(mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) })
       const tp = await tctx.newPage()
       await tp.goto(`${BASE}?screen=deposits&me=none`)
@@ -539,19 +542,23 @@ async function run(engineName, browser, mobileDevice) {
       await head.tap()
       await tp.waitForTimeout(300)
       const tips = await tp.getByRole('tooltip').count()
-      const pressed = await head.getAttribute('aria-pressed')
+      const pressed = await isMe(head)
       const toast = await tp.getByRole('status').filter({ hasText: '내 이름을 회원1로 바꿨어요' }).count()
       const line = (await tp.locator('main p').filter({ hasText: '회원1 · ' }).first().innerText().catch(() => '')).trim()
-      check(tips === 0 && pressed === 'true' && toast === 1 && line === '회원1 · 미납 없음', `[${engineName}] S3 터치 머리: 말풍선 ${tips}, 눌림 ${pressed}, 토스트 ${toast}, 미납 줄 "${line}"`)
+      check(tips === 0 && pressed && toast === 1 && line === '회원1 · 미납 없음', `[${engineName}] S3 터치 머리: 말풍선 ${tips}, 내 이름 ${pressed}, 토스트 ${toast}, 미납 줄 "${line}"`)
       await tp.getByRole('button', { name: '되돌리기' }).tap()
       await tp.waitForTimeout(200)
-      const undone = await head.getAttribute('aria-pressed')
+      const undone = !(await isMe(head))
       // 칸(Tab 이 멈추지 않는 버튼)을 눌러도 그 사람이 내 이름. 미납 한 줄은 지금까지 전체 미납
       await tp.locator('tbody button[aria-label^="회원3 9월"]').tap()
       await tp.waitForTimeout(200)
-      const head3 = await tp.locator('thead button').nth(2).getAttribute('aria-pressed')
+      const head3 = await isMe(tp.locator('thead button').nth(2))
       const line3 = (await tp.locator('main p').filter({ hasText: '회원3 · ' }).first().innerText().catch(() => '')).trim()
-      check(undone === 'false' && head3 === 'true' && line3 === '회원3 · 미납 2개월 · 9월, 10월', `[${engineName}] S3 되돌리기 ${undone}, 칸 누름 → 회원3 ${head3}, 미납 줄 "${line3}"`)
+      check(undone && head3 && line3 === '회원3 · 미납 2개월 · 9월, 10월', `[${engineName}] S3 되돌리기 ${undone}, 칸 누름 → 회원3 ${head3}, 미납 줄 "${line3}"`)
+      // 표 칸 읽기 (35번 ④): 남의 칸 끝에만 "누르면 내 이름으로"
+      const mySay = await tp.locator('tbody button[aria-label^="회원3 9월"]').getAttribute('aria-label')
+      const otherSay = await tp.locator('tbody button[aria-label^="회원4 9월"]').getAttribute('aria-label')
+      check(!mySay.includes('누르면') && otherSay.endsWith(', 누르면 내 이름으로'), `[${engineName}] S3 칸 읽기: 내 칸 "${mySay}", 남의 칸 "${otherSay}"`)
       await tctx.close()
       // 마우스: 올리면 말풍선(지금 미납 여부), 누르면 내 이름 (말풍선은 그대로), Esc 로 닫힘
       const mp = await open(browser, 'screen=deposits&me=none', { width: 1440, height: 900 })
@@ -561,14 +568,52 @@ async function run(engineName, browser, mobileDevice) {
       await mp.locator('thead button').nth(2).click()
       await mp.waitForTimeout(150)
       const afterClick = await mp.getByRole('tooltip').count()
-      const mePressed = await mp.locator('thead button').nth(2).getAttribute('aria-pressed')
+      const mePressed = await isMe(mp.locator('thead button').nth(2))
+      const headSay = await mp.locator('thead button').nth(3).getAttribute('aria-label')
       await mp.keyboard.press('Escape')
       await mp.waitForTimeout(150)
       const afterEsc = await mp.getByRole('tooltip').count()
       const noLine = await mp.locator('main p').filter({ hasText: '회원3 · ' }).count()
       check(
-        tip === '회원3 · 미납 2개월\n9월, 10월' && afterClick === 1 && mePressed === 'true' && afterEsc === 0 && noLine === 0,
-        `[${engineName}] S3 마우스: 말풍선 "${tip}", 클릭 뒤 ${afterClick}·눌림 ${mePressed}, Esc 뒤 ${afterEsc}, PC 미납 줄 ${noLine}`,
+        tip === '회원3 · 미납 2개월\n9월, 10월' && afterClick === 1 && mePressed && headSay === '회원4, 월 2만원, 내 이름으로 정하기' && afterEsc === 0 && noLine === 0,
+        `[${engineName}] S3 마우스: 말풍선 "${tip}", 클릭 뒤 ${afterClick}·내 이름 ${mePressed}, 남의 머리 "${headSay}", Esc 뒤 ${afterEsc}, PC 미납 줄 ${noLine}`,
+      )
+      // 35번 ①: 토스트는 한 번에 하나 (엑셀 토스트가 [되돌리기]를 대신하고, 다시 바꾸면 그 반대)
+      const undoToast = mp.getByRole('status').filter({ hasText: '바꿨어요' })
+      const excelToast = mp.getByRole('status').filter({ hasText: '엑셀 파일을 받았어요' })
+      await mp.getByRole('button', { name: /엑셀/ }).first().click()
+      await excelToast.waitFor({ timeout: 3000 }).catch(() => {})
+      const undoAfterExcel = await undoToast.count()
+      // 35번 ②: 키보드(Enter)로 바꾸면 포커스가 머리 줄에 있는 동안, 마우스·포커스가 토스트에 있는 동안 시간이 멈추고, 벗어나면 4초
+      await mp.locator('thead button').nth(4).focus()
+      await mp.keyboard.press('Enter')
+      await mp.waitForTimeout(150)
+      const excelAfterUndo = await excelToast.count()
+      // 토스트는 DOM 에서 표 바로 뒤 (범례보다 앞)
+      const afterTable = await mp.evaluate(() => {
+        const table = document.querySelector('[role="region"][aria-label$="개인 입금 내역"]')
+        const toast = [...document.querySelectorAll('[role="status"]')].find((x) => x.textContent.includes('바꿨어요'))
+        const legend = document.querySelector('main [aria-label="범례"]')
+        const follows = (a, b) => (a.compareDocumentPosition(b) & a.DOCUMENT_POSITION_FOLLOWING) > 0
+        return !!table && !!toast && !!legend && follows(table, toast) && follows(toast, legend)
+      })
+      await mp.waitForTimeout(4500)
+      const kbdHeld = await undoToast.count()
+      // 토스트로 갔다가 머리 줄로 돌아와도(Shift+Tab) 계속 멈춤: 머리 줄·토스트를 모두 떠나야 세요
+      await mp.getByRole('button', { name: '되돌리기' }).focus()
+      await mp.locator('thead button').first().focus()
+      await mp.waitForTimeout(4500)
+      const backHeld = await undoToast.count()
+      await undoToast.hover()
+      await mp.locator('button[aria-haspopup]').first().focus()
+      await mp.waitForTimeout(4500)
+      const hoverHeld = await undoToast.count()
+      await mp.mouse.move(0, 0)
+      await mp.waitForTimeout(4400)
+      const gone = await undoToast.count()
+      check(
+        undoAfterExcel === 0 && excelAfterUndo === 0 && afterTable && kbdHeld === 1 && backHeld === 1 && hoverHeld === 1 && gone === 0,
+        `[${engineName}] S3 토스트: 엑셀 뒤 되돌리기 ${undoAfterExcel}, 되돌리기 뒤 엑셀 ${excelAfterUndo}, 표 바로 뒤 ${afterTable}, 키보드 멈춤 ${kbdHeld}, 머리 줄로 돌아옴 ${backHeld}, 마우스 멈춤 ${hoverHeld}, 벗어나고 4초 뒤 ${gone}`,
       )
       await mp.close()
     }
@@ -576,7 +621,7 @@ async function run(engineName, browser, mobileDevice) {
     {
       const sp2 = await open(browser, 'screen=deposits&year=2025&me=none&fixture=stress', { width: 390, height: 844 })
       const label = await sp2.locator('[aria-label^="회원6 3월"]').first().getAttribute('aria-label')
-      check(label === '회원6 3월 125,000원 입금', `[${engineName}] 입금일 없는 칸 읽기 문구: "${label}"`)
+      check(label === '회원6 3월 125,000원 입금, 누르면 내 이름으로',`[${engineName}] 입금일 없는 칸 읽기 문구: "${label}"`)
       await sp2.close()
       for (const fx of ['base', 'stress', 'example']) {
         const b = bundles[fx]

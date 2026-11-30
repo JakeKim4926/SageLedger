@@ -52,6 +52,10 @@ export interface Copy {
     timing: { on_time: string; early: string; late: string; unknown: string }
     legend: { fee: string; timing: string; other: string; unknown: string; unpaid: string; waiting: string; future: string; meTap: string }
     pickAsMe: string
+    /** 머리·줄 버튼 읽기: 내 이름인 사람 끝말 */
+    isMe: string
+    /** 표 칸 버튼 읽기 끝말 (내 이름이 아닌 사람 칸) */
+    cellPick: string
     meChanged: (name: string) => string
     undo: string
     unpaidNone: string
@@ -277,6 +281,8 @@ const a: Copy = {
       meTap: '내 이름 · 머리나 칸을 누르면 바뀌어요',
     },
     pickAsMe: '내 이름으로 정하기',
+    isMe: '내 이름',
+    cellPick: '누르면 내 이름으로',
     meChanged: (name) => `내 이름을 ${name}${ro(name)} 바꿨어요`,
     undo: '되돌리기',
     unpaidNone: '미납 없음',

@@ -60,7 +60,7 @@ export function MemberRows({
   data: MockData
   year: number
   meId: string | null
-  onPick: (id: string) => void
+  onPick: (id: string, kbd: boolean) => void
   focusId?: string | null
 }) {
   const c = useCopy()
@@ -91,7 +91,7 @@ export function MemberRows({
           </span>
         ))}
       </div>
-      <ul className="flex flex-col">
+      <ul data-pick-area className="flex flex-col">
         {g.members.map((m, ci) => {
           const isMe = m.id === meId
           const fee = feeAt(m, feeMonth)
@@ -108,9 +108,8 @@ export function MemberRows({
               {/* 줄 전체가 누르는 영역: 내 이름으로 정하기 (다시 눌러도 풀리지 않아요 — 지우기는 선택기에서) */}
               <button
                 type="button"
-                aria-pressed={isMe}
-                aria-label={`${m.name}, ${feeText}, ${c.s3.pickAsMe}`}
-                onClick={() => onPick(m.id)}
+                aria-label={`${m.name}, ${feeText}, ${isMe ? c.s3.isMe : c.s3.pickAsMe}`}
+                onClick={(e) => onPick(m.id, e.detail === 0)}
                 className="absolute inset-0 rounded-sm -outline-offset-2"
               />
               <div className="flex min-w-0 items-center gap-3 lg:w-64 lg:shrink-0">
