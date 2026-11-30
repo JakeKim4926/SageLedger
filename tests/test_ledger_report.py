@@ -125,3 +125,10 @@ def test_save_keeps_snapshot_and_restore(tmp_path, ledger):
     assert snap.exists() and load_ledger(path)["reviews"]
     restore_latest_snapshot(path)
     assert load_ledger(path)["reviews"] == [] and not snap.exists()
+
+
+def test_month_summary_adds_site_link_without_password(ledger):
+    s = month_summary(ledger, site_url="https://ledger.example.com")
+    assert s["text"].endswith("🏦 잔액   60,100원\n\n자세한 장부는 아래 주소에서 볼 수 있어요.\n"
+                              "🔗 https://ledger.example.com\n\n3월 한 달도 고생 많으셨습니다 🙌")
+    assert "비밀번호" not in s["text"]
