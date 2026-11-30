@@ -4,6 +4,9 @@
   uv run python sage.py undo fit                       마지막 저장(반영·회원 변경) 되돌리기 (확인 후)
   uv run python sage.py upload fit                     지금 장부를 웹에 다시 올리기
   uv run python sage.py upload fit --summary-month 2026-10   엑셀에서 옮긴 장부의 지난달 정산 요약도 올리기
+  uv run python sage.py share --all                    정산 캡처·문구를 PC 카톡 단톡방으로 보내고 완료 표시
+  uv run python sage.py share fit --month 2026-10      직전 달(또는 이미 보낸 달) 다시 보내기
+  uv run python sage.py share --all --dry-run          단톡방 열기까지만 (보내지 않음)
   uv run python sage.py group new fit --name "F. I. T" --start 2026-12 --opening 0
       --tier 취직=20000 --tier 미취직=10000            새 그룹 (비밀번호를 묻고 등록)
   uv run python sage.py group import fit input/fit/장부.xlsx   기존 엑셀 장부 → JSON (이전 때 한 번)
@@ -84,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
     u = sub.add_parser("upload", help="지금 장부를 웹에 다시 올리기")
     u.add_argument("group")
     u.add_argument("--summary-month", help="반영 기록이 없는 장부의 정산 요약 달 YYYY-MM (엑셀 이전 장부)")
+    s = sub.add_parser("share", help="정산 캡처·문구를 PC 카톡 단톡방으로 보내기")
+    s.add_argument("groups", nargs="*", help="그룹 ID (여러 개 가능)")
+    s.add_argument("--all", action="store_true", help="장부가 있는 모든 그룹")
+    s.add_argument("--month", help="보낼 달 YYYY-MM (직전 달, 또는 이미 보낸 달 다시 보내기)")
+    s.add_argument("--dry-run", action="store_true", help="단톡방 열기까지만 (보내지 않음)")
 
     g = sub.add_parser("group", help="그룹 관리").add_subparsers(dest="action", required=True)
     n = g.add_parser("new", help="새 그룹")
@@ -144,6 +152,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             cmd.undo(ctx, args.group)
         elif c == "upload":
             cmd.upload(ctx, args.group, args.summary_month)
+        elif c == "share":
+            if args.all and args.groups:
+                raise cmd.CommandError("--all 과 그룹 이름은 같이 쓸 수 없어요.")
+            groups = cmd.all_groups(ctx) if args.all else args.groups
+            if not groups:
+                raise cmd.CommandError("보낼 그룹을 적거나 --all 을 붙여 주세요.")
+            cmd.share(ctx, groups, args.month, args.dry_run)
         elif c == "group":
             {"new": lambda: cmd.group_new(ctx, args.group, args.name, parse_tiers(args.tier), args.start,
                                           args.opening, args.kakao_pw_env),

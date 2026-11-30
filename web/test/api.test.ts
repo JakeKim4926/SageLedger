@@ -369,3 +369,56 @@ describe("직전 달 경계 (reviewer 지적)", () => {
     expect(s.prev).toMatchObject({ month: "2026-10", done_at: done.prev?.done_at });
   });
 });
+
+describe("PC 카톡 자동 전송용 공유 주소 (업로드 토큰)", () => {
+  it("토큰 없이는 401, 토큰이면 관리자 공유 화면과 같은 규칙", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T09:00:00+09:00")); // 예시 묶음: 10월 전송 가능
+    await setup();
+    await call("/api/pc/groups/test/capture", {
+      method: "PUT", headers: { ...PC, "Content-Type": "image/png" }, body: new Uint8Array([7]),
+    });
+    await call("/api/pc/groups/test", { method: "PUT", headers: PC, body: JSON.stringify(example) }); // 캡처 → 묶음 (spec 2.3)
+    expect((await call("/api/pc/groups/test/share")).status).toBe(401);
+    expect((await call("/api/pc/groups/test/share/done", { method: "POST" })).status).toBe(401);
+    const { cookie } = await login(TEST.adminPassword);
+    expect((await call("/api/pc/groups/test/share", { cookie })).status).toBe(401); // 관리자 쿠키로는 안 열림
+
+    const s = await (await call("/api/pc/groups/test/share", { headers: PC })).json<{ share: { state: string; month: string }; summary: string }>();
+    expect([s.share.state, s.share.month]).toEqual(["ready", "2026-10"]);
+    expect(s.summary).toContain("10월 장부 정리 완료");
+    const cap = await call("/api/pc/groups/test/share/capture", { headers: PC });
+    expect([cap.status, [...new Uint8Array(await cap.arrayBuffer())]]).toEqual([200, [7]]);
+    const done = await (await call("/api/pc/groups/test/share/done", { method: "POST", headers: PC })).json<{ share: { state: string } }>();
+    expect(done.share.state).toBe("done");
+  });
+
+  it("말일 전 잠김이면 PC 도 문구·캡처를 받지 못하고 완료 표시도 거부", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-20T12:00:00+09:00"));
+    await setup();
+    const s = await (await call("/api/pc/groups/test/share", { headers: PC })).json<{ share: { state: string }; summary: unknown }>();
+    expect([s.share.state, s.summary]).toEqual(["locked", null]);
+    expect((await call("/api/pc/groups/test/share/capture", { headers: PC })).status).toBe(404);
+    expect((await call("/api/pc/groups/test/share/done", { method: "POST", headers: PC })).status).toBe(409);
+  });
+});
+
+describe("PC 공유 주소: 직전 달과 잘못된 그룹 ID", () => {
+  it("11/30: ?month=<직전 달> 로 10월 캡처를 받고 완료 표시, 형식이 틀린 그룹 ID 는 400", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00+09:00"));
+    await setup();
+    await call("/api/pc/groups/test/capture", {
+      method: "PUT", headers: { ...PC, "Content-Type": "image/png" }, body: new Uint8Array([10]),
+    });
+    await call("/api/pc/groups/test", { method: "PUT", headers: PC, body: JSON.stringify(example) });
+    const s = await (await call("/api/pc/groups/test/share", { headers: PC })).json<{ share: { state: string }; prev: { month: string } | null }>();
+    expect([s.share.state, s.prev?.month]).toEqual(["needs_import", "2026-10"]);
+    const cap = await call("/api/pc/groups/test/share/capture?month=2026-10", { headers: PC });
+    expect([cap.status, [...new Uint8Array(await cap.arrayBuffer())]]).toEqual([200, [10]]);
+    const done = await (await call("/api/pc/groups/test/share/done?month=2026-10", { method: "POST", headers: PC })).json<{ prev: { done_at: string | null } }>();
+    expect(done.prev.done_at).not.toBeNull();
+    expect((await call("/api/pc/groups/a:b/share", { headers: PC })).status).toBe(400);
+  });
+});

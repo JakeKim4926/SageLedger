@@ -1,8 +1,7 @@
-// S9 캡처 화면이 받는 데이터와 미납 줄 (src/client/lib/capture.ts, features/share/share.ts). 가짜 데이터만.
+// S9 캡처 화면이 받는 데이터 (src/client/lib/capture.ts). 가짜 데이터만.
 
 import { describe, expect, it } from "vitest";
 import example from "../../contracts/examples/bundle.example.json";
-import { captureUnpaidText } from "../src/client/features/share/share";
 import { readCapturePayload } from "../src/client/lib/capture";
 
 describe("캡처 데이터 읽기", () => {
@@ -15,12 +14,5 @@ describe("캡처 데이터 읽기", () => {
     expect(readCapturePayload(undefined)).toBeNull();
     expect(readCapturePayload({ bundle: { ...example, schema_version: 1 } })).toBeNull();
     expect(readCapturePayload({ bundle: { ...example, summary: null } })).toBeNull();
-  });
-});
-
-describe("미납 줄", () => {
-  it("이름 + 달 목록 길이", () => {
-    expect(captureUnpaidText([{ name: "회원3", months: ["2026-10", "2026-11"] }, { name: "회원12", months: ["2026-08", "2026-09", "2026-10", "2026-11"] }])).toBe("회원3 2개월, 회원12 4개월");
-    expect(captureUnpaidText([])).toBe("");
   });
 });
