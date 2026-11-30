@@ -10,6 +10,18 @@ export const monthName = (ym: string) => `${Number(ym.slice(5, 7))}월`
 export const yearMonth = (ym: string) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월`
 export const manwon = (n: number) => `${n / 10000}만원`
 export const manShort = (n: number) => `${n / 10000}만`
+/** 조사 "으로/로": 받침이 없거나 ㄹ 받침이면 "로" ("회원2로", "회원3으로"). 숫자는 읽는 소리로, 모르는 글자는 "(으)로" */
+export const ro = (word: string) => {
+  const ch = word.trim().at(-1) ?? ''
+  const code = ch.charCodeAt(0) - 0xac00
+  if (code >= 0 && code < 11172) {
+    const jong = code % 28
+    return jong === 0 || jong === 8 ? '로' : '으로'
+  }
+  // 0 영, 1 일, 2 이, 3 삼, 4 사, 5 오, 6 육, 7 칠, 8 팔, 9 구
+  if (/\d/.test(ch)) return '1245789'.includes(ch) ? '로' : '으로'
+  return '(으)로'
+}
 export const ymOf = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
 /** 차트 축: 0 / 50만 / 120만 / 2.5만 (만 원 단위로 짧게) */
 export const manTick = (n: number) => {

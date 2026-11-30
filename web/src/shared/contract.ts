@@ -1,7 +1,7 @@
 // 웹 업로드 묶음 타입. 기준: contracts/bundle.schema.json (바꿀 때는 contract-change 스킬).
 // test/contract.test.ts 가 contracts/examples/bundle.example.json 을 이 타입에 대입해 tsc 로 대조한다.
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type YearMonth = string; // "YYYY-MM"
 
@@ -12,7 +12,8 @@ export interface Bundle {
   members: BundleMember[];
   dues: {
     months: { first: YearMonth; last: YearMonth };
-    deposits: Record<string, Record<YearMonth, { date: string | null; amount: number | null }>>;
+    /** timing: 납부 시점 (PC 판정) "on_time"(정상)·"early"(선납)·"late"(지연), 입금일이 없으면 null */
+    deposits: Record<string, Record<YearMonth, { date: string | null; amount: number | null; timing: string | null }>>;
   };
   cashbook: CashbookRow[];
   unpaid: { member_id: string; name: string; months: YearMonth[] }[];

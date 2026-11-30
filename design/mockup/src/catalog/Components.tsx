@@ -18,6 +18,7 @@ import { TextField } from '../components/TextField'
 import { TooltipBubble } from '../components/Tooltip'
 import { fixtures } from '../fixtures'
 import { useIsDesktop } from '../lib/direction'
+import { feeTiers } from '../lib/ledger'
 import { DepositTable } from '../screens/S3Deposits/DepositTable'
 import { CatalogLayout, Group, Specimen } from './CatalogLayout'
 
@@ -222,8 +223,8 @@ export function Components() {
             </div>
           </Specimen>
         </Row>
-        <Specimen label="툴팁" note="PC는 마우스 올림·포커스, 폰은 눌러서 열기. 긴 이름 전체와 회비 이력">
-          <TooltipBubble text="회원일곱번째긴이름 · 월 2만원" className="inline-block w-fit" />
+        <Specimen label="툴팁" note="PC는 마우스 올림·포커스. S3 회원 머리는 누르면 내 이름이라 폰에서는 말풍선 없이 고르기만. 긴 이름 전체와 지금 미납 여부">
+          <TooltipBubble text="회원일곱번째긴이름 · 미납 2개월" detail="9월, 10월" className="w-fit" />
         </Specimen>
       </Group>
 
@@ -342,10 +343,10 @@ export function Components() {
         </div>
       </Group>
 
-      <Group id="table" title="고정 머리 표 · 범례" note="모바일은 월 열·회원 머리 고정, 표 영역 안에서만 스크롤. 머리 전체가 누르는 영역(전체 이름·회비 이력).">
-        <DepositTable data={data} year={2026} meId="m01" />
+      <Group id="table" title="고정 머리 표 · 범례" note="모바일은 월 열·회원 머리 고정, 표 영역 안에서만 스크롤. 머리나 칸을 누르면 내 이름, 머리에 마우스를 올리면 전체 이름·지금 미납 여부.">
+        <DepositTable data={data} year={2026} meId="m01" onPick={() => {}} />
         <Legend view="table" />
-        <Legend view="members" />
+        <Legend view="members" tiers={feeTiers(data.bundle)} />
       </Group>
 
       <Group id="chart" title="차트 카드 (S5)" note="제목 + 한 줄 설명 + 차트 + (이동 링크 · 표로 보기). 직접 라벨 우선. Recharts 로 그린 실제 차트 9개는 통계 화면(?screen=stats)에 있어요.">

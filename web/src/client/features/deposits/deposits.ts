@@ -8,11 +8,19 @@ import { monthName, shortDate, yearMonthLabel } from "../../../shared/time";
 import type { SheetCell, SheetData } from "../../lib/excel";
 
 export type CellKind = "paid" | "paid-diff" | "unpaid" | "na" | "waiting" | "future";
+/** 납부 시점 (PC 판정, 묶음 규격 3). null = 입금일이 없는 예전 기록, 또는 timing 이 없는 규격 2 묶음 (시점 모름) */
+export type Timing = "on_time" | "early" | "late" | null;
 
 export interface Cell {
   kind: CellKind;
   date: string | null;
   amount: number;
+  timing: Timing;
+}
+
+/** 묶음의 timing 을 정해진 값으로만 읽는다. 없거나(규격 2 묶음) 모르는 값이면 시점 모름 */
+export function timingOf(raw: unknown): Timing {
+  return raw === "on_time" || raw === "early" || raw === "late" ? raw : null;
 }
 
 export interface CellRule {
@@ -31,13 +39,6 @@ export function feeAt(m: BundleMember, month: YearMonth): number | null {
   let fee: number | null = null;
   for (const d of m.dues) if (d.from <= month) fee = d.amount;
   return fee;
-}
-
-/** 회비가 바뀐 적이 있으면 "2만원 → 2026년 7월부터 1만원" */
-export function feeHistory(m: BundleMember): string {
-  return m.dues
-    .map((d, i) => (i === 0 ? formatManwon(d.amount) : `${d.from.slice(0, 4)}년 ${Number(d.from.slice(5))}월부터 ${formatManwon(d.amount)}`))
-    .join(" → ");
 }
 
 /** 머리에 보이는 월회비의 기준 달: 이번 달, 지난 연도면 그해 12월 */
@@ -70,17 +71,101 @@ export function membersOfYear(b: Bundle, year: number): BundleMember[] {
 
 /** 칸 하나의 모양 */
 export function cellOf(b: Bundle, m: BundleMember, month: YearMonth, rule: CellRule): Cell {
-  if (!isMember(m, month)) return { kind: "na", date: null, amount: 0 };
+  const empty = (kind: CellKind): Cell => ({ kind, date: null, amount: 0, timing: null });
+  if (!isMember(m, month)) return empty("na");
   const d = b.dues.deposits[m.id]?.[month];
   if (d && (d.date !== null || d.amount !== null)) {
     const fee = feeAt(m, month);
     const diff = d.amount !== null && fee !== null && d.amount !== fee;
-    return { kind: diff ? "paid-diff" : "paid", date: d.date, amount: d.amount ?? 0 };
+    return { kind: diff ? "paid-diff" : "paid", date: d.date, amount: d.amount ?? 0, timing: timingOf(d.timing) };
   }
   const unpaid = (rule.unpaid ?? b.unpaid).find((u) => u.member_id === m.id)?.months.includes(month) ?? false;
-  if (unpaid) return { kind: "unpaid", date: null, amount: 0 };
-  if (month === rule.thisMonth) return { kind: "waiting", date: null, amount: 0 };
-  return { kind: "future", date: null, amount: 0 };
+  if (unpaid) return empty("unpaid");
+  if (month === rule.thisMonth) return empty("waiting");
+  return empty("future");
+}
+
+/**
+ * 회원별 보기 기호의 회비 표시 (design/mockup/src/lib/ledger.ts feeShape). 모임의 회비 종류(모든 회원·모든 해의 dues 금액, 큰 것부터)로 정한다.
+ * - 2가지 이하: 큰 금액 = 꽉 찬 원(full), 작은 금액 = 아래 반만 찬 원(half)
+ * - 3가지 이상: 그 모임의 모든 해를 원 안 만원 단위 숫자(number)로
+ */
+export type FeeShape = "full" | "half" | "number";
+
+export function feeTiers(b: Bundle): number[] {
+  return [...new Set(b.members.flatMap((m) => m.dues.map((d) => d.amount)))].sort((x, y) => y - x);
+}
+
+export function feeShape(tiers: number[], amount: number): FeeShape {
+  if (tiers.length > 2) return "number";
+  return amount === tiers[0] ? "full" : "half";
+}
+
+const TIMING_LABEL = { on_time: "정상", early: "선납", late: "지연" } as const;
+
+/** 회원별 보기 칸을 읽는 문구: "9월, 월 2만원, 정상" (캔버스 35번) */
+export function markLabel(month: YearMonth, cell: Cell, fee: number | null): string {
+  const m = monthName(month);
+  switch (cell.kind) {
+    case "paid":
+      return `${m}, 월 ${fee !== null ? formatManwon(fee) : "–"}, ${cell.timing ? TIMING_LABEL[cell.timing] : "납부 시점 모름"}`;
+    case "paid-diff":
+      return `${m}, 회비와 다른 금액 ${formatManwon(cell.amount)}`;
+    case "unpaid":
+      return `${m}, 미납`;
+    case "na":
+      return `${m}, 가입 전·탈퇴 후`;
+    case "waiting":
+      return `${m}, 이번 달 대기`;
+    case "future":
+      return `${m}, 아직 안 온 달`;
+  }
+}
+
+/**
+ * 미납 문구 (표 보기 말풍선·폰의 미납 한 줄, 캔버스 35번). PC 가 정한 unpaid[].months 를 지금까지 전체로 쓴다 (보는 해로 자르지 않음).
+ * - 3개월 이하: 다 쓴다 ("9월, 10월")
+ * - 넘으면 이어진 달 3개 이상은 "7월~10월"로 묶고, 묶은 뒤 3개 이상이면 앞의 2개 + "외 N개월"
+ * - 보는 해가 아닌 달이 하나라도 있으면 모든 달에 연도를 붙인다 ("2026년 7월~10월")
+ */
+export function unpaidSummary(b: Bundle, memberId: string, viewYear: number): { count: number; months: string } {
+  const months = [...(b.unpaid.find((u) => u.member_id === memberId)?.months ?? [])].sort();
+  if (months.length === 0) return { count: 0, months: "" };
+  const withYear = months.some((mo) => !mo.startsWith(String(viewYear)));
+  const name = (mo: YearMonth, year: boolean) => (year ? yearMonthLabel(mo) : monthName(mo));
+  const index = (mo: YearMonth) => Number(mo.slice(0, 4)) * 12 + Number(mo.slice(5, 7));
+  // 이어진 달끼리 묶기
+  const runs: YearMonth[][] = [];
+  for (const mo of months) {
+    const last = runs.at(-1);
+    const prev = last?.at(-1);
+    if (last && prev && index(mo) === index(prev) + 1) last.push(mo);
+    else runs.push([mo]);
+  }
+  const items =
+    months.length <= 3
+      ? months.map((mo) => ({ text: name(mo, withYear), n: 1 }))
+      : runs.flatMap((r) => {
+          const first = r[0] as YearMonth;
+          const last = r.at(-1) as YearMonth;
+          return r.length >= 3
+            ? [{ text: `${name(first, withYear)}~${name(last, first.slice(0, 4) !== last.slice(0, 4))}`, n: r.length }]
+            : r.map((mo) => ({ text: name(mo, withYear), n: 1 }));
+        });
+  if (items.length <= 2 || months.length <= 3) return { count: months.length, months: items.map((i) => i.text).join(", ") };
+  const shown = items.slice(0, 2);
+  const rest = months.length - shown.reduce((s, i) => s + i.n, 0);
+  return { count: months.length, months: `${shown.map((i) => i.text).join(", ")} 외 ${rest}개월` };
+}
+
+/** 조사 "으로/로": 받침이 없거나 ㄹ 받침이면 "로" ("회원2로", "회원3으로"). 숫자는 읽는 소리로, 모르는 글자는 "(으)로" */
+export function withRo(word: string): string {
+  const ch = word.trim().at(-1) ?? "";
+  const code = ch.charCodeAt(0) - 0xac00;
+  if (code >= 0 && code < 11172) return word + (code % 28 === 0 || code % 28 === 8 ? "로" : "으로");
+  // 0 영, 1 일, 2 이, 3 삼, 4 사, 5 오, 6 육, 7 칠, 8 팔, 9 구
+  if (/\d/.test(ch)) return word + ("1245789".includes(ch) ? "로" : "으로");
+  return `${word}(으)로`;
 }
 
 export interface YearGrid {
@@ -106,11 +191,6 @@ export function yearGrid(b: Bundle, year: number, rule: CellRule): YearGrid {
 
 /** 입금일이 비어 있는 기록(예전 장부에서 옮긴 것 등)은 "입금" */
 export const paidWhen = (cell: Cell): string => (cell.date ? shortDate(cell.date) : "입금");
-
-/** 회원별 보기 "미납 N개월": PC 가 판정한 unpaid[].months 중 그해 달만 (같은 줄의 낸 금액·빨간 칸과 같은 기준) */
-export function unpaidInYear(b: Bundle, memberId: string, year: number): number {
-  return b.unpaid.find((u) => u.member_id === memberId)?.months.filter((m) => m.startsWith(String(year))).length ?? 0;
-}
 
 /** 칸을 화면 읽기로 읽을 때 (날짜 없는 기록은 날짜 자리를 뺀다: "회원1 2월 입금") */
 export function cellLabel(member: BundleMember, month: YearMonth, cell: Cell): string {

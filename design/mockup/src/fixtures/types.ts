@@ -1,5 +1,5 @@
 /**
- * 웹 업로드 묶음 (contracts/bundle.schema.json, schema_version 2) 의 TypeScript 모양.
+ * 웹 업로드 묶음 (contracts/bundle.schema.json, schema_version 3) 의 TypeScript 모양.
  * PC가 계산해서 올리고, 웹은 그리기만 해요 (spec 2.3).
  * 규격이 바뀌면 이 파일과 fixtures/bundles/*.json 을 같이 고쳐요.
  */
@@ -27,6 +27,8 @@ export interface Deposit {
   /** 입금일 YYYY-MM-DD */
   date: string | null
   amount: number | null
+  /** 납부 시점 (PC 판정): 입금일의 달 = 칸의 달이면 on_time(정상), 앞이면 early(선납), 뒤면 late(지연). 입금일이 없으면 null */
+  timing: 'on_time' | 'early' | 'late' | null
 }
 
 export interface CashRow {
@@ -72,7 +74,7 @@ export interface MonthlyStat {
 }
 
 export interface Bundle {
-  schema_version: 2
+  schema_version: 3
   generated_at: string
   group: { id: string; name: string }
   members: Member[]

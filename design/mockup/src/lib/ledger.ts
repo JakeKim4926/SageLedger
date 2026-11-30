@@ -1,16 +1,19 @@
 import type { Bundle, Member, MonthlyStat, YM } from '../fixtures/types'
-import { manwon, ymOf } from './format'
+import { monthName, yearMonth, ymOf } from './format'
 
 /**
  * 표시용 도우미만 있어요. 미납·잔액·요약·통계는 계산하지 않고 묶음 값을 그대로 써요 (spec 1장, 2.3).
  * 여기서 더하는 것은 spec이 허용한 표시용 합계(표의 월 합계·총계)뿐이에요.
  */
 export type CellKind = 'paid' | 'paid-diff' | 'unpaid' | 'na' | 'waiting' | 'future'
+/** 납부 시점 (PC 판정, 묶음 규격 3). null = 입금일이 없는 예전 기록, 또는 timing 이 없는 규격 2 묶음 */
+export type Timing = 'on_time' | 'early' | 'late' | null
 
 export interface Cell {
   kind: CellKind
   date: string | null
   amount: number
+  timing: Timing
 }
 
 export const monthsOf = (year: number) => Array.from({ length: 12 }, (_, i) => ymOf(year, i + 1))
@@ -21,11 +24,6 @@ export function feeAt(m: Member, month: YM): number | null {
   let fee: number | null = null
   for (const d of m.dues) if (d.from <= month) fee = d.amount
   return fee
-}
-
-/** 회비가 바뀐 적이 있으면 "2만원 → 2026년 7월부터 1만원" */
-export function feeHistory(m: Member): string {
-  return m.dues.map((d, i) => (i === 0 ? manwon(d.amount) : `${d.from.slice(0, 4)}년 ${Number(d.from.slice(5))}월부터 ${manwon(d.amount)}`)).join(' → ')
 }
 
 export function yearsOf(b: Bundle): number[] {
@@ -54,18 +52,69 @@ export interface CellRule {
 }
 
 export function cellOf(b: Bundle, m: Member, month: YM, rule: CellRule): Cell {
-  if (!isMember(m, month)) return { kind: 'na', date: null, amount: 0 }
+  const empty = (kind: CellKind): Cell => ({ kind, date: null, amount: 0, timing: null })
+  if (!isMember(m, month)) return empty('na')
   const d = b.dues.deposits[m.id]?.[month]
   if (d && (d.date !== null || d.amount !== null)) {
     const fee = feeAt(m, month)
     const diff = d.amount !== null && fee !== null && d.amount !== fee
-    return { kind: diff ? 'paid-diff' : 'paid', date: d.date, amount: d.amount ?? 0 }
+    // 규격 2 묶음(웹 배포 뒤 PC 가 다시 올리기 전)에는 timing 이 없어요 → 시점 모름
+    return { kind: diff ? 'paid-diff' : 'paid', date: d.date, amount: d.amount ?? 0, timing: d.timing ?? null }
   }
   const unpaid = (rule.unpaid ?? b.unpaid).find((u) => u.member_id === m.id)?.months.includes(month) ?? false
-  if (unpaid) return { kind: 'unpaid', date: null, amount: 0 }
+  if (unpaid) return empty('unpaid')
   const cur = currentMonth(rule.today)
-  if (month === cur) return { kind: 'waiting', date: null, amount: 0 }
-  return { kind: 'future', date: null, amount: 0 }
+  if (month === cur) return empty('waiting')
+  return empty('future')
+}
+
+/**
+ * 회원별 보기 기호의 회비 표시 (35번 시안). 모임의 회비 종류(모든 회원·모든 해의 dues 금액)로 정해요.
+ * - 2가지 이하: 큰 금액 = 꽉 찬 원(full), 작은 금액 = 아래 반만 찬 원(half)
+ * - 3가지 이상: 그 모임의 모든 해를 원 안 만원 단위 숫자(number)로
+ */
+export type FeeShape = 'full' | 'half' | 'number'
+
+export function feeTiers(b: Bundle): number[] {
+  return [...new Set(b.members.flatMap((m) => m.dues.map((d) => d.amount)))].sort((x, y) => y - x)
+}
+
+export function feeShape(tiers: number[], amount: number): FeeShape {
+  if (tiers.length > 2) return 'number'
+  return amount === tiers[0] ? 'full' : 'half'
+}
+
+/**
+ * 미납 문구 (표 보기 말풍선·폰의 미납 한 줄, 35번 시안). PC 가 정한 unpaid[].months 를 지금까지 전체로 써요.
+ * - 3개월 이하: 다 씀 ("9월, 10월")
+ * - 넘으면 이어진 달 3개 이상은 "7월~10월"로 묶고, 묶은 뒤 3개 이상이면 앞의 2개 + "외 N개월"
+ * - 보는 해가 아닌 달이 하나라도 있으면 모든 달에 연도를 붙여요 ("2026년 7월~10월")
+ */
+export function unpaidSummary(b: Bundle, memberId: string, viewYear: number): { count: number; months: string } {
+  const months = [...(b.unpaid.find((u) => u.member_id === memberId)?.months ?? [])].sort()
+  if (months.length === 0) return { count: 0, months: '' }
+  const withYear = months.some((mo) => !mo.startsWith(String(viewYear)))
+  const name = (mo: YM, year: boolean) => (year ? yearMonth(mo) : monthName(mo))
+  const index = (mo: YM) => Number(mo.slice(0, 4)) * 12 + Number(mo.slice(5, 7))
+  // 이어진 달끼리 묶기
+  const runs: YM[][] = []
+  for (const mo of months) {
+    const last = runs.at(-1)
+    if (last && index(mo) === index(last[last.length - 1]) + 1) last.push(mo)
+    else runs.push([mo])
+  }
+  const items =
+    months.length <= 3
+      ? months.map((mo) => ({ text: name(mo, withYear), n: 1 }))
+      : runs.flatMap((r) =>
+          r.length >= 3
+            ? [{ text: `${name(r[0], withYear)}~${name(r[r.length - 1], r[0].slice(0, 4) !== r[r.length - 1].slice(0, 4))}`, n: r.length }]
+            : r.map((mo) => ({ text: name(mo, withYear), n: 1 })),
+        )
+  if (items.length <= 2 || months.length <= 3) return { count: months.length, months: items.map((i) => i.text).join(', ') }
+  const shown = items.slice(0, 2)
+  const rest = months.length - shown.reduce((s, i) => s + i.n, 0)
+  return { count: months.length, months: `${shown.map((i) => i.text).join(', ')} 외 ${rest}개월` }
 }
 
 export interface YearGrid {

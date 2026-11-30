@@ -38,7 +38,7 @@ npm run icons      # 파비콘·홈 화면 아이콘을 public/ 에 다시 만�
 | `?screen=components` | 컴포넌트 — 8장 공통 컴포넌트 × 모든 상태 (마우스 올림·누름·포커스는 `data-force` 로 재현) |
 | `?dir=a&screen=deposits` | S3 개인 입금 내역 (표 보기) |
 | `?dir=a&screen=deposits&view=members` | S3 회원별 보기 |
-| `?dir=a&screen=deposits&me=m01` | S3 내 이름 강조 (`me=none` 이면 선택 없음) |
+| `?dir=a&screen=deposits&me=m01` | S3 내 이름 강조 (`me=none` 이면 선택 없음). 표의 회원 머리·칸, 회원별 보기의 줄을 누르면 그 회원이 내 이름 + [되돌리기] 토스트 (마우스·포커스가 있으면 멈춤, 키보드로 바꾸면 머리 줄을 떠날 때부터 4초, 엑셀 토스트와는 한 번에 하나). 마우스를 올리면 지금 미납 여부 말풍선, 폰은 선택기 밑 미납 한 줄 |
 | `?dir=a&screen=deposits&year=2025` | 연도 선택 |
 | `?screen=login` | S1 비밀번호 입력. 시안 비밀번호 `fit-demo` → 홈, 그 밖은 틀림. `&state=wrong\|blocked\|checking` 으로 상태를 바로 봐요 |
 | `?dir=a&screen=home` | S2 홈 |
@@ -86,7 +86,7 @@ src/
 
 ## 가짜 데이터 — 업로드 묶음 규격 그대로
 
-시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 2: `summary.unpaid[].months` 가 미납 달 목록)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요 (미납 칸도 빈칸을 판정하지 않고 S3 는 `unpaid[].months`, S9 는 `summary.unpaid[].months` 목록의 달만 그려요). 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
+시안 데이터는 전부 **웹 업로드 묶음 규격**(`develop` 의 `contracts/bundle.schema.json`, schema_version 3: `summary.unpaid[].months` 가 미납 달 목록, 입금 칸마다 납부 시점 `timing`)을 통과하는 JSON 이에요. 미납·잔액·월 수입/지출·납부 진행·월말 요약은 시안이 계산하지 않고 묶음 값을 그대로 그려요 (미납 칸도 빈칸을 판정하지 않고 S3 는 `unpaid[].months`, S9 는 `summary.unpaid[].months` 목록의 달만 그려요). 시안이 직접 하는 것은 표시용 합계(입금 표의 월 합계·총계, S4 분류 합계, S5 기간 요약)와 spec 4.5 가 웹에 맡긴 정렬·필터(S5 큰 지출 TOP 5 = 기간 안 `cashbook` 지출을 금액순으로)뿐이에요.
 - 규격(`contracts/`)은 시안 쪽에서 고치지 않아요. 바꿀 게 생기면 요청으로 남겨요.
 
 | `?fixture=` | 파일 | 내용 |

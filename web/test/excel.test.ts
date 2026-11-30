@@ -25,7 +25,7 @@ describe("개인 입금 내역 시트", () => {
   });
   it("금액이 없는 입금 기록은 0 이 아니라 화면처럼 날짜·\"입금\"", () => {
     const m = b.members[0] as Bundle["members"][number];
-    const odd = depositSheet({ ...b, dues: { ...b.dues, deposits: { [m.id]: { "2026-09": { date: "2026-09-05", amount: null }, "2026-10": { date: null, amount: null } } } } }, { thisMonth: "2026-11" });
+    const odd = depositSheet({ ...b, dues: { ...b.dues, deposits: { [m.id]: { "2026-09": { date: "2026-09-05", amount: null, timing: "on_time" }, "2026-10": { date: null, amount: null, timing: null } } } } }, { thisMonth: "2026-11" });
     expect(odd.rows[0]?.[1]).toBe("9/5");
     expect(odd.rows[0]?.at(-1)).toBe(0);
   });
