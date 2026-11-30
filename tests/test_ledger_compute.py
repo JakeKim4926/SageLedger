@@ -121,6 +121,9 @@ def test_cashbook_rows_and_balance():
                     ("수입", "캐시백", 500), ("수입", "이자", 30)]
     assert [e["seq"] for e in new["cashbook"]["entries"]] == [1, 2, 3, 4, 5]
     assert res.ledger_balance == res.bank_balance == 60530 and res.balance_ok
+    # 세부내역에 엑셀 시절의 "자동화 " 머리말을 붙이지 않는다 (2026-11-30, 이미 있는 줄은 그대로)
+    assert [e["detail"] for e in new["cashbook"]["entries"]] == [
+        "2026년 1월 회비 정산", "OO식당", "OO펜션", "체크카드 캐시백", "카카오뱅크 예금이자 2026-01-31"]
 
 
 @pytest.mark.parametrize("name, expected", [

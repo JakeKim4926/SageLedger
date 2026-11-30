@@ -111,11 +111,23 @@ def compare_deposits(a: dict, b: dict) -> tuple[int, int, list]:
     return total - len(diffs), total, diffs
 
 
+def _field(e: dict, f: str):
+    """세부내역의 "자동화 " 머리말은 빼고 비교한다.
+
+    새 반영 코드는 2026-11-30 부터 붙이지 않고, 엑셀 시절 코드는 붙인다.
+    """
+    v = e.get(f)
+    return v.removeprefix("자동화 ") if f == "detail" and isinstance(v, str) else v
+
+
 def compare_entries(a: list, b: list) -> tuple[int, int, list]:
     diffs = []
     for i in range(max(len(a), len(b))):
         x, y = (a[i] if i < len(a) else None), (b[i] if i < len(b) else None)
-        bad = ["<missing>"] if x is None or y is None else [f for f in ENTRY_FIELDS if x.get(f) != y.get(f)]
+        if x is None or y is None:
+            bad = ["<missing>"]
+        else:
+            bad = [f for f in ENTRY_FIELDS if _field(x, f) != _field(y, f)]
         if bad:
             diffs.append({"row": i, "fields": bad, "excel": x, "json": y})
     total = max(len(a), len(b))

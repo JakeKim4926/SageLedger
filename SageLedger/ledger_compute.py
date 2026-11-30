@@ -281,19 +281,19 @@ def _apply_cashbook(cashbook: dict, transactions, categorize, monthly_written, e
         y, m = ym.split("-")
         if (last_dt.date(), "수입", "회비 정산", amount) not in existing:
             new_entries.append((last_dt.date(), "수입", "회비 정산",
-                                f"자동화 {int(y)}년 {int(m)}월 회비 정산", amount))
+                                f"{int(y)}년 {int(m)}월 회비 정산", amount))
 
     ordered = sorted(transactions, key=lambda t: t.traded_at)
     for tx in ordered:
         if tx.transaction_type == "예금이자" and tx.income > 0:
             if (tx.traded_at.date(), "수입", "이자", tx.income) not in existing:
                 new_entries.append((tx.traded_at.date(), "수입", "이자",
-                                    f"자동화 카카오뱅크 예금이자 {tx.traded_at:%Y-%m-%d}", tx.income))
+                                    f"카카오뱅크 예금이자 {tx.traded_at:%Y-%m-%d}", tx.income))
     for tx in ordered:
         if tx.transaction_type == "캐시백" and tx.income > 0:
             if (tx.traded_at.date(), "수입", "캐시백", tx.income) not in existing:
                 new_entries.append((tx.traded_at.date(), "수입", "캐시백",
-                                    f"자동화 {tx.description}", tx.income))
+                                    tx.description, tx.income))
     for tx in ordered:
         if tx.expense > 0:
             # 이미 있는 지출은 (일자, 금액) 개수로 판정한다. 분류를 묻기 전에 걸러야
@@ -302,8 +302,8 @@ def _apply_cashbook(cashbook: dict, transactions, categorize, monthly_written, e
             if expense_left[key] > 0:
                 expense_left[key] -= 1
                 continue
-            detail = (f"자동화 {tx.description}" if tx.description
-                      else f"자동화 출금 {tx.traded_at:%Y-%m-%d}")
+            detail = (tx.description if tx.description
+                      else f"출금 {tx.traded_at:%Y-%m-%d}")
             new_entries.append((tx.traded_at.date(), "지출", categorize(tx), detail, tx.expense))
     for d, kind, category, detail, amount in extra_incomes:
         if (d, kind, category, amount) not in existing:
