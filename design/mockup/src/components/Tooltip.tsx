@@ -3,15 +3,25 @@ import { createPortal } from 'react-dom'
 
 interface Props {
   text: string
+  /** 둘째 줄 (예: 미납 달 "9월, 10월") */
+  detail?: string
   children: ReactNode
   className?: string
+  /**
+   * 있으면 누르기 = 고르기 (S3 회원 머리: 누르면 내 이름). 말풍선은 마우스 올림·키보드 포커스로만 열리고,
+   * 터치는 고르기만 해요 (한 번 누르기에 두 뜻을 겹치지 않게, 32번 시안)
+   */
+  onSelect?: () => void
+  /** onSelect 가 있을 때 지금 골라져 있는지 (aria-pressed) */
+  pressed?: boolean
 }
 
 /** 말풍선 모양 (목록 페이지에서 제자리에 그릴 때도 써요) */
-export function TooltipBubble({ id, text, style, className = '' }: { id?: string; text: string; style?: React.CSSProperties; className?: string }) {
+export function TooltipBubble({ id, text, detail, style, className = '' }: { id?: string; text: string; detail?: string; style?: React.CSSProperties; className?: string }) {
   return (
-    <span id={id} role="tooltip" style={style} className={`rounded-sm bg-ink px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-on-ink shadow-overlay ${className}`}>
-      {text}
+    <span id={id} role="tooltip" style={style} className={`flex flex-col rounded-sm bg-ink px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-on-ink shadow-overlay ${className}`}>
+      <span className={detail ? 'font-bold' : ''}>{text}</span>
+      {detail && <span>{detail}</span>}
     </span>
   )
 }
@@ -25,7 +35,7 @@ export function TooltipBubble({ id, text, style, className = '' }: { id?: string
  */
 let closeOpen: (() => void) | null = null
 
-export function Tooltip({ text, children, className = '' }: Props) {
+export function Tooltip({ text, detail, children, className = '', onSelect, pressed }: Props) {
   const id = useId()
   const ref = useRef<HTMLButtonElement>(null)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
@@ -62,14 +72,16 @@ export function Tooltip({ text, children, className = '' }: Props) {
         ref={ref}
         type="button"
         aria-describedby={pos ? id : undefined}
+        aria-pressed={onSelect ? (pressed ?? false) : undefined}
         onPointerEnter={(e: PointerEvent) => e.pointerType === 'mouse' && show()}
         onPointerLeave={(e: PointerEvent) => e.pointerType === 'mouse' && hide()}
         onPointerDown={(e: PointerEvent) => (lastPointer.current = e.pointerType)}
         onFocus={(e: FocusEvent<HTMLButtonElement>) => e.currentTarget.matches(':focus-visible') && show()}
         onBlur={hide}
         onClick={() => {
-          // 마우스는 올림으로 이미 열려 있어요. 터치·펜·키보드(Enter)는 누를 때마다 열고 닫기
-          if (lastPointer.current !== 'mouse') {
+          if (onSelect) onSelect()
+          // 마우스는 올림으로 이미 열려 있어요. 터치·펜·키보드(Enter)는 누를 때마다 열고 닫기 (고르기 버튼이면 열지 않아요)
+          else if (lastPointer.current !== 'mouse') {
             if (pos) hide()
             else show()
           }
@@ -81,7 +93,7 @@ export function Tooltip({ text, children, className = '' }: Props) {
       </button>
       {pos &&
         createPortal(
-          <TooltipBubble id={id} text={text} style={{ left: pos.x, top: pos.y }} className="pointer-events-none fixed z-50 -translate-x-1/2" />,
+          <TooltipBubble id={id} text={text} detail={detail} style={{ left: pos.x, top: pos.y }} className="pointer-events-none fixed z-50 -translate-x-1/2" />,
           document.body,
         )}
     </>

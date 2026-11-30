@@ -4,13 +4,15 @@ import { Tooltip } from '../../components/Tooltip'
 import type { MockData } from '../../fixtures/types'
 import { useCanHover, useCopy, useTraits } from '../../lib/direction'
 import { manwon, monthName, num } from '../../lib/format'
-import { currentMonth, feeAt, feeHistory, monthsOf, yearGrid } from '../../lib/ledger'
-import { DepositCellContent, cellTone } from './DepositCell'
+import { currentMonth, feeAt, monthsOf, unpaidSummary, yearGrid } from '../../lib/ledger'
+import { DepositCellContent, cellLabel, cellTone } from './DepositCell'
 
 interface Props {
   data: MockData
   year: number
   meId: string | null
+  /** 회원 머리나 그 사람 칸을 누름 → 내 이름 (32번 시안) */
+  onPick: (id: string) => void
   /** 통계(T5)에서 고른 달: 이번 달 행과 같은 골드 위아래 선 */
   focusMonth?: string | null
 }
@@ -23,7 +25,7 @@ type Hover = { r: number | null; c: number | null }
  * - PC 1440: 12명이 가로 스크롤 없이. 마우스 올린 행·열은 선으로 표시
  * - 표 안 바탕색은 미납·내 이름 강조 두 가지뿐
  */
-export function DepositTable({ data, year, meId, focusMonth = null }: Props) {
+export function DepositTable({ data, year, meId, onPick, focusMonth = null }: Props) {
   const c = useCopy()
   const t = useTraits()
   const canHover = useCanHover()
@@ -90,6 +92,7 @@ export function DepositTable({ data, year, meId, focusMonth = null }: Props) {
               const isMe = m.id === meId
               const hc = hover.c === ci
               const fee = feeAt(m, feeMonth)
+              const unpaid = unpaidSummary(data.bundle, m.id, year)
               return (
                 <th
                   key={m.id}
@@ -98,9 +101,12 @@ export function DepositTable({ data, year, meId, focusMonth = null }: Props) {
                   style={{ boxShadow: shadow(null, ci, false) }}
                   className={`sticky top-0 z-20 border-b border-b-ink px-1 pt-1 pb-1 align-bottom font-normal ${isMe ? `${meBorder} bg-gold-tint` : `bg-bg ${colLines}`}`}
                 >
-                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 전체 이름과 회비 이력을 보여 줘요 */}
+                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 누르면 내 이름, 마우스를 올리면 전체 이름과 지금 미납 여부 */}
                   <Tooltip
-                    text={`${m.name} · 월 ${feeHistory(m)}`}
+                    text={`${m.name} · ${unpaid.count ? c.unpaidMonths(unpaid.count) : c.s3.unpaidNone}`}
+                    detail={unpaid.months || undefined}
+                    onSelect={() => onPick(m.id)}
+                    pressed={isMe}
                     className="flex min-h-(--sl-touch) w-full min-w-0 flex-col items-center gap-1 rounded-sm px-0.5 py-1"
                   >
                     <Avatar member={m} src={data.avatars[m.id]} size="var(--sl-avatar-head)" />
@@ -141,16 +147,26 @@ export function DepositTable({ data, year, meId, focusMonth = null }: Props) {
                   </span>
                 </th>
                 {g.cells[r].map((cell, ci) => {
-                  const isMe = g.members[ci].id === meId
+                  const m = g.members[ci]
+                  const isMe = m.id === meId
                   return (
                     <td
-                      key={g.members[ci].id}
+                      key={m.id}
                       data-r={r}
                       data-c={ci}
                       style={{ boxShadow: shadow(r, ci, marked) }}
-                      className={`h-(--sl-row-h) border-b border-b-line px-1 text-center ${cellTone(cell, isMe)} ${isMe ? meBorder : colLines}`}
+                      className={`h-(--sl-row-h) border-b border-b-line p-0 text-center ${cellTone(cell, isMe)} ${isMe ? meBorder : colLines}`}
                     >
-                      <DepositCellContent cell={cell} />
+                      {/* 칸도 누르면 그 사람이 내 이름. 키보드는 머리 버튼으로 (칸마다 Tab 이 멈추지 않게) */}
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={cellLabel(m, mo, cell, c.cell.unpaid, c.cell.waiting)}
+                        onClick={() => onPick(m.id)}
+                        className="flex h-(--sl-row-h) w-full items-center justify-center px-1"
+                      >
+                        <DepositCellContent cell={cell} />
+                      </button>
                     </td>
                   )
                 })}

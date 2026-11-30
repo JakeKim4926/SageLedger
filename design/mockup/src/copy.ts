@@ -1,3 +1,5 @@
+import { ro } from './lib/format'
+
 /**
  * 문구 — A(문장형)와 B(라벨형)의 차이를 여기서 관리해요.
  * 두 방향 모두 "~해요" 말투.
@@ -40,12 +42,20 @@ export interface Copy {
   total: string
   grandTotal: string
   month: string
-  paidSum: (won: string) => string
   unpaidMonths: (n: number) => string
-  legend: { unpaid: string; na: string; diff: string; waiting: string; me: string; paid: string; paidMark: string }
+  legend: { unpaid: string; na: string; diff: string; waiting: string; me: string; paid: string }
   cell: { unpaid: string; waiting: string }
   memberViewHint: string
   currentBadge: string
+  /** S3 누르면 내 이름 · 말풍선은 미납만 · 회원별 보기 기호 (캔버스 32~35번) */
+  s3: {
+    timing: { on_time: string; early: string; late: string; unknown: string }
+    legend: { fee: string; timing: string; other: string; unknown: string; unpaid: string; waiting: string; future: string; meTap: string }
+    pickAsMe: string
+    meChanged: (name: string) => string
+    undo: string
+    unpaidNone: string
+  }
   field: { show: string; hide: string }
   share: { lockedUntil: (m: string) => string; needsImport: (m: string) => string; ready: (m: string) => string; done: (at: string) => string; resend: string }
   admin: string
@@ -249,12 +259,28 @@ const a: Copy = {
   total: '합계',
   grandTotal: '총계',
   month: '월',
-  paidSum: (w) => `낸 금액 ${w}`,
   unpaidMonths: (n) => `미납 ${n}개월`,
-  legend: { unpaid: '안 낸 달', na: '가입 전·탈퇴 후', diff: '회비와 다른 금액', waiting: '이번 달, 아직 미납 아님', me: '내 이름', paid: '낸 날짜', paidMark: '냈어요' },
+  legend: { unpaid: '안 낸 달', na: '가입 전·탈퇴 후', diff: '회비와 다른 금액', waiting: '이번 달, 아직 미납 아님', me: '내 이름', paid: '낸 날짜' },
   cell: { unpaid: '미납', waiting: '대기' },
   memberViewHint: '한 줄에 한 사람씩, 1월부터 12월까지',
   currentBadge: '이번 달',
+  s3: {
+    timing: { on_time: '정상', early: '선납', late: '지연', unknown: '납부 시점 모름' },
+    legend: {
+      fee: '회비',
+      timing: '납부 시점',
+      other: '그 밖',
+      unknown: '모름 (예전 기록)',
+      unpaid: '미납',
+      waiting: '이번 달 대기',
+      future: '아직 안 온 달',
+      meTap: '내 이름 · 머리나 칸을 누르면 바뀌어요',
+    },
+    pickAsMe: '내 이름으로 정하기',
+    meChanged: (name) => `내 이름을 ${name}${ro(name)} 바꿨어요`,
+    undo: '되돌리기',
+    unpaidNone: '미납 없음',
+  },
   field: { show: '비밀번호 보기', hide: '비밀번호 숨기기' },
   share: {
     lockedUntil: (m) => `${m} 정산까지`,
@@ -445,8 +471,7 @@ const b: Copy = {
   rulesTitle: '회칙·공지',
   sheetTitle: '내 이름',
   sheetHint: '이 기기에만 저장돼요',
-  paidSum: (w) => `누적 ${w}`,
-  legend: { unpaid: '미납', na: '가입 전·탈퇴 후', diff: '회비와 다른 금액', waiting: '이번 달 (미납 아님)', me: '내 이름', paid: '입금일', paidMark: '입금' },
+  legend: { unpaid: '미납', na: '가입 전·탈퇴 후', diff: '회비와 다른 금액', waiting: '이번 달 (미납 아님)', me: '내 이름', paid: '입금일' },
   memberViewHint: '회원별 12개월',
   login: { ...a.login, lead: '그룹 비밀번호', wrong: '비밀번호가 틀려요.', blockedTitle: '입력 제한 중', blockedBody: (t) => `${t} 후 다시 시도할 수 있어요.` },
   ledger: { ...a.ledger, monthEnd: '월말 잔액', empty: '해당 월 내역 없음', emptyCat: (cat) => `${cat} 내역 없음` },

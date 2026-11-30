@@ -3,20 +3,41 @@ import { Icon, type IconName } from './Icon'
 
 /* 토스트 · 스켈레톤 · 빈 상태 · 배지 · 안내 상자 — 상태를 알려 주는 작은 요소들 (01-color.md 2.6) */
 
-/** 토스트: 차콜 바탕 + 흰 글자. 화면 아래(모바일은 하단 탭 위)에 잠깐 */
-export function Toast({ message, tone = 'success', inline = false }: { message: string; tone?: 'success' | 'error'; inline?: boolean }) {
+/** 토스트: 차콜 바탕 + 흰 글자. 화면 아래(모바일은 하단 탭 위)에 잠깐. action 이 있으면 오른쪽에 밑줄 글자 버튼 (S3 [되돌리기]) */
+export function Toast({
+  message,
+  tone = 'success',
+  inline = false,
+  action,
+}: {
+  message: string
+  tone?: 'success' | 'error'
+  inline?: boolean
+  action?: { label: string; onClick: () => void }
+}) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center gap-2.5 rounded-md bg-ink px-4 py-3 text-body font-medium text-on-ink shadow-overlay ${
+      className={`flex items-center gap-2.5 rounded-md bg-ink text-body font-medium text-on-ink shadow-overlay ${action ? 'justify-between py-0.5 pr-1 pl-4' : 'px-4 py-3'} ${
         inline
           ? 'w-fit'
           : 'fixed inset-x-(--sl-pad-page) bottom-[calc(var(--sl-tabbar-h)+env(safe-area-inset-bottom)+12px)] z-50 mx-auto max-w-md animate-fade lg:bottom-8'
       }`}
     >
-      <Icon name={tone === 'success' ? 'check' : 'alert'} size={20} className={tone === 'success' ? 'text-on-ink' : 'text-warn-line'} />
-      {message}
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Icon name={tone === 'success' ? 'check' : 'alert'} size={20} className={`shrink-0 ${tone === 'success' ? 'text-on-ink' : 'text-warn-line'}`} />
+        {message}
+      </span>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="min-h-(--sl-touch) shrink-0 rounded-sm px-3 font-bold underline underline-offset-3"
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   )
 }

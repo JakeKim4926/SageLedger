@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
 import { AppShell } from '../../components/AppShell'
+import { Toast } from '../../components/Feedback'
+import { Icon } from '../../components/Icon'
 import { Legend } from '../../components/Legend'
 import { MemberPicker } from '../../components/MemberPicker'
 import { Segmented } from '../../components/Segmented'
 import type { MockData } from '../../fixtures/types'
-import { useCopy } from '../../lib/direction'
-import { membersOfYear, yearsOf } from '../../lib/ledger'
+import { useCanHover, useCopy } from '../../lib/direction'
+import { feeTiers, membersOfYear, unpaidSummary, yearsOf } from '../../lib/ledger'
 import { useMe } from '../../lib/me'
 import { useParam } from '../../lib/url'
 import { DepositTable } from './DepositTable'
@@ -12,18 +15,40 @@ import { MemberRows } from './MemberRows'
 
 type View = 'table' | 'members'
 
+/** 내 이름을 누르기로 바꾼 뒤 [되돌리기] 토스트 (32번 시안: 4초) */
+const UNDO_MS = 4000
+
 /** S3 개인 입금 내역 (가장 중요한 화면) */
 export function S3Deposits({ data }: { data: MockData }) {
   const b = data.bundle
   const c = useCopy()
+  const canHover = useCanHover()
   const years = yearsOf(b)
   const [yearParam, setYear] = useParam('year', data.today.slice(0, 4))
   const [viewParam, setView] = useParam('view', 'table')
   const [meId, setMe] = useMe(b.group.id)
   const [focusId] = useParam('member', '')
   const [focusMonth] = useParam('month', '')
+  const [undo, setUndo] = useState<{ name: string; prev: string | null; at: number } | null>(null)
   const year = years.includes(Number(yearParam)) ? Number(yearParam) : years[years.length - 1]
   const view: View = viewParam === 'members' ? 'members' : 'table'
+
+  useEffect(() => {
+    if (!undo) return
+    const t = window.setTimeout(() => setUndo(null), UNDO_MS)
+    return () => window.clearTimeout(t)
+  }, [undo])
+
+  /** 표의 머리·칸, 회원별 줄을 누름: 그 사람이 내 이름. 이미 내 이름이면 아무 일 없어요 (풀기는 선택기에서) */
+  const pick = (id: string) => {
+    if (id === meId) return
+    const m = b.members.find((x) => x.id === id)
+    if (!m) return
+    setUndo({ name: m.name, prev: meId, at: Date.now() })
+    setMe(id)
+  }
+  const me = b.members.find((m) => m.id === meId) ?? null
+  const meUnpaid = me ? unpaidSummary(b, me.id, year) : null
 
   return (
     <AppShell data={data} active="deposits">
@@ -49,15 +74,49 @@ export function S3Deposits({ data }: { data: MockData }) {
           />
           <MemberPicker members={membersOfYear(b, year)} avatars={data.avatars} value={meId} onChange={setMe} />
         </div>
-
-        {view === 'table' ? (
-          <DepositTable data={data} year={year} meId={meId} focusMonth={focusMonth.startsWith(String(year)) ? focusMonth : null} />
-        ) : (
-          <MemberRows data={data} year={year} meId={meId} focusId={focusId || null} />
+        {/* 폰(마우스 없음)에는 말풍선이 없어서, 내 이름의 미납 상태를 선택기 밑 한 줄로 (34번 시안) */}
+        {!canHover && me && meUnpaid && (
+          <p aria-live="polite" className="flex items-center gap-1.5 text-body">
+            {meUnpaid.count > 0 ? (
+              <>
+                <Icon name="alert" size={16} className="shrink-0 text-warn" />
+                <span>
+                  {me.name} · <b className="font-semibold text-warn">{c.unpaidMonths(meUnpaid.count)}</b>
+                  <span className="text-fg-muted"> · {meUnpaid.months}</span>
+                </span>
+              </>
+            ) : (
+              <>
+                <Icon name="check" size={16} className="shrink-0 text-gold" />
+                <span className="text-fg-muted">
+                  {me.name} · {c.s3.unpaidNone}
+                </span>
+              </>
+            )}
+          </p>
         )}
 
-        <Legend view={view} />
+        {view === 'table' ? (
+          <DepositTable data={data} year={year} meId={meId} onPick={pick} focusMonth={focusMonth.startsWith(String(year)) ? focusMonth : null} />
+        ) : (
+          <MemberRows data={data} year={year} meId={meId} onPick={pick} focusId={focusId || null} />
+        )}
+
+        <Legend view={view} tiers={feeTiers(b)} />
       </div>
+      {undo && (
+        <Toast
+          key={undo.at}
+          message={c.s3.meChanged(undo.name)}
+          action={{
+            label: c.s3.undo,
+            onClick: () => {
+              setMe(undo.prev)
+              setUndo(null)
+            },
+          }}
+        />
+      )}
     </AppShell>
   )
 }
