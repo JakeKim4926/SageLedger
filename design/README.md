@@ -8,7 +8,7 @@
 |---|---|---|
 | 디자인 기초 (방향, 색, 글꼴, 로고, 토큰 초안) | `design/foundations/` | Phase 1 — A·B 두 방향 초안 |
 | 동작하는 시안 (React + TypeScript + Tailwind) | `design/mockup/` | S1~S9 확정안 + 기초·컴포넌트 페이지 ([실행 방법](mockup/README.md)) |
-| 비교용 캔버스 | Claude Design 캔버스 (탐색·비교 전용, 기준 아님) | 첫 페이지 "최종 (Phase 5)" 이 최신 |
+| 비교용 캔버스 | Claude Design 캔버스 (탐색·비교 전용, 기준 아님) | 첫 페이지 "최종 (Phase 5)" 이 최신. 그 뒤 S3 수정은 "4단계 상태" 페이지 32~35번 (`design/mockup` 에 반영됨, 2026-11-30) |
 
 최종 기준은 `design/mockup/` 의 React 컴포넌트와 디자인 토큰이에요. 캔버스는 A·B를 나란히 보는 용도로만 써요.
 
@@ -41,4 +41,4 @@
 - [Phase 3 결과 보고](phase3-report.md)
 - [Phase 4 결과 보고](phase4-report.md)
 - [Phase 5 결과 보고 — 디자인 QA](phase5-report.md)
-- [서비스 상태 12가지 — 4단계 구현용 (모양·문구·서버 응답·시안 주소)](states.md)
+- [서비스 상태 12가지 — 4단계 구현용 (모양·문구·서버 응답·시안 주소)](states.md) — S3 수정(누르면 내 이름·말풍선은 미납만·회원별 보기 기호)도 여기에
