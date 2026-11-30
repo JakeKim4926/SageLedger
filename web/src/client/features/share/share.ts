@@ -47,6 +47,15 @@ export function prevTarget(reply: ShareReply, monthParam: string | null): ShareR
   return reply.prev && reply.prev.month === monthParam ? reply.prev : null;
 }
 
+/**
+ * 주소의 ?month= 가 지금 보낼 수 있는 달(보는 달·직전 달)이 아니면 그 달 (시안 36번: 열어 둔 사이 달이 바뀜). 아니면 null.
+ * 형식이 틀린 값은 없는 것으로 본다.
+ */
+export function expiredMonth(reply: ShareReply, monthParam: string | null): string | null {
+  if (!monthParam || !/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)) return null;
+  return monthParam === reply.share.month || monthParam === reply.prev?.month ? null : monthParam;
+}
+
 /** 직전 달을 보낼 때의 화면 상태: 처음 보내기 = 전송 가능, 보낸 적 있음 = 완료 (잠김·반영 필요는 없다) */
 export function prevView(prev: PrevShare): ShareState {
   return { state: prev.done_at ? "done" : "ready", month: prev.month, opens_at: "", done_at: prev.done_at, next_opens_at: null };

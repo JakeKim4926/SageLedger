@@ -15,12 +15,13 @@ import { Toast } from "../components/ui/Toast";
 import { useLoadStage } from "../components/ui/useLoadStage";
 import { CapturePending } from "../features/share/components/CapturePending";
 import { NoCapture } from "../features/share/components/NoCapture";
+import { PrevExpired } from "../features/share/components/PrevExpired";
 import { ShareButton } from "../features/share/components/ShareButton";
 import { ShareSkeleton } from "../features/share/components/ShareSkeleton";
 import { Step } from "../features/share/components/Step";
 import { useCapture } from "../features/share/hooks/useCapture";
 import { useShareRefetch } from "../features/share/hooks/useShareRefetch";
-import { captureFileName, prevTarget, prevView } from "../features/share/share";
+import { captureFileName, expiredMonth, prevTarget, prevView } from "../features/share/share";
 import { captureUrl, getShare, markShareDone, type AdminReply } from "../lib/api";
 import { useCanHover } from "../lib/media";
 import { EXPIRED_STATE } from "../lib/session";
@@ -37,7 +38,8 @@ type Act = "share" | "save" | "copy";
  * - PC(또는 이미지 파일 공유가 안 되는 폰): [이미지 저장] + [문구 복사]
  * - [보냈어요] 를 눌러야 완료 (27번: 기다림·연결 없음·실패·409 다시 받기). 불러오기는 25·26번, 403 은 24번
  * - ?month=<직전 달>: 서버가 보낼 수 있다고 준 직전 달(prev)과 같으면 그 달을 보낸다 (30·31번: [지난달] 배지, 안내 한 줄,
- *   질문·버튼·토스트에 달 이름). 다르면(그새 달이 바뀜 등) 보는 달 화면을 그대로 보여준다
+ *   질문·버튼·토스트에 달 이름). 보는 달도 직전 달도 아니면(열어 둔 사이 달이 바뀜) 36번 안내 카드만 보여주고 주소는 그대로 둔다.
+ *   판정: 열 때, 다시 받기 타이머(직전 달이 바뀌는 시각), 직전 달 [보냈어요] 409
  */
 export function SharePage() {
   const { id = "" } = useParams();
@@ -85,11 +87,12 @@ export function SharePage() {
   const open = view?.state === "ready" || view?.state === "done";
   const target = body ? prevTarget(body, monthParam) : null;
   const isPrev = !!target && view?.month === target.month;
+  const expired = body ? expiredMonth(body, monthParam) : null;
   const captureMonth = isPrev ? target.month : undefined;
   const fileName = body?.name && view ? (isPrev ? captureFileName(body.name, id, view.month) : `${id}-${view.month}.png`) : "";
-  const capture = useCapture(id, fileName, open && body?.name != null, captureMonth);
+  const capture = useCapture(id, fileName, open && body?.name != null && !expired, captureMonth);
   // 잠김이 열리는 시각·이번 달이 열리는 시각이 되면 한 번 다시 받는다 (S7 과 같은 규칙). 직전 달을 보는 동안에도 보는 달 기준
-  const watched = isPrev ? (body?.share ?? null) : view;
+  const watched = isPrev || expired ? (body?.share ?? null) : view;
   const shares = useMemo(() => (watched ? [watched] : null), [watched]);
   useShareRefetch(shares, () => void load());
   const stage = useLoadStage(reply === null && !body, () => loading.current?.abort());
@@ -118,7 +121,7 @@ export function SharePage() {
       </>,
     );
 
-  const month = monthName(view.month);
+  const month = monthName(expired ?? view.month);
   const didAct = acted?.month === view.month ? acted.keys : [];
   const text = (isPrev ? target.summary : body.summary) ?? "";
   const file = capture.file;
@@ -199,6 +202,8 @@ export function SharePage() {
       setMarking(false);
       if (!ok) return say("완료로 표시하지 못했어요. 다시 눌러 주세요.", "error");
       setActed(null);
+      // 직전 달: 그 달을 더 이상 보낼 수 없게 됨 → 안내 카드가 이유를 말한다 (36번)
+      if (isPrev) return say(`${month} 정산은 보냈다고 표시하지 못했어요`, "error");
       return say("공유 상태가 바뀌었어요. 화면을 새로 불러왔어요.", "error");
     }
     if (r.status !== 200) return say("완료로 표시하지 못했어요. 다시 눌러 주세요.", "error");
@@ -236,7 +241,19 @@ export function SharePage() {
           )}
         </div>
 
-        {!open ? (
+        {expired ? (
+          <PrevExpired
+            month={expired}
+            nowPrev={body.prev?.month ?? null}
+            onDashboard={() => void navigate("/admin")}
+            onOpenPrev={() => {
+              if (!body.prev) return;
+              // 같은 화면에서 주소만 바뀌므로, 다시 받는 동안 이번 달 화면이 끼지 않게 바로 직전 달로
+              setView(prevView(body.prev));
+              void navigate(`/admin/share/${encodeURIComponent(id)}?month=${body.prev.month}`);
+            }}
+          />
+        ) : !open ? (
           <div className="flex max-w-xl flex-col gap-(--sl-gap-block)">
             <Notice tone="ok" icon={view.state === "locked" ? "lock" : "monitor"} title={view.state === "locked" ? "아직 공유할 수 없어요" : "PC에서 반영이 필요해요"}>
               {view.state === "locked"

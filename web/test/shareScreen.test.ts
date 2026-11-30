@@ -1,7 +1,7 @@
 // S7·S8 화면 표시 규칙 (src/client/features/share/share.ts, shared/time.ts). 서버 상태 판단은 shareState.test.ts.
 
 import { describe, expect, it } from "vitest";
-import { captureFileName, hasStaleLock, nextRefetchAt, planRefetch, prevTarget, prevView } from "../src/client/features/share/share";
+import { captureFileName, expiredMonth, hasStaleLock, nextRefetchAt, planRefetch, prevTarget, prevView } from "../src/client/features/share/share";
 import type { ShareReply, ShareState } from "../src/shared/api";
 import { countdownText, kstMdHm, kstSpoken, lastDayLabel, nextYearMonth, pcMdHm } from "../src/shared/time";
 
@@ -83,5 +83,21 @@ describe("직전 달 표시 (시안 30·31번)", () => {
     expect(prevTarget(reply(null), "2026-10")).toBeNull(); // 보낼 수 없는 직전 달
     expect(prevView(first).state).toBe("ready");
     expect(prevView({ ...first, done_at: "2026-11-02T12:04:00.000Z" })).toMatchObject({ state: "done", month: "2026-10" });
+  });
+});
+
+describe("직전 달이 바뀌어 보낼 수 없을 때 (시안 36번)", () => {
+  const reply = (prev: ShareReply["prev"]): ShareReply => ({ name: "모임", share: s({ month: "2026-11", state: "needs_import" }), summary: null, prev });
+  const oct = { month: "2026-10", done_at: null, summary: "" };
+  it("주소의 달이 보는 달도 직전 달도 아니면 그 달", () => {
+    expect(expiredMonth(reply(oct), "2026-09")).toBe("2026-09");
+    expect(expiredMonth(reply(null), "2026-10")).toBe("2026-10"); // 직전 달을 보낼 수 없게 됨
+  });
+  it("보는 달·직전 달·주소에 달 없음·형식이 틀린 값은 안내하지 않는다", () => {
+    expect(expiredMonth(reply(oct), "2026-10")).toBeNull();
+    expect(expiredMonth(reply(oct), "2026-11")).toBeNull();
+    expect(expiredMonth(reply(oct), null)).toBeNull();
+    expect(expiredMonth(reply(oct), "abc")).toBeNull();
+    expect(expiredMonth(reply(oct), "2026-13")).toBeNull();
   });
 });
