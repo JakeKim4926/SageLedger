@@ -15,7 +15,15 @@ from typing import Callable, Optional, Protocol
 
 from .config_loader import load_yaml
 from .kakao_parser import parse_kakaobank_transactions
-from .ledger import SCHEMA_VERSION, load_ledger, restore_latest_snapshot, save_ledger
+from .ledger import (
+    SCHEMA_VERSION,
+    load_ledger,
+    restore_latest_snapshot,
+    save_ledger,
+    ym_from_index,
+    ym_index,
+    ym_of,
+)
 from .ledger_compute import apply_transactions
 from .ledger_convert import convert, roster_and_tiers
 from .ledger_report import build_bundle, validate_bundle
@@ -95,31 +103,31 @@ def _commit(ctx: Context, g: str, ledger: dict, what: str) -> None:
     _upload(ctx, g, ledger)
 
 
-def _upload(ctx: Context, g: str, ledger: dict) -> None:
+def _upload(ctx: Context, g: str, ledger: dict, summary_month: Optional[str] = None) -> None:
     if ctx.client is None:
         ctx.console.say("업로드는 건너뛰었어요 (--no-upload).")
         return
     rules = ctx.rules_path(g).read_text(encoding="utf-8") if ctx.rules_path(g).exists() else ""
     avatars = frozenset(m["id"] for m in ledger["members"] if ctx.avatar_path(g, m["id"]).exists())
-    bundle = build_bundle(ledger, rules, ctx.now(), avatars=avatars)
+    bundle = build_bundle(ledger, rules, ctx.now(), avatars=avatars, summary_month=summary_month)
+    retry = f"sage.py upload {g}" + (f" --summary-month {summary_month}" if summary_month else "")
     try:
         validate_bundle(bundle)
     except ValueError as e:  # 값은 빼고 위치만 (validate_bundle 이 그렇게 만든다)
-        raise CommandError(f"{e}\n저장은 끝났어요. 원인을 고친 뒤 `sage.py upload {g}` 로 "
-                           "다시 올리세요.") from None
-    png = _capture(ctx, g, bundle, avatars)
+        raise CommandError(f"{e}\n저장은 끝났어요. 원인을 고친 뒤 `{retry}` 로 다시 올리세요.") from None
+    png = _capture(ctx, g, bundle, avatars, retry)
     try:
         if png is not None:
             # 캡처가 먼저: 묶음이 보이면 그에 맞는 캡처도 올라가 있다 (명세 2.3)
             ctx.client.put_capture(g, png)
         ctx.client.put_bundle(g, bundle)
     except UploadError as e:
-        ctx.console.say(f"{e}\n저장은 끝났어요. 연결을 확인한 뒤 `sage.py upload {g}` 로 다시 올리세요.")
+        ctx.console.say(f"{e}\n저장은 끝났어요. 연결을 확인한 뒤 `{retry}` 로 다시 올리세요.")
         raise CommandError("업로드 실패") from None
     ctx.console.say("웹에 올렸어요.")
 
 
-def _capture(ctx: Context, g: str, bundle: dict, avatars: frozenset[str]) -> Optional[bytes]:
+def _capture(ctx: Context, g: str, bundle: dict, avatars: frozenset[str], retry: str) -> Optional[bytes]:
     """P7. 실패하면 묶음도 올리지 않는다 (옛 캡처가 새 묶음과 함께 단톡방에 나가지 않게)."""
     if bundle["summary"] is None:  # 반영한 거래내역이 없으면 월말 요약도 없다
         ctx.console.say("월말 요약이 없어 캡처는 건너뛰었어요.")
@@ -128,8 +136,7 @@ def _capture(ctx: Context, g: str, bundle: dict, avatars: frozenset[str]) -> Opt
         png = ctx.capture(ctx.client.base_url, bundle,
                           avatar_data_urls({mid: ctx.avatar_path(g, mid) for mid in sorted(avatars)}))
     except CaptureError as e:
-        raise CommandError(f"{e}\n저장은 끝났어요. 원인을 고친 뒤 `sage.py upload {g}` 로 "
-                           "다시 올리세요.") from None
+        raise CommandError(f"{e}\n저장은 끝났어요. 원인을 고친 뒤 `{retry}` 로 다시 올리세요.") from None
     ctx.share_path(g).parent.mkdir(parents=True, exist_ok=True)
     ctx.share_path(g).write_bytes(png)
     return png
@@ -263,8 +270,17 @@ def undo(ctx: Context, g: str) -> None:
     _upload(ctx, g, _load(ctx, g))
 
 
-def upload(ctx: Context, g: str) -> None:
-    _upload(ctx, g, _load(ctx, g))
+def upload(ctx: Context, g: str, summary_month: Optional[str] = None) -> None:
+    """summary_month: 반영 기록이 없는 엑셀 이전 장부의 지난달 요약을 만들어 올린다 (명세 4.4)."""
+    ledger = _load(ctx, g)
+    if summary_month is not None:
+        _check_ym(summary_month, "요약 달")
+        if ledger.get("imports"):
+            raise CommandError("--summary-month 는 반영 기록이 없는 장부(엑셀에서 옮긴 장부)에서만 씁니다.")
+        last_month = ym_from_index(ym_index(ym_of(ctx.now())) - 1)
+        if summary_month != last_month:
+            raise CommandError(f"요약 달은 지난달({last_month})만 지정할 수 있습니다: {summary_month}")
+    _upload(ctx, g, ledger, summary_month)
 
 
 # --- 3.3 그룹 관리 ----------------------------------------------------------------------------

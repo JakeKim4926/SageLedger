@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 export type IconName =
   | 'home' | 'table' | 'arrows' | 'chart' | 'book' | 'more' | 'download' | 'logout'
   | 'chevron-down' | 'chevron-left' | 'chevron-right' | 'check' | 'alert' | 'circle' | 'close'
-  | 'eye' | 'eye-off' | 'lock' | 'monitor' | 'share' | 'inbox' | 'copy'
+  | 'eye' | 'eye-off' | 'lock' | 'monitor' | 'share' | 'inbox' | 'copy' | 'info'
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -33,6 +33,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7.5v5.5M12 16.5v.01" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 7.5v.01" />
     </>
   ),
   circle: <circle cx="12" cy="12" r="5" />,

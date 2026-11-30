@@ -25,6 +25,7 @@ import type { Tab } from './components/AppShell'
  * - 엑셀: excel=fail 이면 만들기 실패
  * - login: state=wrong|blocked|checking|expired|neterror / ledger: month=YYYY-MM|all, cat=분류, seq=순번 / stats: period=this|last|all|custom, from·to / rules: state=empty
  * - admin(관리자 대시보드) / share: group=<id>, device=phone|pc (공유 미리보기). 관리자가 모임 장부로 들어가면 admin=1
+ * - share: month=<직전 달> 이면 직전 달 보내기 (예: month=2026-10, 시안 30번)
  * - admin·share: state=loading|error|offline|forbidden, admin 은 state=empty (모임 0곳). share 는 capture=none|slow|fail, done=fail|conflict|expired|forbidden, share=cancel|fail
  * - deposits: member=<id> (통계 T6 → 회원별 보기에서 그 회원 표시), month=YYYY-MM (통계 T5 → 표에서 그 달 행에 골드 선)
  * - fixture: base(기본) | stress(긴 이름·큰 금액) | example(규격 예시 그대로). 캡처 화면의 기본은 11/30 정산 데이터

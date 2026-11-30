@@ -12,6 +12,8 @@ interface Props {
   unlockAt?: string
   /** 완료: '11/30 21:04' */
   sentAt?: string
+  /** 완료 글을 바꿀 때 (직전 달: '11/2 21:04 10월 전송 완료', 시안 31번) */
+  doneLabel?: string
   onShare?: () => void
   onResend?: () => void
 }
@@ -35,7 +37,7 @@ export function useCountdown(target?: string): string {
  * 공유 버튼 4상태 (S7). 색 말고도 아이콘·문구·테두리 모양(없음/점선/채움/선)이 모두 달라요.
  * 상태 판단은 서버가 하고, 이 컴포넌트는 받은 상태를 그리기만 해요.
  */
-export function ShareButton({ state, month, unlockAt, sentAt, onShare, onResend }: Props) {
+export function ShareButton({ state, month, unlockAt, sentAt, doneLabel, onShare, onResend }: Props) {
   const c = useCopy()
   const countdown = useCountdown(state === 'locked' ? unlockAt : undefined)
   const base = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 text-body transition-colors duration-(--sl-duration)'
@@ -67,7 +69,7 @@ export function ShareButton({ state, month, unlockAt, sentAt, onShare, onResend 
     <div className={`${base} justify-between border border-line pr-1`}>
       <span className="flex items-center gap-2 text-fg">
         <Icon name="check" size={20} className="text-gold" />
-        {c.share.done(sentAt ?? '')}
+        {doneLabel ?? c.share.done(sentAt ?? '')}
       </span>
       <button type="button" onClick={onResend} className="inline-flex min-h-11 items-center px-3 font-semibold text-gold hover:underline underline-offset-4">
         {c.share.resend}
