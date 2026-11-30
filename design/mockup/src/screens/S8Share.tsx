@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { AdminShell } from '../components/AppShell'
 import { Button } from '../components/Button'
-import { EmptyState, Notice, Toast } from '../components/Feedback'
+import { Badge, EmptyState, Notice, Toast } from '../components/Feedback'
 import { BusyLabel, CheckSpinner } from '../components/Loader'
 import { Icon } from '../components/Icon'
 import { Section } from '../components/Section'
@@ -10,6 +10,7 @@ import { fixtures } from '../fixtures'
 import { dashboardRows, groupFixture } from '../fixtures/admin'
 import { useCanHover, useCopy } from '../lib/direction'
 import { kstMdHm, monthName } from '../lib/format'
+import { lastDayLabel, saveName } from '../lib/share'
 import { hrefFor, navigate, setParams, useParam } from '../lib/url'
 
 /**
@@ -27,6 +28,8 @@ import { hrefFor, navigate, setParams, useParam } from '../lib/url'
  * - done=fail|conflict|expired|forbidden: [보냈어요] 저장 실패 — 5xx 토스트 / 409(잠김·반영 필요로 바뀜) 상태 다시 받기 + 토스트 /
  *   401 → S1 "다시 로그인해 주세요" / 403 → 관리자 아님 화면. 인터넷이 끊겨 있으면 요청 없이 토스트
  * - share=cancel|fail: 폰 공유창을 닫음(AbortError) → 행동으로 치지 않고 토스트도 없음 / 그 밖의 공유 실패 → 오류 토스트
+ * 직전 달 (시안 30·31번): month=<직전 달> 이면 그 달을 보내요. 제목 옆 [지난달] 배지, 안내 한 줄, 질문·버튼·토스트에 달 이름.
+ *   처음 보내기는 상태 상자 없이 바로 순서 칸, 이미 보냈으면 "… 10월 전송 완료 · 다시 보내기". done=conflict 는 "이미 보냈다고 표시돼 있어요"
  */
 export function S8Share() {
   const c = useCopy()
@@ -39,6 +42,7 @@ export function S8Share() {
   const [clipboardParam] = useParam('clipboard', '')
   const [doneParam] = useParam('done', '')
   const [shareParam] = useParam('share', '')
+  const [monthParam] = useParam('month', '')
   const noCapture = captureParam === 'none'
   const device = deviceParam === 'phone' || deviceParam === 'pc' ? deviceParam : canHover ? 'pc' : 'phone'
   // 폰이라도 파일 공유가 안 되면 PC 와 같은 [이미지 저장] + [문구 복사]
@@ -46,9 +50,11 @@ export function S8Share() {
   const row = dashboardRows().find((r) => r.id === groupId)
   const fx = row ? groupFixture[row.id] : undefined
   const bundle = fx ? fixtures[fx].bundle : undefined
+  // 직전 달: 서버가 보낼 수 있다고 준 달(prev)과 주소의 달이 같을 때만
+  const prev = row?.prev && row.prev.month === monthParam ? row.prev : null
 
-  const [state, setState] = useState(row?.share.state ?? 'locked')
-  const [doneAt, setDoneAt] = useState(row?.share.done_at ?? null)
+  const [state, setState] = useState(prev ? (prev.done_at ? 'done' : 'ready') : (row?.share.state ?? 'locked'))
+  const [doneAt, setDoneAt] = useState(prev ? prev.done_at : (row?.share.done_at ?? null))
   const [didAct, setDidAct] = useState<string[]>([])
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
   // 캡처 이미지는 공유 상태와 따로 받아요 (시안: slow 는 2초 뒤 도착, fail 은 실패에서 시작)
@@ -73,7 +79,7 @@ export function S8Share() {
         <EmptyState icon="inbox" title={c.dash.noBundle} action={<Button onClick={() => navigate('admin')}>{c.dash.toDashboard}</Button>} />
       </AdminShell>
     )
-  const month = monthName(row.share.month)
+  const month = monthName(prev ? prev.month : row.share.month)
   const open = state === 'ready' || state === 'done'
   const text = bundle.summary?.text ?? ''
 
@@ -117,14 +123,20 @@ export function S8Share() {
       if (doneParam === 'fail') return setToast({ message: f.markFailed, tone: 'error' })
       if (doneParam === 'conflict') {
         // 409: 그새 잠김·반영 필요로 바뀜 → 상태를 한 번 다시 받아 그 화면으로 (시안: 반영 필요)
-        setState('needs_import')
+        // 직전 달은 다른 기기에서 먼저 보냈다고 표시된 경우 → 완료 화면으로
         setDidAct([])
+        if (prev) {
+          setDoneAt(new Date().toISOString())
+          setState('done')
+          return setToast({ message: f.prevMarkChanged(month), tone: 'error' })
+        }
+        setState('needs_import')
         return setToast({ message: f.markChanged, tone: 'error' })
       }
       setDoneAt(new Date().toISOString())
       setState('done')
       setDidAct([])
-      setToast({ message: f.marked, tone: 'success' })
+      setToast({ message: prev ? f.prevMarked(month) : f.marked, tone: 'success' })
     }, 1200)
   }
 
@@ -144,7 +156,16 @@ export function S8Share() {
         </a>
         <div className="flex flex-col gap-0.5">
           <p className="truncate text-body text-fg-muted">{row.name}</p>
-          <h1 className="text-title">{f.title(month)}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-title">{f.title(month)}</h1>
+            {prev && <Badge tone="gold">{f.prevBadge}</Badge>}
+          </div>
+          {prev && (
+            <p className="mt-1 flex items-start gap-1.5 text-body text-fg-muted">
+              <Icon name="info" size={18} className="mt-0.5 shrink-0" />
+              {f.prevNote(month, lastDayLabel(prev.month))}
+            </p>
+          )}
         </div>
 
         {!open ? (
@@ -188,8 +209,14 @@ export function S8Share() {
             <div className="flex flex-col gap-(--sl-gap-block)">
               {state === 'done' && doneAt && (
                 <div className="flex flex-col gap-2">
-                  <ShareButton state="done" month={month} sentAt={kstMdHm(doneAt)} onResend={() => setState('ready')} />
-                  <p className="text-caption text-fg-muted">{f.resendNote}</p>
+                  <ShareButton
+                    state="done"
+                    month={month}
+                    sentAt={kstMdHm(doneAt)}
+                    doneLabel={prev ? f.prevDone(kstMdHm(doneAt), month) : undefined}
+                    onResend={() => setState('ready')}
+                  />
+                  <p className="text-caption text-fg-muted">{prev ? f.prevResendNote(month) : f.resendNote}</p>
                 </div>
               )}
 
@@ -235,6 +262,7 @@ export function S8Share() {
                           <Button icon="download" className="w-full" disabled={!imageReady} onClick={() => act('save', f.saved)}>
                             {f.pcSave}
                           </Button>
+                          {prev && <p className="mt-1 pl-1 text-caption text-fg-muted">{saveName(row.name, prev.month)}</p>}
                         </Step>
                         <Step n={2} done={didAct.includes('copy')}>
                           <Button
@@ -256,13 +284,13 @@ export function S8Share() {
                     )}
                   </ol>
                   <div className="flex flex-col gap-2 border-t border-line pt-(--sl-gap-block)">
-                    <p className="text-card">{f.confirmQ}</p>
+                    <p className="text-card">{prev ? f.prevConfirmQ(month) : f.confirmQ}</p>
                     <Button variant="primary" disabled={didAct.length === 0 || noCapture} busy={marking} onClick={markDone}>
                       <BusyLabel
                         idle={
                           <>
                             <Icon name="check" size={18} />
-                            {f.confirm}
+                            {prev ? f.prevConfirm(month) : f.confirm}
                           </>
                         }
                         busy={f.marking}

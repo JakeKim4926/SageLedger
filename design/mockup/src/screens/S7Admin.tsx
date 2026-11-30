@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon'
 import { ShareButton, useCountdown, type ShareState } from '../components/ShareButton'
 import { dashboardRows, groupFixture, type DashboardRow } from '../fixtures/admin'
 import { useCopy, useTraits } from '../lib/direction'
-import { kstMdHm, md, monthName, num, pcMdHm } from '../lib/format'
+import { kstMdHm, kstSpoken, md, monthName, num, pcMdHm } from '../lib/format'
 import { hrefFor, navigate, useParam } from '../lib/url'
 
 /** 서버 상태 이름 → 공유 버튼 상태 */
@@ -111,8 +111,47 @@ function GroupCard({ row }: { row: DashboardRow }) {
           onResend={openShare}
         />
         {s.state === 'done' && s.next_opens_at && <NextCountdown month={nextMonth(s.month)} at={s.next_opens_at} />}
+        {row.prev && <PrevRow groupId={row.id} prev={row.prev} />}
       </div>
     </li>
+  )
+}
+
+/**
+ * 직전 달 줄 (시안 29번, spec 4.4). 윗줄 버튼(면·테두리 상자·점선)과 "상자 vs 줄"로 구분돼요.
+ * 줄 전체가 S8(?month=직전 달)로 가는 링크 하나. 보낼 수 없는 직전 달은 서버가 null 을 줘서 줄이 없어요.
+ */
+function PrevRow({ groupId, prev }: { groupId: string; prev: { month: string; done_at: string | null } }) {
+  const p = useCopy().dash.prev
+  const m = monthName(prev.month)
+  const sent = prev.done_at
+  const params = { group: groupId, month: prev.month }
+  return (
+    <a
+      href={hrefFor('share', params)}
+      onClick={(e) => {
+        e.preventDefault()
+        navigate('share', params)
+      }}
+      aria-label={sent ? p.ariaResend(m, kstSpoken(sent)) : p.ariaFirst(m)}
+      className="group mt-1 flex min-h-11 items-center justify-between gap-2 border-t border-line pl-0.5 text-fg"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="text-table font-semibold">{p.label(m)}</span>
+        {sent ? (
+          <span className="text-table text-fg-muted">{p.sent(kstMdHm(sent))}</span>
+        ) : (
+          <span className="flex items-center gap-1.5 text-table text-fg-muted">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-gold" />
+            {p.notSent}
+          </span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-0.5 text-table font-bold text-gold group-hover:underline group-hover:underline-offset-4">
+        {sent ? p.resend : p.send}
+        <Icon name="chevron-right" size={16} />
+      </span>
+    </a>
   )
 }
 

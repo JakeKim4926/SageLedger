@@ -69,9 +69,28 @@ export interface Copy {
     emptyBody: string
     forbiddenTitle: string
     forbiddenBody: string
+    /** 직전 달 줄 (시안 29·31번) */
+    prev: {
+      label: (m: string) => string
+      notSent: string
+      sent: (at: string) => string
+      send: string
+      resend: string
+      ariaFirst: (m: string) => string
+      ariaResend: (m: string, spokenAt: string) => string
+    }
   }
   shareFlow: {
     title: (month: string) => string
+    /** 직전 달을 보낼 때 (시안 30·31번) */
+    prevBadge: string
+    prevNote: (m: string, lastDay: string) => string
+    prevDone: (at: string, m: string) => string
+    prevResendNote: (m: string) => string
+    prevConfirmQ: (m: string) => string
+    prevConfirm: (m: string) => string
+    prevMarked: (m: string) => string
+    prevMarkChanged: (m: string) => string
     image: string
     text: string
     zoom: string
@@ -283,9 +302,26 @@ const a: Copy = {
     emptyBody: 'PC 프로그램에서 모임을 추가하면 여기에 보여요.',
     forbiddenTitle: '관리자 화면은 볼 수 없어요',
     forbiddenBody: '지금 로그인한 비밀번호로는 모임 장부만 볼 수 있어요.',
+    prev: {
+      label: (m) => `${m} 정산`,
+      notSent: '아직 안 보냈어요',
+      sent: (at) => `${at} 보냄`,
+      send: '보내기',
+      resend: '다시 보내기',
+      ariaFirst: (m) => `${m} 정산 보내기. 아직 안 보냈어요`,
+      ariaResend: (m, at) => `${m} 정산 다시 보내기. ${at} 보냄`,
+    },
   },
   shareFlow: {
     title: (m) => `${m} 정산 공유`,
+    prevBadge: '지난달',
+    prevNote: (m, d) => `지난달 정산이에요. 이미지와 문구 모두 ${m} 기준(${d})이에요.`,
+    prevDone: (at, m) => `${at} ${m} 전송 완료`,
+    prevResendNote: (m) => `이미 보낸 ${m} 정산이에요. 다시 보내면 완료 시각이 새로 바뀌어요.`,
+    prevConfirmQ: (m) => `${m} 정산을 단톡방에 보냈나요?`,
+    prevConfirm: (m) => `${m} 정산 보냈어요`,
+    prevMarked: (m) => `${m} 정산을 보냈다고 표시했어요`,
+    prevMarkChanged: (m) => `이미 ${m} 정산을 보냈다고 표시돼 있어요. 지금 상태로 바꿨어요.`,
     image: '보낼 이미지',
     text: '보낼 문구',
     zoom: '크게 보기',
