@@ -11,6 +11,7 @@ from SageLedger.ledger import load_ledger, restore_latest_snapshot, save_ledger
 from SageLedger.ledger_report import (
     build_bundle,
     current_unpaid_through,
+    deposit_timing,
     month_summary,
     stats,
     unpaid_months,
@@ -67,7 +68,7 @@ def test_summary_unpaid_lists_target_month_when_applied_on_last_day(ledger):
     del ledger["dues"]["deposits"]["m04"]["2026-03"]
     bundle = build_bundle(ledger, "", datetime(2026, 3, 31, 9))
     validate_bundle(bundle)
-    assert bundle["schema_version"] == 2
+    assert bundle["schema_version"] == 3
     assert {u["member_id"]: u["months"] for u in bundle["unpaid"]} == {"m03": ["2026-02"]}
     summary_unpaid = {u["member_id"]: u["months"] for u in bundle["summary"]["unpaid"]}
     assert summary_unpaid == {"m03": ["2026-02"], "m04": ["2026-03"]}
@@ -100,6 +101,31 @@ def test_bundle_hides_private_fields_and_matches_contract(ledger):
     # 통계는 기준일이 속한 달까지, 미납은 그 전 달까지 ("대기")
     assert bundle["stats"]["monthly"][-1]["month"] == "2026-04"
     assert [u["member_id"] for u in bundle["unpaid"]] == ["m03"]
+
+
+@pytest.mark.parametrize("ym, date, timing", [
+    ("2026-03", "2026-03-31", "on_time"),
+    ("2026-03", "2026-02-25", "early"),   # 3월분을 2월에
+    ("2026-01", "2025-12-30", "early"),   # 해를 넘겨 미리
+    ("2026-03", "2026-04-02", "late"),    # 3월분을 4월에
+    ("2025-12", "2026-01-03", "late"),    # 해를 넘겨 늦게
+    ("2026-03", None, None),              # 입금일 없는 예전 기록
+])
+def test_deposit_timing_compares_deposit_month_with_slot_month(ym, date, timing):
+    assert deposit_timing(ym, date) == timing
+
+
+def test_bundle_deposits_carry_timing(ledger):
+    # 한 번에 낸 석 달치: PC 가 회비 단위로 나눠 같은 입금일로 채운 칸 → 첫 달 정상, 나머지 선납
+    ledger["dues"]["deposits"]["m02"] = {ym: {"date": "2026-03-02", "amount": 20000}
+                                         for ym in ("2026-03", "2026-04", "2026-05")}
+    ledger["dues"]["deposits"]["m03"]["2026-01"] = {"date": None, "amount": 20000}
+    bundle = build_bundle(ledger, "", datetime(2026, 4, 15))
+    validate_bundle(bundle)
+    deposits = bundle["dues"]["deposits"]
+    assert {ym: s["timing"] for ym, s in deposits["m02"].items()} == {
+        "2026-03": "on_time", "2026-04": "early", "2026-05": "early"}
+    assert deposits["m03"]["2026-01"] == {"date": None, "amount": 20000, "timing": None}
 
 
 def test_save_keeps_snapshot_and_restore(tmp_path, ledger):

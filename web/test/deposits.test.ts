@@ -33,8 +33,8 @@ const bundle = (): Bundle => ({
   dues: {
     months: { first: "2025-12", last: "2026-12" },
     deposits: {
-      m01: { "2026-01": { date: "2026-01-05", amount: 20000 }, "2026-02": { date: null, amount: 20000 } },
-      m04: { "2026-08": { date: "2026-08-03", amount: 30000 } },
+      m01: { "2026-01": { date: "2026-01-05", amount: 20000, timing: "on_time" }, "2026-02": { date: null, amount: 20000, timing: null } },
+      m04: { "2026-08": { date: "2026-08-03", amount: 30000, timing: "on_time" } },
     },
   },
   unpaid: [{ member_id: "m02", name: "회원2", months: ["2026-07"] }],

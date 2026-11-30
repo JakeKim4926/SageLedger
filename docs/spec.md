@@ -139,7 +139,7 @@ PC가 올리는 단위는 **그룹별 KV 값 하나**다. 장부·통계·요약
 |---|---|
 | `group` | `id`, `name` |
 | `members` | `id`, `name`, `joined`, `left`, `dues`(월회비가 바뀌는 지점 `[{from, amount}]`), `has_avatar`. **상태 이름(취직/미취직)은 넣지 않는다** |
-| `dues` | 월칸 범위와 회원별 입금 칸 (`date`, `amount`) |
+| `dues` | 월칸 범위와 회원별 입금 칸 (`date`, `amount`, `timing`). `timing` = 납부 시점 (PC 판정): 입금일의 달이 그 칸의 달과 같으면 `on_time`(정상), 앞이면 `early`(선납), 뒤면 `late`(지연), 입금일이 없으면 `null`. `ledger.json` 에는 저장하지 않고 묶음을 만들 때 넣는다 |
 | `cashbook` | 입출금 행 + 행별 잔액 `balance` (PC 계산) |
 | `unpaid` | 기준일이 속한 달 전까지의 미납 |
 | `summary` | 월말 정산 요약 (4.4). `unpaid[].months` 는 대상 월까지 포함한 미납 달 목록 (S9 캡처 표가 이 달들을 미납 칸으로 그린다) |
@@ -154,6 +154,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 - 묶음에는 `schema_version` 이 있다. 규격 검증은 PC가 올리기 전에 하고, Worker는 `schema_version`·크기·그룹 ID 만 확인한다.
 - 첫 배포 전에는 필드를 바꿔도 `schema_version` 1 을 유지한다 (예: `review_count` 추가). 배포 후 호환되지 않는 변경부터 올린다 (`contract-change` 스킬). 묶음 버전은 `ledger.json` 버전과 따로 간다.
 - 버전 2 (2026-11-27): `summary.unpaid[].months` 개수 → 미납 달 목록. 맨 위 `unpaid` 는 기준일 전 달까지라, 말일에 반영하면 정산 달 빈칸을 웹이 따로 판정해야 했기 때문.
+- 버전 3 (2026-11-30): 입금 칸마다 필수 `timing` (납부 시점). S3 회원별 보기의 정상·선납·지연 기호용. 판정은 웹이 아니라 PC 가 한다. 배포는 웹(Worker)을 먼저 올린 뒤 PC 에서 다시 업로드한다. 그 사이 KV 에 남은 버전 2 묶음은 `timing` 이 없어 웹이 "시점 모름"으로 그린다.
 
 ### 2.4 Cloudflare 저장소
 
