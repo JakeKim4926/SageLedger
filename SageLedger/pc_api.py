@@ -13,7 +13,13 @@ import urllib.request
 
 
 class UploadError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status  # HTTP 상태 (연결 실패면 None)
+
+
+def _month_query(month: str | None) -> str:
+    return f"?month={month}" if month else ""
 
 
 class UploadClient:
@@ -40,22 +46,46 @@ class UploadClient:
         body = json.dumps({"password": password}).encode("utf-8")
         self._put(f"/api/pc/groups/{group_id}/password", body, "application/json")
 
-    def _put(self, path: str, body: bytes, content_type: str) -> None:
-        req = urllib.request.Request(
-            self.base_url + path, data=body, method="PUT",
-            # Cloudflare 가 Python 기본 User-Agent(Python-urllib)를 봇으로 막는다 (에러 1010)
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": content_type,
-                     "User-Agent": "SageLedger-PC/1.0"},
-        )
+    # --- 카톡 자동 전송 (spec 4.4): 관리자 공유 화면과 같은 규칙. month 는 직전 달을 보낼 때만 ---
+
+    def get_share(self, group_id: str) -> dict:
+        """공유 상태·요약 문구 (ShareReply: name, share, summary, prev)."""
+        return json.loads(self._send("GET", f"/api/pc/groups/{group_id}/share").decode("utf-8"))
+
+    def get_capture(self, group_id: str, month: str | None = None) -> bytes | None:
+        """캡처 PNG. 보낼 수 없거나 없으면(404) None."""
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout):
-                return
+            return self._send("GET", f"/api/pc/groups/{group_id}/share/capture{_month_query(month)}")
+        except UploadError as e:
+            if e.status == 404:
+                return None
+            raise
+
+    def mark_done(self, group_id: str, month: str | None = None) -> dict:
+        """공유 완료 표시 (ShareDoneReply). 그새 보낼 수 없게 됐으면 409 UploadError."""
+        path = f"/api/pc/groups/{group_id}/share/done{_month_query(month)}"
+        return json.loads(self._send("POST", path).decode("utf-8"))
+
+    def _put(self, path: str, body: bytes, content_type: str) -> None:
+        self._send("PUT", path, body, content_type)
+
+    def _send(self, method: str, path: str, body: bytes | None = None,
+              content_type: str | None = None) -> bytes:
+        # Cloudflare 가 Python 기본 User-Agent(Python-urllib)를 봇으로 막는다 (에러 1010)
+        headers = {"Authorization": f"Bearer {self.token}", "User-Agent": "SageLedger-PC/1.0"}
+        if content_type:
+            headers["Content-Type"] = content_type
+        req = urllib.request.Request(self.base_url + path, data=body, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as res:
+                return res.read()
         except urllib.error.HTTPError as e:
             try:
                 detail = json.loads(e.read().decode("utf-8")).get("error", "")
             except Exception:
                 detail = ""
-            raise UploadError(f"업로드 실패 {e.code} {path}: {detail}") from None
+            what = "업로드" if method == "PUT" else "서버 요청"
+            raise UploadError(f"{what} 실패 {e.code} {path}: {detail}", status=e.code) from None
         except urllib.error.URLError as e:
             raise UploadError(f"서버에 연결하지 못했습니다 ({self.base_url}): {e.reason}") from None
 

@@ -3,7 +3,8 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { checkIds, requirePcToken } from "../middleware";
-import { groupData } from "../services/ledger";
+import type { ShareDoneReply, ShareReply } from "../../shared/api";
+import { groupData, share } from "../services/ledger";
 import { checkBundle, MAX_AVATAR_BYTES, MAX_BUNDLE_BYTES, MAX_CAPTURE_BYTES, readImage } from "../services/upload";
 
 export const pcRoutes = new Hono<AppEnv>()
@@ -29,6 +30,18 @@ export const pcRoutes = new Hono<AppEnv>()
     if ("error" in img) return c.json({ error: img.error }, 400);
     await groupData.putAvatar(c.env, c.req.param("id"), c.req.param("memberId"), img);
     return c.json({ ok: true });
+  })
+  // PC 카톡 자동 전송 (docs/spec.md 4.4): 관리자 공유 화면과 같은 규칙. ?month=<직전 달>
+  .get("/groups/:id/share", async (c) => c.json((await share.state(c.env, c.req.param("id"), new Date())) satisfies ShareReply))
+  .get("/groups/:id/share/capture", async (c) => {
+    const blob = await share.capture(c.env, c.req.param("id"), new Date(), c.req.query("month"));
+    if (!blob) return c.json({ error: "not available" }, 404);
+    return c.body(blob.body, 200, { "Content-Type": blob.contentType, "X-Content-Type-Options": "nosniff" });
+  })
+  .post("/groups/:id/share/done", async (c) => {
+    const reply = await share.markDone(c.env, c.req.param("id"), new Date(), c.req.query("month"));
+    if (!reply) return c.json({ error: "share not open" }, 409);
+    return c.json(reply satisfies ShareDoneReply);
   })
   .put("/groups/:id/password", async (c) => {
     const body = await c.req.json<{ password?: unknown }>().catch(() => ({ password: undefined }));
