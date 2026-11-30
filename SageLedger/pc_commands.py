@@ -149,7 +149,8 @@ def _upload(ctx: Context, g: str, ledger: dict, summary_month: Optional[str] = N
         return
     rules = ctx.rules_path(g).read_text(encoding="utf-8") if ctx.rules_path(g).exists() else ""
     avatars = frozenset(m["id"] for m in ledger["members"] if ctx.avatar_path(g, m["id"]).exists())
-    bundle = build_bundle(ledger, rules, ctx.now(), avatars=avatars, summary_month=summary_month)
+    bundle = build_bundle(ledger, rules, ctx.now(), avatars=avatars, summary_month=summary_month,
+                          site_url=ctx.client.base_url)
     retry = f"sage.py upload {g}" + (f" --summary-month {summary_month}" if summary_month else "")
     try:
         validate_bundle(bundle)
@@ -356,6 +357,20 @@ def _share_target(reply: dict, month: Optional[str]) -> tuple[Optional[tuple[str
     return None, f"{month} 정산은 지금 보낼 수 없어요 (보낼 수 있는 달: {can})"
 
 
+def _with_password(text: str, password: Optional[str]) -> str:
+    """장부 주소 줄(🔗) 바로 아래에 그룹 비밀번호 줄을 넣는다.
+
+    비밀번호는 서버·묶음에 두지 않고 PC 카톡으로 보낼 때만 붙인다.
+    """
+    if not password:
+        return text
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith("🔗 "):
+            return "\n".join([*lines[:i + 1], f"🔑 비밀번호: {password}", *lines[i + 1:]])
+    return text
+
+
 def _done_matches(reply: dict, month: str, is_prev: bool) -> bool:
     """완료 표시 응답이 보낸 달을 완료로 적었는가 (계획과 전송 사이에 묶음이 바뀌면 다를 수 있다)."""
     if is_prev:
@@ -388,11 +403,20 @@ def share(ctx: Context, groups: list[str], month: Optional[str] = None, dry_run:
             continue
         m, text, is_prev = target
         _check_ym(m, "서버가 준 달")
+        groups_yml = ctx.root / "config" / "groups.yml"
         try:
-            room = load_room(g, ctx.root / "config" / "groups.yml")
+            room = load_room(g, groups_yml)
         except KeyError as e:
             say(f"- {g}: 건너뜀 — {e.args[0]}")
             continue
+        # 그룹 비밀번호 = 기존 엑셀 장부의 read 비밀번호 (명세 5장). 없으면 비밀번호 줄 없이 보낸다
+        pw = ctx.env.get((load_yaml(groups_yml)["groups"][g] or {}).get("read_pw_env", ""))
+        if not pw:
+            say(f"- {g}: 비밀번호를 .env 에서 찾지 못해 비밀번호 줄 없이 보내요")
+        elif "\n🔗 " not in f"\n{text}":
+            say(f"- {g}: 문구에 장부 주소 줄이 없어 주소·비밀번호 줄 없이 보내요 "
+                f"(넣으려면 `sage.py upload {g}` 로 다시 올려 주세요)")
+        text = _with_password(text, pw)
         png = ctx.client.get_capture(g, m if is_prev else None)
         if png is None:
             say(f"- {g}: 건너뜀 — {m} 캡처 이미지가 없어요 (`sage.py upload {g}` 로 다시 올려 주세요)")
@@ -516,6 +540,9 @@ def _set_password(ctx: Context, g: str, password: str) -> None:
     except UploadError as e:
         raise CommandError(str(e)) from None
     ctx.console.say("그룹 비밀번호를 등록했어요. 기존 접속은 모두 로그아웃됩니다.")
+    # 카톡 정산 문구의 비밀번호 줄은 .env 의 read 비밀번호를 쓴다 (명세 4.4)
+    ctx.console.say("카톡 정산 문구에도 새 비밀번호가 나가도록 .env 의 이 그룹 read 비밀번호(groups.yml 의 "
+                    "read_pw_env)도 같은 값으로 바꿔 주세요.")
 
 
 def edit_rules(ctx: Context, g: str, open_editor: Callable[[Path], None]) -> None:

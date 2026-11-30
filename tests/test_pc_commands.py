@@ -500,3 +500,35 @@ def test_share_skip_mentions_unsent_prev(root):
     ctx = share_ctx(root, client, kakao)
     cmd.share(ctx, ["test"])
     assert any("2026-10 정산은 아직 안 보냈어요 (--month 2026-10)" in s for s in ctx.console.said)
+
+
+def test_share_adds_group_password_under_link_only_when_sending(root):
+    text = "📢 정리 완료\n\n자세한 장부는 아래 주소에서 볼 수 있어요.\n🔗 https://ledger.example.com\n\n끝"
+    client, kakao = ShareClient(share_state(summary=text)), FakeKakao()
+    (root / "config" / "groups.yml").write_text(
+        "groups:\n  test:\n    kakao_room: 테스트방\n    read_pw_env: TEST_PW\n", encoding="utf-8")
+    ctx = context(root, FakeConsole(confirms=(True,)), client)
+    ctx.kakao, ctx.env = (lambda: kakao), {"TEST_PW": "pw-1234"}
+    cmd.share(ctx, ["test"])
+    sent = [c[2] for c in kakao.calls if c[0] == "text"][0]
+    assert "🔗 https://ledger.example.com\n🔑 비밀번호: pw-1234\n\n끝" in sent
+    assert not any("pw-1234" in s for s in ctx.console.said)  # 화면에는 비밀번호를 보이지 않는다
+
+
+def test_share_without_password_warns_and_sends_plain(root):
+    client, kakao = ShareClient(share_state()), FakeKakao()
+    ctx = share_ctx(root, client, kakao)
+    cmd.share(ctx, ["test"])
+    assert ("text", 7, "11월 문구") in kakao.calls
+    assert any("비밀번호 줄 없이" in s for s in ctx.console.said)
+
+
+def test_share_warns_when_summary_has_no_link_line(root):
+    client, kakao = ShareClient(share_state()), FakeKakao()  # "11월 문구": 주소 줄 없음
+    (root / "config" / "groups.yml").write_text(
+        "groups:\n  test:\n    kakao_room: 테스트방\n    read_pw_env: TEST_PW\n", encoding="utf-8")
+    ctx = context(root, FakeConsole(confirms=(True,)), client)
+    ctx.kakao, ctx.env = (lambda: kakao), {"TEST_PW": "pw-1234"}
+    cmd.share(ctx, ["test"])
+    assert ("text", 7, "11월 문구") in kakao.calls
+    assert any("장부 주소 줄이 없어" in s for s in ctx.console.said)

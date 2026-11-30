@@ -61,10 +61,12 @@ def _entries_in(ledger: dict, ym: str) -> list[tuple[dict, int]]:
             if (e.get("date") or "")[:7] == ym]
 
 
-def month_summary(ledger: dict, month: Optional[str] = None) -> Optional[dict]:
+def month_summary(ledger: dict, month: Optional[str] = None,
+                  site_url: Optional[str] = None) -> Optional[dict]:
     """월말 정산 요약. 대상 월 = 마지막으로 반영한 거래내역의 마지막 거래가 속한 달.
 
     month 를 주면 그 달로 만든다 (반영 기록이 없는 엑셀 이전 장부의 첫 요약, 4.4). 내보내기 시각은 없다.
+    site_url 을 주면 장부 주소 줄을 넣는다. 그룹 비밀번호는 넣지 않는다 (PC 카톡 전송 때만 붙인다).
     """
     imports = ledger.get("imports") or []
     if month is None:
@@ -82,11 +84,13 @@ def month_summary(ledger: dict, month: Optional[str] = None) -> Optional[dict]:
               for mid, months in unpaid_months(ledger, month).items()]
     m = int(month[5:])
     # 문구에는 미납을 넣지 않는다 (미납은 캡처 이미지가 보여준다, 2026-11-30). unpaid 는 캡처용으로 남긴다
+    link = f"자세한 장부는 아래 주소에서 볼 수 있어요.\n🔗 {site_url}\n\n" if site_url else ""
     text = (
         f"📢 {ledger['group']['name']} {m}월 장부 정리 완료됐어요!\n\n"
         f"💰 수입   {income:,}원\n"
         f"💸 지출   {expense:,}원\n"
         f"🏦 잔액   {balance:,}원\n\n"
+        f"{link}"
         f"{m}월 한 달도 고생 많으셨습니다 🙌"
     )
     return {"month": month, "income": income, "expense": expense, "balance": balance,
@@ -175,7 +179,8 @@ def _dues_segments(ledger: dict, member: dict, last: str) -> list[dict]:
 
 
 def build_bundle(ledger: dict, rules_md: str, as_of: datetime,
-                 avatars: frozenset[str] = frozenset(), summary_month: Optional[str] = None) -> dict:
+                 avatars: frozenset[str] = frozenset(), summary_month: Optional[str] = None,
+                 site_url: Optional[str] = None) -> dict:
     """웹에 올릴 묶음 (2.3). PC 전용 값과 회원 상태 이름은 넣지 않는다."""
     last_month = ledger["dues"]["months"]["last"]
     through = current_unpaid_through(as_of)
@@ -203,7 +208,7 @@ def build_bundle(ledger: dict, rules_md: str, as_of: datetime,
                      for e, b in zip(ledger["cashbook"]["entries"], balances, strict=True)],
         "unpaid": [{"member_id": mid, "name": names[mid], "months": months}
                    for mid, months in unpaid_months(ledger, through).items()],
-        "summary": month_summary(ledger, summary_month),
+        "summary": month_summary(ledger, summary_month, site_url),
         "stats": stats(ledger, stats_through, through),
         "rules": rules_md,
         "review_count": len(ledger.get("reviews") or []),
