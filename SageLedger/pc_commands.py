@@ -54,6 +54,7 @@ class Kakao(Protocol):
     def open_room(self, room: str) -> int: ...
     def send_file(self, room_hwnd: int, path: Path) -> None: ...
     def send_text(self, room_hwnd: int, text: str) -> None: ...
+    def close_room(self, room_hwnd: int) -> None: ...
 
 
 class PcKakao:
@@ -73,6 +74,9 @@ class PcKakao:
 
     def send_text(self, room_hwnd: int, text: str) -> None:
         self._call(self._k.send_text, room_hwnd, text)
+
+    def close_room(self, room_hwnd: int) -> None:
+        self._call(self._k.close_room, room_hwnd)
 
     @staticmethod
     def _call(fn, *args):
@@ -444,19 +448,23 @@ def share(ctx: Context, groups: list[str], month: Optional[str] = None, dry_run:
     for i, (g, room, m, text, is_prev, path) in enumerate(plan):
         try:
             hwnd = kakao.open_room(room)
+            if not dry_run:
+                kakao.send_file(hwnd, path)
+                kakao.send_text(hwnd, text)
+            kakao.close_room(hwnd)  # 다음 방은 메인 창 하나에서 시작한다
             if dry_run:
-                results.append(f"{g}: '{room}' 방을 열었어요 (보내지 않음)")
+                results.append(f"{g}: '{room}' 방을 열었다 닫았어요 (보내지 않음)")
                 continue
-            kakao.send_file(hwnd, path)
-            kakao.send_text(hwnd, text)
         except CommandError as e:
             left = [p[0] for p in plan[i + 1:]]
-            results.append(f"{g}: 카톡으로 보내다 멈췄어요 ({e}). 이 방에 무엇이 갔는지 확인해 주세요")
+            if dry_run:
+                results.append(f"{g}: 방을 열지 못했어요 ({e})")
+            else:
+                results.append(f"{g}: 카톡으로 보내다 멈췄어요 ({e}). 이 방에 무엇이 갔는지 확인해 주세요")
             if left:
-                results.append(f"보내지 않은 그룹: {', '.join(left)} "
-                               f"(확인 뒤 `sage.py share {' '.join(left)}`)")
+                results.append(f"{'열어 보지' if dry_run else '보내지'} 않은 그룹: {', '.join(left)}")
             _report(say, results, dry_run)
-            raise CommandError("카톡 전송 실패") from None
+            raise CommandError("카톡 방 열기 실패" if dry_run else "카톡 전송 실패") from None
         try:
             done = ctx.client.mark_done(g, m if is_prev else None)
         except Exception as e:  # 연결·시간 초과·응답 형식 오류 모두: 보낸 건 이미 나갔다
