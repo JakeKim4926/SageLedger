@@ -235,7 +235,7 @@ export interface Copy {
     cols: { month: string; monthNum: string; category: string; paid: string; due: string; rate: string; count: string }
     monthExpense: (m: number) => string
   }
-  capture: { settle: (ym: string) => string; unpaidTitle: (n: number) => string; none: string; footer: (date: string) => string; table: (year: string) => string; targetMark: (month: string) => string }
+  capture: { settle: (ym: string) => string; footer: (date: string) => string; table: (year: string) => string; targetMark: (month: string) => string }
 }
 
 const a: Copy = {
@@ -471,8 +471,6 @@ const a: Copy = {
   },
   capture: {
     settle: (ym) => `${ym} 정산`,
-    unpaidTitle: (n) => `미납 ${n}명`,
-    none: '미납 없음 — 모두 냈어요',
     footer: (d) => `${d} 기준`,
     targetMark: (m) => `${m} = 정산한 달`,
     table: (y) => `${y}년 개인 입금 내역`,
@@ -510,7 +508,7 @@ const b: Copy = {
     empty: '기간 내 기록 없음',
     emptyExpense: '기간 내 지출 없음',
   },
-  capture: { ...a.capture, none: '미납 없음', targetMark: (m) => `${m} 정산 월` },
+  capture: { ...a.capture, targetMark: (m) => `${m} 정산 월` },
 }
 
 /** 확정안은 A의 문장형 문구를 써요 */

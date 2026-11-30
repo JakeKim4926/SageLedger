@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
-import { Icon } from '../components/Icon'
 import { LogoMark, Wordmark } from '../components/Logo'
 import type { MockData } from '../fixtures/types'
 import { useCopy, useTraits } from '../lib/direction'
@@ -100,16 +99,7 @@ export function S9Capture({ data }: { data: MockData }) {
         ))}
       </dl>
 
-      <section
-        aria-label="미납 현황"
-        className={`flex items-center gap-5 rounded-lg border px-8 py-6 ${unpaid.length ? 'border-warn-line' : 'border-line'}`}
-      >
-        <Icon name={unpaid.length ? 'alert' : 'check'} size={48} className={unpaid.length ? 'shrink-0 text-warn' : 'shrink-0 text-gold'} />
-        <p className="text-cap-unpaid">
-          <span className={`font-bold ${unpaid.length ? 'text-warn' : ''}`}>{unpaid.length ? c.capture.unpaidTitle(unpaid.length) : c.capture.none}</span>
-          {unpaid.length > 0 && <span className="font-semibold"> · {unpaid.map((u) => `${u.name} ${u.months.length}개월`).join(', ')}</span>}
-        </p>
-      </section>
+      {/* 미납은 아래 표의 미납 칸이 보여줘서 위쪽 미납 상자는 뺐어요 (2026-11-30) */}
 
       <section aria-label={c.capture.table(String(year))} className="flex flex-col gap-3">
         <table className="w-full table-fixed border-separate border-spacing-0 text-cap-cell">
