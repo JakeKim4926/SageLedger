@@ -58,7 +58,9 @@ def test_month_summary_counts_target_month_only(ledger):
     s = month_summary(ledger)
     assert (s["month"], s["income"], s["expense"], s["balance"]) == ("2026-03", 100, 30000, 60100)
     assert [(u["name"], u["months"]) for u in s["unpaid"]] == [("회원삼", ["2026-02"])]
-    assert "⚠️ 미납   회원삼 1개월" in s["text"]
+    # 문구에는 미납이 없다 (unpaid 는 캡처용으로만 남는다)
+    assert s["text"] == ("📢 테스트 모임 3월 장부 정리 완료됐어요!\n\n💰 수입   100원\n💸 지출   30,000원\n"
+                         "🏦 잔액   60,100원\n\n3월 한 달도 고생 많으셨습니다 🙌")
 
 
 def test_month_summary_for_given_month_without_imports(ledger):
@@ -84,7 +86,7 @@ def test_summary_unpaid_lists_target_month_when_applied_on_last_day(ledger):
     assert {u["member_id"]: u["months"] for u in bundle["unpaid"]} == {"m03": ["2026-02"]}
     summary_unpaid = {u["member_id"]: u["months"] for u in bundle["summary"]["unpaid"]}
     assert summary_unpaid == {"m03": ["2026-02"], "m04": ["2026-03"]}
-    assert "회원사 1개월" in bundle["summary"]["text"]
+    assert "미납" not in bundle["summary"]["text"]
 
 
 def test_stats_monthly_and_members(ledger):

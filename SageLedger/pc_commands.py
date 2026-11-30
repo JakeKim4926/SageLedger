@@ -48,6 +48,41 @@ class CommandError(RuntimeError):
     pass
 
 
+class Kakao(Protocol):
+    """PC 카카오톡 창 조작 (kakao_sender). 테스트에서는 가짜로 바꾼다."""
+    def ensure_ready(self) -> None: ...
+    def open_room(self, room: str) -> int: ...
+    def send_file(self, room_hwnd: int, path: Path) -> None: ...
+    def send_text(self, room_hwnd: int, text: str) -> None: ...
+
+
+class PcKakao:
+    """실제 PC 카카오톡. pywin32 는 Windows 에만 있어서 쓸 때 불러온다."""
+    def __init__(self) -> None:
+        from . import kakao_sender
+        self._k = kakao_sender
+
+    def ensure_ready(self) -> None:
+        self._call(self._k.ensure_kakao_ready)
+
+    def open_room(self, room: str) -> int:
+        return self._call(self._k.open_room, room)
+
+    def send_file(self, room_hwnd: int, path: Path) -> None:
+        self._call(self._k.send_file, room_hwnd, path)
+
+    def send_text(self, room_hwnd: int, text: str) -> None:
+        self._call(self._k.send_text, room_hwnd, text)
+
+    @staticmethod
+    def _call(fn, *args):
+        """카톡 창 조작 오류(KakaoNotReady, 클립보드 잠김 같은 pywin32 오류)를 모두 CommandError 로."""
+        try:
+            return fn(*args)
+        except Exception as e:
+            raise CommandError(str(e) or type(e).__name__) from None
+
+
 @dataclass
 class Context:
     root: Path  # data/, input/, config/ 가 있는 폴더
@@ -58,6 +93,7 @@ class Context:
         default=lambda path, pw: parse_kakaobank_transactions(path, password=pw))
     env: dict = field(default_factory=dict)  # .env 값 (거래내역 파일 비번)
     capture: Callable[[str, dict, dict], bytes] = capture_page  # (API 주소, 묶음, 아바타) → PNG (명세 7.2)
+    kakao: Callable[[], Kakao] = PcKakao  # 카톡 자동 전송 (명세 4.4). 보낼 때만 만든다
 
     def ledger_path(self, g: str) -> Path:
         return self.root / "data" / g / "ledger.json"
@@ -70,6 +106,10 @@ class Context:
 
     def share_path(self, g: str) -> Path:
         return self.root / "data" / g / "share" / "latest.png"
+
+    def send_path(self, g: str, month: str) -> Path:
+        """카톡으로 보낼 캡처 (서버에서 받은 것)"""
+        return self.root / "data" / g / "share" / f"send-{month}.png"
 
     def category_rules(self) -> dict:
         return load_yaml(self.root / "config" / "category_rules.yml")
@@ -281,6 +321,138 @@ def upload(ctx: Context, g: str, summary_month: Optional[str] = None) -> None:
         if summary_month != last_month:
             raise CommandError(f"요약 달은 지난달({last_month})만 지정할 수 있습니다: {summary_month}")
     _upload(ctx, g, ledger, summary_month)
+
+
+# --- 4.4 카톡 자동 전송 ------------------------------------------------------------------------
+
+def all_groups(ctx: Context) -> list[str]:
+    """장부가 있는 그룹 (data/<그룹>/ledger.json)."""
+    return sorted(p.parent.name for p in (ctx.root / "data").glob("*/ledger.json") if ID.match(p.parent.name))
+
+
+def _share_target(reply: dict, month: Optional[str]) -> tuple[Optional[tuple[str, str, bool]], str]:
+    """보낼 (달, 문구, 직전 달인가) 와, 못 보내면 그 이유.
+
+    판단은 서버가 준 공유 상태 그대로다 (웹 공유 화면과 같다).
+    """
+    s, prev = reply["share"], reply.get("prev")
+    m = s["month"]
+    if month is None or month == m:
+        if s["state"] == "ready" or (s["state"] == "done" and month == m):
+            return (m, reply["summary"] or "", False), ""
+        if s["state"] == "done":
+            why = f"{m} 정산은 이미 보냈어요 (다시 보내려면 --month {m})"
+        elif s["state"] == "locked":
+            why = f"{m} 정산은 아직 잠겨 있어요 (말일 0시에 열려요)"
+        else:
+            why = f"PC에서 {m} 말일 이후 거래내역을 반영해야 해요"
+        # 웹 대시보드의 직전 달 줄처럼, 아직 안 보낸 직전 달을 알려 준다
+        if prev and prev["done_at"] is None:
+            why += f". {prev['month']} 정산은 아직 안 보냈어요 (--month {prev['month']})"
+        return None, why
+    if prev and month == prev["month"]:
+        return (month, prev["summary"], True), ""
+    can = f"{m}" + (f", {prev['month']}" if prev else "")
+    return None, f"{month} 정산은 지금 보낼 수 없어요 (보낼 수 있는 달: {can})"
+
+
+def _done_matches(reply: dict, month: str, is_prev: bool) -> bool:
+    """완료 표시 응답이 보낸 달을 완료로 적었는가 (계획과 전송 사이에 묶음이 바뀌면 다를 수 있다)."""
+    if is_prev:
+        p = reply.get("prev")
+        return bool(p) and p["month"] == month and p["done_at"] is not None
+    s = reply.get("share") or {}
+    return s.get("month") == month and s.get("state") == "done"
+
+
+def share(ctx: Context, groups: list[str], month: Optional[str] = None, dry_run: bool = False) -> None:
+    """서버에서 정산 문구·캡처를 받아 PC 카톡 단톡방으로 이미지 → 문구 순으로 보내고
+    완료로 표시한다 (명세 4.4).
+
+    month: 직전 달 다시 보내기, 또는 이미 보낸 보는 달 다시 보내기. dry_run: 방 열기까지만.
+    카톡 단계에서 실패하면 화면 상태를 믿을 수 없어서 멈추고, 남은 그룹을 알려 준다.
+    """
+    from .config import load_room
+
+    if ctx.client is None:
+        raise CommandError("--no-upload 로는 보낼 수 없어요 (서버에서 문구·이미지를 받아야 해요).")
+    if month is not None:
+        _check_ym(month, "보낼 달")
+    say = ctx.console.say
+    plan: list[tuple[str, str, str, str, bool, Path]] = []
+    for g in dict.fromkeys(groups):  # 같은 그룹을 두 번 적어도 한 번만
+        check_group_id(g)
+        target, why = _share_target(ctx.client.get_share(g), month)
+        if target is None:
+            say(f"- {g}: 건너뜀 — {why}")
+            continue
+        m, text, is_prev = target
+        _check_ym(m, "서버가 준 달")
+        try:
+            room = load_room(g, ctx.root / "config" / "groups.yml")
+        except KeyError as e:
+            say(f"- {g}: 건너뜀 — {e.args[0]}")
+            continue
+        png = ctx.client.get_capture(g, m if is_prev else None)
+        if png is None:
+            say(f"- {g}: 건너뜀 — {m} 캡처 이미지가 없어요 (`sage.py upload {g}` 로 다시 올려 주세요)")
+            continue
+        path = ctx.send_path(g, m)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(png)
+        plan.append((g, room, m, text, is_prev, path))
+
+    if not plan:
+        say("보낼 모임이 없어요.")
+        return
+    how = "방 열기까지만" if dry_run else "캡처 이미지 → 정산 문구, 보낸 뒤 웹에 완료 표시"
+    say(f"전송 계획 ({how}):")
+    for g, room, m, _, is_prev, _ in plan:
+        say(f"  - {g}: {m} 정산{' (지난달)' if is_prev else ''} → '{room}'")
+    ask = "위 내용을 각 단톡방으로 보낼까요? 보내는 동안 키보드·마우스를 건드리지 마세요."
+    if not dry_run and not ctx.console.confirm(ask):
+        say("보내지 않았어요.")
+        return
+
+    kakao = ctx.kakao()
+    kakao.ensure_ready()
+    results: list[str] = []
+    for i, (g, room, m, text, is_prev, path) in enumerate(plan):
+        try:
+            hwnd = kakao.open_room(room)
+            if dry_run:
+                results.append(f"{g}: '{room}' 방을 열었어요 (보내지 않음)")
+                continue
+            kakao.send_file(hwnd, path)
+            kakao.send_text(hwnd, text)
+        except CommandError as e:
+            left = [p[0] for p in plan[i + 1:]]
+            results.append(f"{g}: 카톡으로 보내다 멈췄어요 ({e}). 이 방에 무엇이 갔는지 확인해 주세요")
+            if left:
+                results.append(f"보내지 않은 그룹: {', '.join(left)} "
+                               f"(확인 뒤 `sage.py share {' '.join(left)}`)")
+            _report(say, results, dry_run)
+            raise CommandError("카톡 전송 실패") from None
+        try:
+            done = ctx.client.mark_done(g, m if is_prev else None)
+        except Exception as e:  # 연결·시간 초과·응답 형식 오류 모두: 보낸 건 이미 나갔다
+            results.append(f"{g}: '{room}' 에 보냈지만 웹에 완료로 표시하지 못했어요 ({e}). "
+                           "관리자 화면에서 [보냈어요]를 눌러 주세요")
+            continue
+        if not _done_matches(done, m, is_prev):
+            results.append(f"{g}: '{room}' 에 {m} 정산을 보냈는데, 그사이 장부가 바뀌어 웹의 완료 표시가 "
+                           "보낸 내용과 다를 수 있어요. 관리자 화면에서 확인해 주세요")
+            continue
+        results.append(f"{g}: {m} 정산을 '{room}' 에 보냈어요")
+    _report(say, results, dry_run)
+
+
+def _report(say: Callable[[str], None], results: list[str], dry_run: bool) -> None:
+    say("결과:")
+    for r in results:
+        say(f"  - {r}")
+    if not dry_run:
+        say("각 단톡방에 이미지와 문구가 제대로 갔는지 한 번 확인해 주세요.")
 
 
 # --- 3.3 그룹 관리 ----------------------------------------------------------------------------

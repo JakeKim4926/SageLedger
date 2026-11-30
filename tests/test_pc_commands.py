@@ -322,3 +322,181 @@ def test_upload_client_requires_https(url, ok):
     else:
         with pytest.raises(UploadError, match="https"):
             UploadClient(url, "token")
+
+
+# --- 4.4 카톡 자동 전송 -----------------------------------------------------------------------
+
+class FakeKakao:
+    def __init__(self):
+        self.calls: list[tuple] = []
+
+    def ensure_ready(self):
+        self.calls.append(("ready",))
+
+    def open_room(self, room):
+        self.calls.append(("open", room))
+        return 7
+
+    def send_file(self, hwnd, path):
+        self.calls.append(("file", hwnd, Path(path).read_bytes()))
+
+    def send_text(self, hwnd, text):
+        self.calls.append(("text", hwnd, text))
+
+
+def share_state(state="ready", month="2026-11", prev=None, summary="11월 문구"):
+    return {"name": "테스트 모임", "share": {"state": state, "month": month, "opens_at": "", "done_at": None,
+                                          "next_opens_at": None},
+            "summary": summary if state in ("ready", "done") else None, "prev": prev}
+
+
+class ShareClient(FakeClient):
+    def __init__(self, reply, capture=b"PNG", fail_done=False):
+        super().__init__()
+        self.reply, self.capture, self.fail_done = reply, capture, fail_done
+
+    def get_share(self, g):
+        return self.reply
+
+    def get_capture(self, g, month=None):
+        self.calls.append(("get_capture", g, month))
+        return self.capture
+
+    def mark_done(self, g, month=None):
+        if self.fail_done:
+            raise UploadError("업로드 실패 409")
+        self.calls.append(("done", g, month))
+        return {}
+
+
+def share_ctx(root, client, kakao, confirms=(True,)):
+    (root / "config" / "groups.yml").write_text("groups:\n  test:\n    kakao_room: 테스트방\n",
+                                                encoding="utf-8")
+    ctx = context(root, FakeConsole(confirms=confirms), client)
+    ctx.kakao = lambda: kakao
+    return ctx
+
+
+def test_share_sends_image_then_text_then_marks_done(root):
+    client, kakao = ShareClient(share_state()), FakeKakao()
+    cmd.share(share_ctx(root, client, kakao), ["test"])
+    assert kakao.calls == [("ready",), ("open", "테스트방"), ("file", 7, b"PNG"), ("text", 7, "11월 문구")]
+    assert ("get_capture", "test", None) in client.calls and ("done", "test", None) in client.calls
+
+
+def test_share_prev_month_uses_prev_summary_and_capture(root):
+    prev = {"month": "2026-10", "done_at": None, "summary": "10월 문구"}
+    client, kakao = ShareClient(share_state(state="needs_import", prev=prev)), FakeKakao()
+    cmd.share(share_ctx(root, client, kakao), ["test"], month="2026-10")
+    assert ("text", 7, "10월 문구") in kakao.calls
+    assert ("get_capture", "test", "2026-10") in client.calls and ("done", "test", "2026-10") in client.calls
+
+
+@pytest.mark.parametrize("reply, month, why", [
+    (share_state(state="locked"), None, "잠겨"),
+    (share_state(state="needs_import"), None, "반영해야"),
+    (share_state(state="done"), None, "이미 보냈어요"),
+    (share_state(prev={"month": "2026-10", "done_at": None, "summary": ""}), "2026-09",
+     "보낼 수 있는 달: 2026-11, 2026-10"),
+])
+def test_share_skips_what_server_does_not_allow(root, reply, month, why):
+    client, kakao = ShareClient(reply), FakeKakao()
+    ctx = share_ctx(root, client, kakao)
+    cmd.share(ctx, ["test"], month=month)
+    assert kakao.calls == [] and not [c for c in client.calls if c[0] in ("get_capture", "done")]
+    assert any(why in s for s in ctx.console.said)
+
+
+def test_share_resend_done_month_only_when_asked(root):
+    client, kakao = ShareClient(share_state(state="done")), FakeKakao()
+    cmd.share(share_ctx(root, client, kakao), ["test"], month="2026-11")
+    assert ("text", 7, "11월 문구") in kakao.calls and ("done", "test", None) in client.calls
+
+
+def test_share_dry_run_only_opens_room(root):
+    client, kakao = ShareClient(share_state()), FakeKakao()
+    cmd.share(share_ctx(root, client, kakao, confirms=()), ["test"], dry_run=True)
+    assert kakao.calls == [("ready",), ("open", "테스트방")]
+    assert not [c for c in client.calls if c[0] == "done"]
+
+
+def test_share_cancel_sends_nothing(root):
+    client, kakao = ShareClient(share_state()), FakeKakao()
+    cmd.share(share_ctx(root, client, kakao, confirms=(False,)), ["test"])
+    assert kakao.calls == [] and not [c for c in client.calls if c[0] == "done"]
+
+
+def test_share_without_capture_skips(root):
+    client, kakao = ShareClient(share_state(), capture=None), FakeKakao()
+    ctx = share_ctx(root, client, kakao)
+    cmd.share(ctx, ["test"])
+    assert kakao.calls == [] and any("캡처 이미지가 없어요" in s for s in ctx.console.said)
+
+
+def test_share_done_failure_is_reported_not_raised(root):
+    client, kakao = ShareClient(share_state(), fail_done=True), FakeKakao()
+    ctx = share_ctx(root, client, kakao)
+    cmd.share(ctx, ["test"])
+    assert ("text", 7, "11월 문구") in kakao.calls
+    assert any("[보냈어요]" in s for s in ctx.console.said)
+
+
+def test_share_needs_upload_client(root):
+    with pytest.raises(cmd.CommandError, match="no-upload"):
+        cmd.share(context(root, FakeConsole(), None), ["test"])
+
+
+def test_all_groups_lists_ledgers(root):
+    assert cmd.all_groups(context(root, FakeConsole(), FakeClient())) == ["test"]
+
+
+class FailingKakao(FakeKakao):
+    """두 번째 방에서 문구를 보내다 실패하는 카톡."""
+    def send_text(self, hwnd, text):
+        if len([c for c in self.calls if c[0] == "text"]) == 1:
+            raise cmd.CommandError("클립보드 잠김")
+        super().send_text(hwnd, text)
+
+
+def multi_ctx(root, client, kakao):
+    (root / "config" / "groups.yml").write_text(
+        "groups:\n  test:\n    kakao_room: 방1\n  two:\n    kakao_room: 방2\n  three:\n    kakao_room: 방3\n",
+        encoding="utf-8")
+    ctx = context(root, FakeConsole(confirms=(True,)), client)
+    ctx.kakao = lambda: kakao
+    return ctx
+
+
+def test_share_stops_on_kakao_failure_and_lists_the_rest(root):
+    client, kakao = ShareClient(share_state()), FailingKakao()
+    ctx = multi_ctx(root, client, kakao)
+    with pytest.raises(cmd.CommandError, match="카톡 전송 실패"):
+        cmd.share(ctx, ["test", "two", "three"])
+    # 실패한 two 는 완료 표시 안 함
+    assert [c for c in client.calls if c[0] == "done"] == [("done", "test", None)]
+    assert ("open", "방3") not in kakao.calls
+    assert any("보내지 않은 그룹: three" in s for s in ctx.console.said)
+
+
+def test_share_dedupes_groups(root):
+    client, kakao = ShareClient(share_state()), FakeKakao()
+    cmd.share(share_ctx(root, client, kakao), ["test", "test"])
+    assert [c[0] for c in kakao.calls].count("text") == 1
+
+
+def test_share_warns_when_done_reply_differs(root):
+    class Moved(ShareClient):
+        def mark_done(self, g, month=None):
+            return {"share": {"month": "2026-11", "state": "ready"}, "prev": None}  # 그새 다시 반영됨
+    client, kakao = Moved(share_state()), FakeKakao()
+    ctx = share_ctx(root, client, kakao)
+    cmd.share(ctx, ["test"])
+    assert any("그사이 장부가 바뀌어" in s for s in ctx.console.said)
+
+
+def test_share_skip_mentions_unsent_prev(root):
+    prev = {"month": "2026-10", "done_at": None, "summary": "10월 문구"}
+    client, kakao = ShareClient(share_state(state="locked", prev=prev)), FakeKakao()
+    ctx = share_ctx(root, client, kakao)
+    cmd.share(ctx, ["test"])
+    assert any("2026-10 정산은 아직 안 보냈어요 (--month 2026-10)" in s for s in ctx.console.said)
