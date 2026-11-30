@@ -3,8 +3,17 @@ import { createPortal } from "react-dom";
 
 export interface TooltipProps {
   text: string;
+  /** 둘째 줄 (예: 미납 달 "9월, 10월") */
+  detail?: string;
   children: ReactNode;
   className?: string;
+  /**
+   * 있으면 누르기 = 고르기 (S3 회원 머리: 누르면 내 이름). 말풍선은 마우스 올림·키보드 포커스로만 열리고,
+   * 터치는 고르기만 한다 (한 번 누르기에 두 뜻을 겹치지 않게, design/mockup/src/components/Tooltip.tsx)
+   */
+  onSelect?: () => void;
+  /** onSelect 가 있을 때 지금 골라져 있는지 (aria-pressed) */
+  pressed?: boolean;
 }
 
 /** 지금 열린 말풍선을 닫는 함수 (한 번에 하나만 열리게) */
@@ -17,7 +26,7 @@ let closeOpen: (() => void) | null = null;
  * 한 번에 하나만 열리고, 바깥을 누르거나·스크롤하거나·Esc 를 누르면 닫힌다 (iOS 는 탭해도 포커스가 안 옮겨져서 blur 로는 안 닫힌다).
  * 키보드로 연 것만 스크롤하면 따라간다 (Tab 이 화면을 스크롤해서). 스크롤 영역에 잘리지 않게 body 에 고정 위치로 그린다.
  */
-export function Tooltip({ text, children, className = "" }: TooltipProps) {
+export function Tooltip({ text, detail, children, className = "", onSelect, pressed }: TooltipProps) {
   const id = useId();
   const ref = useRef<HTMLButtonElement>(null);
   const lastPointer = useRef(""); // 마지막으로 누른 입력 방식 (click 에는 pointerType 이 없어서 pointerdown 에서 기억)
@@ -55,14 +64,16 @@ export function Tooltip({ text, children, className = "" }: TooltipProps) {
         ref={ref}
         type="button"
         aria-describedby={pos ? id : undefined}
+        aria-pressed={onSelect ? (pressed ?? false) : undefined}
         onPointerEnter={(e) => e.pointerType === "mouse" && show()}
         onPointerLeave={(e) => e.pointerType === "mouse" && hide()}
         onPointerDown={(e) => (lastPointer.current = e.pointerType)}
         onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()}
         onBlur={hide}
         onClick={() => {
-          // 마우스는 올림으로 이미 열려 있다. 터치·펜·키보드(Enter)는 누를 때마다 열고 닫기
-          if (lastPointer.current !== "mouse") {
+          if (onSelect) onSelect();
+          // 마우스는 올림으로 이미 열려 있다. 터치·펜·키보드(Enter)는 누를 때마다 열고 닫기 (고르기 버튼이면 열지 않는다)
+          else if (lastPointer.current !== "mouse") {
             if (pos) hide();
             else show();
           }
@@ -78,9 +89,10 @@ export function Tooltip({ text, children, className = "" }: TooltipProps) {
             id={id}
             role="tooltip"
             style={{ left: pos.x, top: pos.y }}
-            className="pointer-events-none fixed z-50 -translate-x-1/2 rounded-sm bg-ink px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-on-ink shadow-overlay"
+            className="pointer-events-none fixed z-50 flex -translate-x-1/2 flex-col rounded-sm bg-ink px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-on-ink shadow-overlay"
           >
-            {text}
+            <span className={detail ? "font-bold" : ""}>{text}</span>
+            {detail && <span>{detail}</span>}
           </span>,
           document.body,
         )}

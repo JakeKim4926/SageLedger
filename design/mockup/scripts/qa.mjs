@@ -152,7 +152,7 @@ const smallTargets = (page) =>
     [...document.querySelectorAll('a[href], button, [role="option"], input, select, summary')]
       .filter((el) => !el.closest('[data-catalog]'))
       // S3 표 칸 버튼은 예외: 회원 머리 버튼(44px 이상)과 같은 동작(내 이름)을 하는 보조 누름 영역이고 Tab 도 멈추지 않아요 (2026-11-30)
-      .filter((el) => !(el.closest('tbody') && el.getAttribute('tabindex') === '-1'))
+      .filter((el) => !(el.closest('[role="region"][aria-label$="개인 입금 내역"] tbody') && el.getAttribute('tabindex') === '-1'))
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
       .map(({ el, r }) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 12)}" ${Math.round(r.width)}×${Math.round(r.height)}`),
@@ -588,7 +588,7 @@ async function run(engineName, browser, mobileDevice) {
           const want = { 정상: 0, 선납: 0, 지연: 0, '납부 시점 모름': 0 }
           for (const m of b.members)
             for (const [mo, d] of Object.entries(b.dues.deposits[m.id] ?? {}))
-              if (mo.startsWith(y) && (d.amount === null || d.amount === feeAt(m, mo)))
+              if (mo.startsWith(y) && (d.amount === null || feeAt(m, mo) === null || d.amount === feeAt(m, mo)))
                 want[{ on_time: '정상', early: '선납', late: '지연' }[d.timing] ?? '납부 시점 모름']++
           const got = {}
           for (const k of Object.keys(want)) got[k] = await mp2.locator(`main ol li[aria-label$=", ${k}"]`).count()

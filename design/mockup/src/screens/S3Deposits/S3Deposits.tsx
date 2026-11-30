@@ -72,7 +72,15 @@ export function S3Deposits({ data }: { data: MockData }) {
               { value: 'members', label: c.memberView },
             ]}
           />
-          <MemberPicker members={membersOfYear(b, year)} avatars={data.avatars} value={meId} onChange={setMe} />
+          <MemberPicker
+            members={membersOfYear(b, year)}
+            avatars={data.avatars}
+            value={meId}
+            onChange={(id) => {
+              setUndo(null) // 선택기로 바꾸면 앞서 누르기로 바꾼 것의 [되돌리기]는 낡은 값이라 닫아요
+              setMe(id)
+            }}
+          />
         </div>
         {/* 폰(마우스 없음)에는 말풍선이 없어서, 내 이름의 미납 상태를 선택기 밑 한 줄로 (34번 시안) */}
         {!canHover && me && meUnpaid && (

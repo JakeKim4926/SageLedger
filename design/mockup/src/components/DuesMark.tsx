@@ -22,7 +22,7 @@ export function DuesMark({ shape, amount, timing }: { shape: FeeShape; amount: n
       {shape === 'number' && (
         <>
           <circle cx="15" cy="11" r={r} className="fill-bg" stroke="currentColor" strokeWidth="1.4" />
-          <text x="15" y="14.6" textAnchor="middle" fontSize={Number.isInteger(man) ? 10 : 9} fontWeight="700" fill="currentColor">
+          <text x="15" y="14.6" textAnchor="middle" fontSize={Number.isInteger(man) ? 10 : 9} className="font-bold" fill="currentColor">
             {man}
           </text>
         </>

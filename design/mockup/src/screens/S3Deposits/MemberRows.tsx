@@ -111,7 +111,7 @@ export function MemberRows({
                 aria-pressed={isMe}
                 aria-label={`${m.name}, ${feeText}, ${c.s3.pickAsMe}`}
                 onClick={() => onPick(m.id)}
-                className="absolute inset-0 rounded-sm"
+                className="absolute inset-0 rounded-sm -outline-offset-2"
               />
               <div className="flex min-w-0 items-center gap-3 lg:w-64 lg:shrink-0">
                 <Avatar member={m} src={data.avatars[m.id]} />
