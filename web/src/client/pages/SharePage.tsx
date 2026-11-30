@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { AdminForbidden } from "../app/AdminForbidden";
 import { BareShell } from "../app/BareShell";
 import { RetryState } from "../app/RetryState";
+import { Badge } from "../components/ui/Badge";
 import { BusyLabel } from "../components/ui/BusyLabel";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -14,16 +15,18 @@ import { Toast } from "../components/ui/Toast";
 import { useLoadStage } from "../components/ui/useLoadStage";
 import { CapturePending } from "../features/share/components/CapturePending";
 import { NoCapture } from "../features/share/components/NoCapture";
+import { PrevExpired } from "../features/share/components/PrevExpired";
 import { ShareButton } from "../features/share/components/ShareButton";
 import { ShareSkeleton } from "../features/share/components/ShareSkeleton";
 import { Step } from "../features/share/components/Step";
 import { useCapture } from "../features/share/hooks/useCapture";
 import { useShareRefetch } from "../features/share/hooks/useShareRefetch";
+import { captureFileName, expiredMonth, prevTarget, prevView } from "../features/share/share";
 import { captureUrl, getShare, markShareDone, type AdminReply } from "../lib/api";
 import { useCanHover } from "../lib/media";
 import { EXPIRED_STATE } from "../lib/session";
 import type { ShareReply, ShareState } from "../../shared/api";
-import { kstMdHm, monthName } from "../../shared/time";
+import { kstMdHm, lastDayLabel, monthName } from "../../shared/time";
 
 const TOAST_MS = 2_400;
 const LOAD_TIMEOUT_MS = 10_000;
@@ -34,10 +37,15 @@ type Act = "share" | "save" | "copy";
  * - 폰: [문구 복사하고 이미지 공유하기] 한 번 → 카톡에서 붙여넣기 안내. 공유창을 닫으면 행동으로 치지 않는다 (28번)
  * - PC(또는 이미지 파일 공유가 안 되는 폰): [이미지 저장] + [문구 복사]
  * - [보냈어요] 를 눌러야 완료 (27번: 기다림·연결 없음·실패·409 다시 받기). 불러오기는 25·26번, 403 은 24번
+ * - ?month=<직전 달>: 서버가 보낼 수 있다고 준 직전 달(prev)과 같으면 그 달을 보낸다 (30·31번: [지난달] 배지, 안내 한 줄,
+ *   질문·버튼·토스트에 달 이름). 보는 달도 직전 달도 아니면(열어 둔 사이 달이 바뀜) 36번 안내 카드만 보여주고 주소는 그대로 둔다.
+ *   판정: 열 때, 다시 받기 타이머(직전 달이 바뀌는 시각), 직전 달 [보냈어요] 409
  */
 export function SharePage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const monthParam = search.get("month");
   const canHover = useCanHover();
   const [reply, setReply] = useState<AdminReply<ShareReply> | null>(null);
   const [body, setBody] = useState<ShareReply | null>(null); // 마지막으로 받은 공유 화면 (다시 받기가 실패해도 둔다)
@@ -61,10 +69,11 @@ export function SharePage() {
     setReply(r);
     if (r.status === 200) {
       setBody(r.body);
-      setView(r.body.share);
+      const target = prevTarget(r.body, monthParam);
+      setView(target ? prevView(target) : r.body.share);
     }
     return r.status === 200;
-  }, [id]);
+  }, [id, monthParam]);
   useEffect(() => {
     void load();
     return () => loading.current?.abort();
@@ -76,9 +85,15 @@ export function SharePage() {
   }, [toast]);
 
   const open = view?.state === "ready" || view?.state === "done";
-  const capture = useCapture(id, `${id}-${view?.month ?? ""}.png`, open && body?.name != null);
-  // 잠김이 열리는 시각·이번 달이 열리는 시각이 되면 한 번 다시 받는다 (S7 과 같은 규칙)
-  const shares = useMemo(() => (view ? [view] : null), [view]);
+  const target = body ? prevTarget(body, monthParam) : null;
+  const isPrev = !!target && view?.month === target.month;
+  const expired = body ? expiredMonth(body, monthParam) : null;
+  const captureMonth = isPrev ? target.month : undefined;
+  const fileName = body?.name && view ? (isPrev ? captureFileName(body.name, id, view.month) : `${id}-${view.month}.png`) : "";
+  const capture = useCapture(id, fileName, open && body?.name != null && !expired, captureMonth);
+  // 잠김이 열리는 시각·이번 달이 열리는 시각이 되면 한 번 다시 받는다 (S7 과 같은 규칙). 직전 달을 보는 동안에도 보는 달 기준
+  const watched = isPrev || expired ? (body?.share ?? null) : view;
+  const shares = useMemo(() => (watched ? [watched] : null), [watched]);
   useShareRefetch(shares, () => void load());
   const stage = useLoadStage(reply === null && !body, () => loading.current?.abort());
 
@@ -106,9 +121,9 @@ export function SharePage() {
       </>,
     );
 
-  const month = monthName(view.month);
+  const month = monthName(expired ?? view.month);
   const didAct = acted?.month === view.month ? acted.keys : [];
-  const text = body.summary ?? "";
+  const text = (isPrev ? target.summary : body.summary) ?? "";
   const file = capture.file;
   const noCapture = file === null;
   const hasFile = file instanceof File;
@@ -176,7 +191,7 @@ export function SharePage() {
     setMarking(true);
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), LOAD_TIMEOUT_MS); // 응답 없이 걸려 있으면 10초에 끊고 실패로
-    const r = await markShareDone(id, ctrl.signal);
+    const r = await markShareDone(id, ctrl.signal, captureMonth);
     window.clearTimeout(timer);
     if (r.status !== 409) setMarking(false);
     if (r.status === 401) return void navigate("/", { replace: true, state: EXPIRED_STATE });
@@ -187,11 +202,18 @@ export function SharePage() {
       setMarking(false);
       if (!ok) return say("완료로 표시하지 못했어요. 다시 눌러 주세요.", "error");
       setActed(null);
+      // 직전 달: 그 달을 더 이상 보낼 수 없게 됨 → 안내 카드가 이유를 말한다 (36번)
+      if (isPrev) return say(`${month} 정산은 보냈다고 표시하지 못했어요`, "error");
       return say("공유 상태가 바뀌었어요. 화면을 새로 불러왔어요.", "error");
     }
     if (r.status !== 200) return say("완료로 표시하지 못했어요. 다시 눌러 주세요.", "error");
-    setView(r.body.share);
     setActed(null);
+    if (isPrev && r.body.prev) {
+      setBody({ ...body, share: r.body.share, prev: { ...r.body.prev, summary: text } });
+      setView(prevView(r.body.prev));
+      return say(`${month} 정산을 보냈다고 표시했어요`);
+    }
+    setView(r.body.share);
     say("전송 완료로 표시했어요");
   };
 
@@ -207,10 +229,31 @@ export function SharePage() {
         </Link>
         <div className="flex flex-col gap-0.5">
           <p className="truncate text-body text-fg-muted">{body.name}</p>
-          <h1 className="text-title">{month} 정산 공유</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-title">{month} 정산 공유</h1>
+            {isPrev && <Badge tone="gold">지난달</Badge>}
+          </div>
+          {isPrev && (
+            <p className="mt-1 flex items-start gap-1.5 text-body text-fg-muted">
+              <Icon name="info" size={18} className="mt-0.5 shrink-0" />
+              지난달 정산이에요. 이미지와 문구 모두 {month} 기준({lastDayLabel(view.month)})이에요.
+            </p>
+          )}
         </div>
 
-        {!open ? (
+        {expired ? (
+          <PrevExpired
+            month={expired}
+            nowPrev={body.prev?.month ?? null}
+            onDashboard={() => void navigate("/admin")}
+            onOpenPrev={() => {
+              if (!body.prev) return;
+              // 같은 화면에서 주소만 바뀌므로, 다시 받는 동안 이번 달 화면이 끼지 않게 바로 직전 달로
+              setView(prevView(body.prev));
+              void navigate(`/admin/share/${encodeURIComponent(id)}?month=${body.prev.month}`);
+            }}
+          />
+        ) : !open ? (
           <div className="flex max-w-xl flex-col gap-(--sl-gap-block)">
             <Notice tone="ok" icon={view.state === "locked" ? "lock" : "monitor"} title={view.state === "locked" ? "아직 공유할 수 없어요" : "PC에서 반영이 필요해요"}>
               {view.state === "locked"
@@ -232,7 +275,7 @@ export function SharePage() {
                 <>
                   <img src={capture.url ?? undefined} alt="보낼 이미지" className="w-full rounded-md border border-line" />
                   <a
-                    href={captureUrl(id)}
+                    href={captureUrl(id, captureMonth)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex min-h-11 w-fit items-center gap-1 text-caption font-semibold text-gold underline-offset-4 hover:underline lg:min-h-8"
@@ -247,8 +290,16 @@ export function SharePage() {
             <div className="flex flex-col gap-(--sl-gap-block)">
               {view.state === "done" && view.done_at && (
                 <div className="flex flex-col gap-2">
-                  <ShareButton state="done" month={month} sentAt={kstMdHm(view.done_at)} onResend={() => setView({ ...view, state: "ready" })} />
-                  <p className="text-caption text-fg-muted">이미 보낸 정산이에요. 다시 보내면 완료 시각이 새로 바뀌어요.</p>
+                  <ShareButton
+                    state="done"
+                    month={month}
+                    sentAt={kstMdHm(view.done_at)}
+                    doneLabel={isPrev ? `${kstMdHm(view.done_at)} ${month} 전송 완료` : undefined}
+                    onResend={() => setView({ ...view, state: "ready" })}
+                  />
+                  <p className="text-caption text-fg-muted">
+                    {isPrev ? `이미 보낸 ${month} 정산이에요.` : "이미 보낸 정산이에요."} 다시 보내면 완료 시각이 새로 바뀌어요.
+                  </p>
                 </div>
               )}
 
@@ -278,6 +329,7 @@ export function SharePage() {
                           <Button icon="download" className="w-full" disabled={!hasFile} onClick={saveImage}>
                             이미지 저장
                           </Button>
+                          {isPrev && <p className="mt-1 pl-1 text-caption text-fg-muted">{fileName}</p>}
                         </Step>
                         <Step n={2} done={didAct.includes("copy")}>
                           <Button
@@ -305,13 +357,13 @@ export function SharePage() {
                     )}
                   </ol>
                   <div className="flex flex-col gap-2 border-t border-line pt-(--sl-gap-block)">
-                    <p className="text-card">단톡방에 보냈나요?</p>
+                    <p className="text-card">{isPrev ? `${month} 정산을 단톡방에 보냈나요?` : "단톡방에 보냈나요?"}</p>
                     <Button variant="primary" disabled={didAct.length === 0 || noCapture} busy={marking} onClick={() => void confirm()}>
                       <BusyLabel
                         idle={
                           <>
                             <Icon name="check" size={18} />
-                            보냈어요
+                            {isPrev ? `${month} 정산 보냈어요` : "보냈어요"}
                           </>
                         }
                         busy="완료로 표시하고 있어요"

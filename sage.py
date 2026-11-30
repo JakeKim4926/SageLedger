@@ -3,6 +3,7 @@
   uv run python sage.py apply fit                      매달: 최신 거래내역 반영 → 저장 → 웹 업로드
   uv run python sage.py undo fit                       마지막 저장(반영·회원 변경) 되돌리기 (확인 후)
   uv run python sage.py upload fit                     지금 장부를 웹에 다시 올리기
+  uv run python sage.py upload fit --summary-month 2026-10   엑셀에서 옮긴 장부의 지난달 정산 요약도 올리기
   uv run python sage.py group new fit --name "F. I. T" --start 2026-12 --opening 0
       --tier 취직=20000 --tier 미취직=10000            새 그룹 (비밀번호를 묻고 등록)
   uv run python sage.py group import fit input/fit/장부.xlsx   기존 엑셀 장부 → JSON (이전 때 한 번)
@@ -79,8 +80,10 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("apply", help="최신 거래내역 반영")
     a.add_argument("group")
     a.add_argument("--file", type=Path, help="거래내역 파일 (기본: input/<그룹>/ 의 최신 파일)")
-    for name, help_ in (("undo", "마지막 저장 되돌리기"), ("upload", "지금 장부를 웹에 다시 올리기")):
-        sub.add_parser(name, help=help_).add_argument("group")
+    sub.add_parser("undo", help="마지막 저장 되돌리기").add_argument("group")
+    u = sub.add_parser("upload", help="지금 장부를 웹에 다시 올리기")
+    u.add_argument("group")
+    u.add_argument("--summary-month", help="반영 기록이 없는 장부의 정산 요약 달 YYYY-MM (엑셀 이전 장부)")
 
     g = sub.add_parser("group", help="그룹 관리").add_subparsers(dest="action", required=True)
     n = g.add_parser("new", help="새 그룹")
@@ -140,7 +143,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         elif c == "undo":
             cmd.undo(ctx, args.group)
         elif c == "upload":
-            cmd.upload(ctx, args.group)
+            cmd.upload(ctx, args.group, args.summary_month)
         elif c == "group":
             {"new": lambda: cmd.group_new(ctx, args.group, args.name, parse_tiers(args.tier), args.start,
                                           args.opening, args.kakao_pw_env),

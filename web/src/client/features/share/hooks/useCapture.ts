@@ -14,9 +14,9 @@ export interface Capture {
 
 /**
  * 공유 캡처를 파일로 한 번 받아 미리보기·공유·저장에 같이 쓴다. 서버는 전송 가능·완료일 때만 내준다 (spec 4.4).
- * 파일로 받아야 "캡처 없음(404)"과 "받다가 실패"를 나눌 수 있다.
+ * 파일로 받아야 "캡처 없음(404)"과 "받다가 실패"를 나눌 수 있다. month 는 직전 달을 보낼 때만.
  */
-export function useCapture(groupId: string, name: string, enabled: boolean): Capture {
+export function useCapture(groupId: string, name: string, enabled: boolean, month?: string): Capture {
   const [file, setFile] = useState<Capture["file"]>(undefined);
   const [url, setUrl] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -27,7 +27,7 @@ export function useCapture(groupId: string, name: string, enabled: boolean): Cap
     let objectUrl: string | null = null;
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), TIMEOUT_MS); // 응답 없이 걸려 있으면 10초에 끊고 실패로
-    void getCaptureFile(groupId, name, ctrl.signal).then((f) => {
+    void getCaptureFile(groupId, name, ctrl.signal, month).then((f) => {
       window.clearTimeout(timer);
       if (!alive) return;
       setFile(f);
@@ -42,6 +42,6 @@ export function useCapture(groupId: string, name: string, enabled: boolean): Cap
       ctrl.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [groupId, name, enabled, round]);
+  }, [groupId, name, enabled, month, round]);
   return { file, url, reload: () => setRound((n) => n + 1) };
 }

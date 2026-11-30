@@ -280,6 +280,30 @@ def test_upload_without_summary_skips_capture(root):
     assert any("캡처는 건너뛰었어요" in s for s in console.said)
 
 
+def test_upload_with_summary_month_captures_that_month(root):
+    client, capture = FakeClient(), FakeCapture()
+    cmd.upload(context(root, FakeConsole(), client, capture=capture), "test", "2026-01")
+    assert [c[0] for c in client.calls] == ["capture", "bundle"]
+    assert bundles(client)[0][2]["summary"]["month"] == "2026-01"
+    assert capture.calls[0][1]["summary"]["month"] == "2026-01"
+
+
+@pytest.mark.parametrize("month, msg", [("2026-1", "YYYY-MM"), ("2026-02", "지난달"), ("2025-12", "지난달")])
+def test_upload_summary_month_rejects_bad_month(root, month, msg):
+    client = FakeClient()
+    with pytest.raises(cmd.CommandError, match=msg):
+        cmd.upload(context(root, FakeConsole(), client), "test", month)  # 지금 = 2026-02
+    assert client.calls == []
+
+
+def test_upload_summary_month_only_without_imports(root):
+    assert cmd.apply(context(root, FakeConsole(confirms=[True]), FakeClient()), "test", FILE)
+    client = FakeClient()
+    with pytest.raises(cmd.CommandError, match="반영 기록이 없는"):
+        cmd.upload(context(root, FakeConsole(), client), "test", "2026-01")
+    assert client.calls == []
+
+
 def test_ledger_group_id_must_match_folder(root):
     ledger = ledger_of(root)
     ledger["group"]["id"] = "other"

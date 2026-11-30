@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Bundle } from "../src/shared/contract";
-import { type ShareRecord, shareState } from "../src/server/services/shareState";
+import { type PrevRecord, prevShare, type ShareRecord, shareState } from "../src/server/services/shareState";
 import { shareOpensAt } from "../src/shared/time";
 
 function bundle(month: string | null, exportedAt: string | null): Bundle | null {
@@ -58,10 +58,51 @@ describe("shareState", () => {
     expect(shareState(bundle("2026-11", "2026-11-30T09:00:00"), null, kst("2026-11-30T10:00:00")).next_opens_at).toBeNull(); // 이번 달 전송 가능
   });
 
+  it("엑셀 이전 장부: 반영 기록 없이 달을 지정한 요약은 완성된 달로 본다", () => {
+    const b = bundle("2026-10", null);
+    expect(shareState(b, null, kst("2026-11-20T12:00:00")).state).toBe("ready");
+    expect(shareState(b, done("2026-10", null as unknown as string), kst("2026-11-20T12:00:00")).state).toBe("done");
+  });
+
   it("말일 00:00 KST 경계 (UTC 로는 전날 15:00)", () => {
     expect(shareOpensAt("2026-11").toISOString()).toBe("2026-11-29T15:00:00.000Z");
     const b = bundle("2026-11", "2026-11-30T00:00:00");
     expect(shareState(b, null, new Date("2026-11-29T14:59:59Z")).state).toBe("locked");
     expect(shareState(b, null, new Date("2026-11-29T15:00:00Z")).state).toBe("ready");
+  });
+});
+
+describe("prevShare (직전 달 다시 보내기)", () => {
+  const stored = (month: string, exported: string | null, doneAt: string | null, isTrusted = false): PrevRecord =>
+    ({ month, text: `${month} 문구`, exported_at: exported, trusted: isTrusted, done_at: doneAt });
+
+  it("11/30 엑셀 이전 10월 요약이 묶음에 있으면: 11월 반영 필요 + 10월 처음 보내기", () => {
+    const b = bundle("2026-10", null);
+    const s = shareState(b, null, kst("2026-11-30T10:00:00"));
+    expect([s.state, s.month]).toEqual(["needs_import", "2026-11"]);
+    expect(prevShare(s.month, b, null, null)).toEqual({ month: "2026-10", done_at: null, text: "", from: "bundle" });
+  });
+
+  it("묶음의 10월 요약을 보냈으면 다시 보내기 (완료 시각)", () => {
+    const b = bundle("2026-10", "2026-10-31T01:00:00");
+    expect(prevShare("2026-11", b, done("2026-10", "2026-10-31T01:00:00"), null)?.done_at).toBe("x");
+  });
+
+  it("11월을 반영한 뒤에는 옮겨 둔 10월 요약에서", () => {
+    const b = bundle("2026-11", "2026-11-30T09:00:00");
+    expect(prevShare("2026-11", b, null, stored("2026-10", "2026-10-31T01:00:00", null)))
+      .toEqual({ month: "2026-10", done_at: null, text: "2026-10 문구", from: "stored" });
+    expect(prevShare("2026-11", b, null, stored("2026-10", null, null, true))?.from).toBe("stored");
+    expect(prevShare("2026-11", b, null, stored("2026-10", "2026-10-30T13:00:00", "2026-11-01T00:00:00Z"))?.done_at)
+      .toBe("2026-11-01T00:00:00Z"); // 보낸 적 있으면 말일 전 것이라도 다시 보내기
+  });
+
+  it.each([
+    ["말일 전에 내보낸 직전 달을 보낸 적 없음", bundle("2026-10", "2026-10-30T13:00:00"), null],
+    ["옮겨 둔 요약이 두 달 전", bundle("2026-11", "2026-11-30T09:00:00"), stored("2026-09", "2026-09-30T01:00:00", "y")],
+    ["장부 없음", null, null],
+    ["옮겨 둔 요약도 묶음 요약도 없음", bundle("2026-11", "2026-11-30T09:00:00"), null],
+  ])("숨김: %s", (_name, b, st) => {
+    expect(prevShare("2026-11", b, null, st)).toBeNull();
   });
 });

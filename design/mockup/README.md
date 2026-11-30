@@ -48,7 +48,7 @@ npm run icons      # 파비콘·홈 화면 아이콘을 public/ 에 다시 만�
 | `?screen=deposits&year=2026&month=2026-06` | 통계(납부율)에서 고른 달 행에 이번 달과 같은 골드 위아래 선 |
 | `…&state=loading\|error\|offline\|forbidden\|nodata` | 그룹 화면(S2~S6)의 불러오는 중·실패·다른 모임·장부 없음. `?screen=<없는 이름>` 은 404, `excel=fail` 은 엑셀 실패. 전체 목록은 [../states.md](../states.md) |
 | `?screen=admin` | S7 관리자 대시보드 — 모임 카드 5개(전송 가능·완료·반영 필요·잠김·장부 없음). 모임 이름을 누르면 `admin=1` 로 그 모임 장부 |
-| `?screen=share&group=fit` | S8 공유 미리보기. `device=phone\|pc`(없으면 마우스 기기 = PC). `group=badminton` 이미 보냄, `group=test` 반영 필요 |
+| `?screen=share&group=fit` | S8 공유 미리보기. `device=phone\|pc`(없으면 마우스 기기 = PC). `group=badminton` 이미 보냄, `group=test` 반영 필요. `month=2026-10` 이면 직전 달 보내기 (`group=fit` 이미 보냄, `group=test` 처음). `month=2026-09` 이면 직전 달이 바뀌어 보낼 수 없는 안내 (36번) |
 | `?screen=rules` | S6 회칙·공지 (마크다운). `&state=empty` 는 빈 회칙 |
 | `?dir=a&screen=capture` | S9 캡처 전용 화면 (1200px) |
 | `…&fixture=stress` | 검수용: 긴 모임 이름 + 큰 금액 |
