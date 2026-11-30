@@ -6,7 +6,7 @@ import { useCanHover } from "../../../lib/media";
 import type { Bundle, YearMonth } from "../../../../shared/contract";
 import { formatManwon, formatNumber } from "../../../../shared/money";
 import { monthName } from "../../../../shared/time";
-import { feeAt, feeHistory, feeMonthOf, yearGrid } from "../deposits";
+import { cellLabel, feeAt, feeMonthOf, unpaidSummary, yearGrid } from "../deposits";
 import { DepositCell, cellTone } from "./DepositCell";
 
 export interface DepositTableProps {
@@ -16,6 +16,8 @@ export interface DepositTableProps {
   /** 화면의 이번 달 (generated_at 의 달) */
   thisMonth: YearMonth;
   meId: string | null;
+  /** 회원 머리나 그 사람 칸을 누름 → 내 이름 (design/mockup S3 32번). kbd: 키보드(Enter·Space)로 누름 */
+  onPick: (id: string, kbd: boolean) => void;
   /** 통계(T5)에서 고른 달: 이번 달 행과 같은 골드 위아래 선 */
   focusMonth: YearMonth | null;
 }
@@ -32,7 +34,7 @@ const totalTop = "border-t-(length:--sl-line-double) border-double border-t-ink"
  * - PC 1440: 12명이 가로 스크롤 없이. 마우스 올린 행·열은 선으로
  * - 표 안 바탕색은 미납·내 이름 강조 두 가지뿐
  */
-export function DepositTable({ groupId, bundle, year, thisMonth, meId, focusMonth }: DepositTableProps) {
+export function DepositTable({ groupId, bundle, year, thisMonth, meId, onPick, focusMonth }: DepositTableProps) {
   const canHover = useCanHover();
   const [hover, setHover] = useState<Hover>({ r: null, c: null });
   const g = yearGrid(bundle, year, { thisMonth });
@@ -80,7 +82,8 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, focusMont
           ))}
           <col className="w-(--sl-col-total)" />
         </colgroup>
-        <thead>
+        {/* data-pick-area: 키보드로 내 이름을 바꾼 뒤 포커스가 여기(와 토스트)를 떠나야 [되돌리기] 시간이 흐른다 (35번 ②) */}
+        <thead data-pick-area>
           <tr>
             <th scope="col" className="sticky top-0 left-0 z-30 border-b border-b-ink bg-bg px-2 text-left align-bottom font-semibold lg:px-3">
               <span className="block pb-2">월</span>
@@ -88,6 +91,7 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, focusMont
             {g.members.map((m, ci) => {
               const isMe = m.id === meId;
               const fee = feeAt(m, feeMonth);
+              const unpaid = unpaidSummary(bundle, m.id, year);
               return (
                 <th
                   key={m.id}
@@ -96,17 +100,23 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, focusMont
                   style={{ boxShadow: shadow(null, ci, false) }}
                   className={`sticky top-0 z-20 border-b border-b-ink px-1 pt-1 pb-1 align-bottom font-normal ${isMe ? `${meBorder} bg-gold-tint` : `bg-bg ${colLines}`}`}
                 >
-                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 전체 이름과 회비 이력을 보여 준다 */}
+                  {/* 머리 전체(아바타·이름·회비)가 누르는 영역: 누르면 내 이름, 마우스를 올리면 전체 이름과 지금 미납 여부.
+                      버튼은 글자 없이 머리 위에 겹친다: 읽기 이름(35번 ③ "회원3, 월 2만원, 내 이름")이 보이는 글자("나", "2만원")와
+                      달라도 되게 (보이는 글자를 버튼 안에 두면 읽기 이름이 그 글자를 담아야 한다, WCAG 2.5.3). 회원별 줄과 같은 방식 */}
                   <Tooltip
-                    text={`${m.name} · 월 ${feeHistory(m)}`}
-                    className="flex min-h-(--sl-touch) w-full min-w-0 flex-col items-center gap-1 rounded-sm px-0.5 py-1"
-                  >
+                    text={`${m.name} · ${unpaid.count ? `미납 ${unpaid.count}개월` : "미납 없음"}`}
+                    detail={unpaid.months || undefined}
+                    onSelect={(e) => onPick(m.id, e.detail === 0)}
+                    label={`${m.name}, 월 ${fee !== null ? formatManwon(fee) : "–"}, ${isMe ? "내 이름" : "내 이름으로 정하기"}`}
+                    className="absolute inset-0 rounded-sm -outline-offset-2"
+                  />
+                  <span aria-hidden="true" className="flex min-h-(--sl-touch) w-full min-w-0 flex-col items-center gap-1 px-0.5 py-1">
                     <Avatar name={m.name} src={m.has_avatar ? avatarUrl(groupId, m.id) : undefined} size="var(--sl-avatar-head)" />
                     <span className={`block w-full truncate text-center ${isMe || hover.c === ci ? "font-bold" : "font-semibold"}`}>{m.name}</span>
                     <span className="text-caption text-fg-muted">
                       {isMe ? <span className="font-semibold text-gold">나</span> : fee !== null ? formatManwon(fee) : "–"}
                     </span>
-                  </Tooltip>
+                  </span>
                 </th>
               );
             })}
@@ -139,16 +149,26 @@ export function DepositTable({ groupId, bundle, year, thisMonth, meId, focusMont
                 </th>
                 {(g.cells[r] ?? []).map((cell, ci) => {
                   const member = g.members[ci];
-                  const isMe = member?.id === meId;
+                  if (!member) return null;
+                  const isMe = member.id === meId;
                   return (
                     <td
-                      key={member?.id ?? ci}
+                      key={member.id}
                       data-r={r}
                       data-c={ci}
                       style={{ boxShadow: shadow(r, ci, marked) }}
-                      className={`h-(--sl-row-h) border-b border-b-line px-1 text-center ${cellTone(cell, isMe)} ${isMe ? meBorder : colLines}`}
+                      className={`h-(--sl-row-h) border-b border-b-line p-0 text-center ${cellTone(cell, isMe)} ${isMe ? meBorder : colLines}`}
                     >
-                      <DepositCell cell={cell} />
+                      {/* 칸도 누르면 그 사람이 내 이름. 키보드는 머리 버튼으로 (칸마다 Tab 이 멈추지 않게, 35번 ④) */}
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={`${cellLabel(member, mo, cell)}${isMe ? "" : ", 누르면 내 이름으로"}`}
+                        onClick={(e) => onPick(member.id, e.detail === 0)}
+                        className="flex h-(--sl-row-h) w-full items-center justify-center px-1"
+                      >
+                        <DepositCell cell={cell} />
+                      </button>
                     </td>
                   );
                 })}

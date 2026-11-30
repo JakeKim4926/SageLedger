@@ -24,7 +24,8 @@ from .ledger import (
 
 # 웹 업로드 묶음 규격 버전 (contracts/bundle.schema.json). ledger.json 의 SCHEMA_VERSION 과 따로 올린다.
 # 2: summary.unpaid[].months 가 개수 → 미납 달 목록 (S9 캡처 표의 정산 달 미납 칸, 2026-11-27)
-BUNDLE_SCHEMA_VERSION = 2
+# 3: 입금 칸마다 납부 시점 timing (S3 회원별 보기 정상·선납·지연, 2026-11-30)
+BUNDLE_SCHEMA_VERSION = 3
 
 BUNDLE_SCHEMA = Path(__file__).resolve().parents[1] / "contracts" / "bundle.schema.json"
 
@@ -178,6 +179,19 @@ def _dues_segments(ledger: dict, member: dict, last: str) -> list[dict]:
     return segments
 
 
+def deposit_timing(ym: str, date: Optional[str]) -> Optional[str]:
+    """납부 시점: 입금일의 달이 그 칸의 달(ym)과 같으면 on_time, 앞이면 early, 뒤면 late.
+
+    입금일이 없으면(예전 장부에서 옮긴 기록) None.
+    """
+    if not date:
+        return None
+    paid = ym_index(date[:7])
+    if paid == ym_index(ym):
+        return "on_time"
+    return "early" if paid < ym_index(ym) else "late"
+
+
 def build_bundle(ledger: dict, rules_md: str, as_of: datetime,
                  avatars: frozenset[str] = frozenset(), summary_month: Optional[str] = None,
                  site_url: Optional[str] = None) -> dict:
@@ -199,7 +213,8 @@ def build_bundle(ledger: dict, rules_md: str, as_of: datetime,
                      "has_avatar": m["id"] in avatars}
                     for m in ledger["members"]],
         "dues": {"months": ledger["dues"]["months"],
-                 "deposits": {mid: {ym: {"date": s.get("date"), "amount": s.get("amount")}
+                 "deposits": {mid: {ym: {"date": s.get("date"), "amount": s.get("amount"),
+                                         "timing": deposit_timing(ym, s.get("date"))}
                                     for ym, s in slots.items()}
                               for mid, slots in ledger["dues"]["deposits"].items()}},
         "cashbook": [{"seq": e.get("seq"), "date": e.get("date"), "kind": e.get("kind"),

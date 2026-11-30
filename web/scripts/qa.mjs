@@ -21,7 +21,10 @@
 //      연결 끊김(+요청 없이 토스트)·장부 없음·403·401·관리자 배지·로그아웃.
 //      W8 엑셀: PC 버튼·폰 더보기로 받은 파일의 시트·값 = 묶음 값, 만드는 중(aria-disabled·포커스·문구), 실패 토스트·다시 누를 수 있음.
 //   9) S3 (--login=<그룹> 으로 g/<그룹>/deposits 를 검사할 때): 연도별 미납 칸 수 = unpaid[].months, 1440 표 가로 스크롤 0(12명 이하),
-//      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수, 아바타 불러옴, 회원 머리 툴팁(키보드·폰 터치), 불러오는 중.
+//      ?month= 행 골드 선, 내 이름 기억, 회원별 보기 줄 수·빨간 칸·기호 시점 수 = 묶음 timing, 아바타 불러옴,
+//      회원 머리 말풍선(키보드·마우스, 지금 미납 여부), 누르면 내 이름(마우스·폰 터치·칸, [되돌리기] 토스트, 폰 미납 한 줄), 불러오는 중,
+//      머리·칸 읽기 이름, 토스트 한 번에 하나(엑셀 ↔ 되돌리기), 토스트는 표 바로 뒤 DOM, 키보드·마우스 멈춤 → 벗어나면 4초 (design 35번).
+//      S3 표 칸 버튼(머리와 같은 동작, Tab 정지점 아님)은 44px 검사에서 뺀다.
 //  10) S4 (--login=<그룹> 으로 g/<그룹>/ledger 를 검사할 때): 기본 달 = 마지막 달, 줄 순번·요약 = 묶음 값, ‹ ›·달 고르기, 한 해(그해 줄·요약·연도 바꾸기),
 //      전체 기간(최근 달부터, 달 제목 수), 분류 합계, ?seq= 줄 표시가 화면 안, 날짜·구분 없는 줄, 없는 분류·빈 장부·빈 달·빈 해 문구, 불러오는 중.
 //  11) S5 (--login=<그룹> 으로 g/<그룹>/stats 를 검사할 때): 기간 4종의 T1 요약·T4 분류 줄·T8 순서와 링크·T2/T3/T5 링크·표로 보기 = 묶음 값,
@@ -76,6 +79,8 @@ const overflowX = (page) => page.evaluate(() => document.documentElement.scrollW
 const smallTargets = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('a[href], button, [role="option"], input, select, summary')]
+      // S3 표 칸 버튼은 예외: 회원 머리 버튼(44px 이상)과 같은 동작(내 이름)을 하는 보조 누름 영역이고 Tab 도 멈추지 않는다
+      .filter((el) => !(el.closest('[role="region"][aria-label$="개인 입금 내역"] tbody') && el.getAttribute("tabindex") === "-1"))
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
       .map(({ el, r }) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 12)}" ${Math.round(r.width)}×${Math.round(r.height)}`),
@@ -584,6 +589,8 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
   const page0 = `/g/${login}/deposits`;
   const bundle = JSON.parse(readFileSync(new URL(DEV.groups[login].bundle, import.meta.url.replace(/scripts\/qa\.mjs$/, ""))));
   const tagOf = (w, what) => `[${engine} ${w}] S3 ${what}`;
+  // 내 이름인지는 머리 버튼 읽기 이름 끝 ", 내 이름" (35번 ③: 켜고 끄는 버튼이 아니다)
+  const isMeHead = async (loc) => ((await loc.getAttribute("aria-label")) ?? "").endsWith(", 내 이름");
   const thisMonth = bundle.generated_at.slice(0, 7);
   const firstY = Number(bundle.dues.months.first.slice(0, 4));
   const lastY = Number(bundle.dues.months.last.slice(0, 4));
@@ -643,27 +650,37 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     await ctx.close();
   }
   {
-    // 회원별 보기: 줄 수 = 그해 회원 수, "미납 N개월" = unpaid[].months 중 그해 달 수 (연도마다)
+    // 회원별 보기: 줄 수 = 그해 회원 수, 빨간 칸 = unpaid[].months 중 그해 달, 기호의 납부 시점 수 = 묶음 timing (연도마다)
+    const feeOf = (m, mo) => m.dues.filter((d) => d.from <= mo).at(-1)?.amount ?? null;
+    const timingName = { on_time: "정상", early: "선납", late: "지연" };
     for (const y of years) {
       const page = await open(context, `${page0}?year=${y}&view=members`, 390);
       await page.locator("li[data-member]").first().waitFor({ timeout: 5000 }).catch(() => {}); // 묶음을 받기 전에 세지 않게
       const rows = await page.locator("li[data-member]").count();
       check(rows === membersOf(y).length, `${tagOf(390, `회원별 ${y}`)}: 줄 ${rows} ≠ 회원 ${membersOf(y).length}`);
-      for (const m of membersOf(y)) {
-        const n = (bundle.unpaid.find((u) => u.member_id === m.id)?.months ?? []).filter((mo) => mo.startsWith(String(y))).length;
-        const t = await page.locator(`li[data-member="${m.id}"]`).innerText({ timeout: 2000 }).catch(() => "");
-        const shown = Number(t.match(/미납 (\d+)개월/)?.[1] ?? 0);
-        check(shown === n, `${tagOf(390, `회원별 ${y}`)}: ${m.name} 미납 ${shown}개월 ≠ 그해 ${n}개월`);
-      }
+      const red = await page.locator('main ol li[aria-label$=", 미납"]').count();
+      const unpaid = bundle.unpaid.reduce((n, u) => n + u.months.filter((mo) => mo.startsWith(String(y))).length, 0);
+      const want = { 정상: 0, 선납: 0, 지연: 0, "납부 시점 모름": 0 };
+      for (const m of membersOf(y))
+        for (const [mo, d] of Object.entries(bundle.dues.deposits[m.id] ?? {}))
+          if (mo.startsWith(String(y)) && isMember(m, mo) && (d.date !== null || d.amount !== null) && (d.amount === null || feeOf(m, mo) === null || d.amount === feeOf(m, mo)))
+            want[timingName[d.timing] ?? "납부 시점 모름"]++;
+      const got = {};
+      for (const k of Object.keys(want)) got[k] = await page.locator(`main ol li[aria-label$=", ${k}"]`).count();
+      check(red === unpaid && JSON.stringify(got) === JSON.stringify(want), `${tagOf(390, `회원별 ${y}`)}: 미납 칸 ${red}/${unpaid}, 시점 ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
       await page.close();
     }
   }
   {
-    // 회원 머리 툴팁: 키보드로 열린다
-    const page = await open(context, page0, 1440);
+    // 회원 머리 말풍선: 키보드로 열리고 지금 미납 여부(지금까지 전체)를 보여 준다
+    const ctx = await browser.newContext(useWebkit ? devices["iPhone 13"] : {});
+    await ctx.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.groups[login].password }, headers: { Origin: DEV.baseUrl } });
+    const page = await open(ctx, page0, 1440);
     await page.locator("thead th button").first().focus();
     const tip = await page.getByRole("tooltip").innerText().catch(() => "");
-    check(tip.includes("월 "), `${tagOf(1440, "툴팁")}: 회비 이력 말풍선이 안 보임`);
+    const first = membersOf(Number(thisMonth.slice(0, 4)))[0];
+    const n0 = bundle.unpaid.find((u) => u.member_id === first?.id)?.months.length ?? 0;
+    check(tip.startsWith(`${first?.name} · ${n0 ? `미납 ${n0}개월` : "미납 없음"}`), `${tagOf(1440, "툴팁")}: 미납 말풍선 "${tip}"`);
     // Esc 로 닫힌다
     await page.keyboard.press("Escape");
     check((await page.getByRole("tooltip").count()) === 0, `${tagOf(1440, "툴팁")}: Esc 로 안 닫힘`);
@@ -674,44 +691,104 @@ if (login && login !== "admin" && paths.includes(`/g/${login}/deposits`)) {
     check(tips === 1, `${tagOf(1440, "툴팁 하나만")}: 키보드로 연 채 다른 머리에 올리니 ${tips}개`);
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.activeElement?.blur());
-    // 마우스: 올리면 열리고, 클릭해도 닫히지 않는다 (키보드로 연 첫 말풍선은 포커스를 빼서 닫고)
+    // 마우스: 올리면 열리고, 누르면 내 이름 (말풍선은 그대로) + [되돌리기] 토스트, PC 에는 선택기 밑 미납 줄이 없다
     await page.evaluate(() => document.activeElement?.blur());
     const head = page.locator("thead th button").nth(1);
+    const name1 = membersOf(Number(thisMonth.slice(0, 4)))[1]?.name ?? "";
     await head.hover();
     const hovered = await page.getByRole("tooltip").count();
     await head.click();
     const afterClick = await page.getByRole("tooltip").count();
-    check(hovered === 1 && afterClick === 1, `${tagOf(1440, "툴팁 마우스")}: 올린 뒤 ${hovered}개, 클릭한 뒤 ${afterClick}개`);
-    await page.close();
+    const pressed = await isMeHead(head);
+    const toast = await page.getByRole("status").filter({ hasText: `내 이름을 ${name1}` }).count();
+    const pcLine = await page.locator("main p").filter({ hasText: `${name1} · ` }).count();
+    const otherSay = (await page.locator("thead th button").nth(2).getAttribute("aria-label")) ?? "";
+    check(
+      hovered === 1 && afterClick === 1 && pressed && otherSay.endsWith(", 내 이름으로 정하기") && toast === 1 && pcLine === 0,
+      `${tagOf(1440, "누르면 내 이름")}: 올린 뒤 ${hovered}개, 클릭한 뒤 ${afterClick}개, 내 이름 ${pressed}, 남의 머리 "${otherSay}", 토스트 ${toast}, PC 미납 줄 ${pcLine}`,
+    );
+    // 35번 ①: 토스트는 한 번에 하나 (엑셀 토스트가 [되돌리기]를 대신하고, 다시 바꾸면 그 반대)
+    const undoToast = page.getByRole("status").filter({ hasText: "바꿨어요" });
+    const excelToast = page.getByRole("status").filter({ hasText: "엑셀 파일을 받았어요" });
+    await page.mouse.move(0, 0);
+    await page.getByRole("button", { name: "엑셀 내려받기" }).first().click();
+    await excelToast.waitFor({ timeout: 5000 }).catch(() => {});
+    const undoAfterExcel = await undoToast.count();
+    // 35번 ②: 키보드(Enter)로 바꾸면 포커스가 머리 줄에 있는 동안, 마우스·포커스가 토스트에 있는 동안 멈추고, 벗어나면 4초
+    await page.locator("thead th button").nth(3).focus();
+    await page.keyboard.press("Enter");
+    await undoToast.waitFor({ timeout: 2000 }).catch(() => {});
+    const excelAfterUndo = await excelToast.count();
+    const afterTable = await page.evaluate(() => {
+      const table = document.querySelector('[role="region"][aria-label$="개인 입금 내역"]');
+      const toast = [...document.querySelectorAll('[role="status"]')].find((x) => x.textContent?.includes("바꿨어요"));
+      const legend = document.querySelector('main [aria-label="범례"]');
+      const follows = (a, b) => (a.compareDocumentPosition(b) & a.DOCUMENT_POSITION_FOLLOWING) > 0;
+      return !!table && !!toast && !!legend && follows(table, toast) && follows(toast, legend);
+    });
+    await page.waitForTimeout(4500);
+    const kbdHeld = await undoToast.count();
+    // 토스트로 갔다가 머리 줄로 돌아와도(Shift+Tab) 계속 멈춤: 머리 줄·토스트를 모두 떠나야 센다
+    await page.getByRole("button", { name: "되돌리기" }).focus();
+    await page.locator("thead th button").first().focus();
+    await page.waitForTimeout(4500);
+    const backHeld = await undoToast.count();
+    await undoToast.locator("> div").hover(); // 알림 영역 자체는 크기 0, 보이는 상자는 그 안
+    await page.locator("button[aria-haspopup]").first().focus();
+    await page.waitForTimeout(4500);
+    const hoverHeld = await undoToast.count();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(4400);
+    const gone = await undoToast.count();
+    check(
+      undoAfterExcel === 0 && excelAfterUndo === 0 && afterTable && kbdHeld === 1 && backHeld === 1 && hoverHeld === 1 && gone === 0,
+      `${tagOf(1440, "S3 토스트")}: 엑셀 뒤 되돌리기 ${undoAfterExcel}, 되돌리기 뒤 엑셀 ${excelAfterUndo}, 표 바로 뒤 ${afterTable}, 키보드 멈춤 ${kbdHeld}, 머리 줄로 돌아옴 ${backHeld}, 마우스 멈춤 ${hoverHeld}, 벗어나고 4초 뒤 ${gone}`,
+    );
+    await ctx.close();
   }
   {
-    // 폰: 한 번 누르면 열리고 다시 누르면 닫힌다 (누를 때 오는 mouseenter·focus 가 바로 닫지 않게)
+    // 폰: 누르면 고르기만 (말풍선 없음) → 토스트 [되돌리기], 칸을 눌러도 그 사람, 선택기 밑 미납 한 줄 = 지금까지 전체 unpaid
     const touch = await browser.newContext(useWebkit ? devices["iPhone 13"] : devices["Pixel 7"]);
     await touch.request.post(`${DEV.baseUrl}/api/login`, { data: { password: DEV.groups[login].password }, headers: { Origin: DEV.baseUrl } });
     const page = await touch.newPage();
     await page.goto(DEV.baseUrl + page0);
     await page.getByRole("region").waitFor();
+    const ms = membersOf(Number(thisMonth.slice(0, 4)));
+    const lineOf = (m) => {
+      const n = bundle.unpaid.find((u) => u.member_id === m.id)?.months.length ?? 0;
+      return n ? `${m.name} · 미납 ${n}개월 · ` : `${m.name} · 미납 없음`;
+    };
     const head = page.locator("thead th button").nth(1);
     await head.tap();
-    const opened = await page.getByRole("tooltip").count();
-    await head.tap();
-    const closed = await page.getByRole("tooltip").count();
-    check(opened === 1 && closed === 0, `[${engine} 폰] S3 툴팁 터치: 누른 뒤 ${opened}개, 다시 누른 뒤 ${closed}개`);
-    // 한 번에 하나만: 다른 머리를 누르면 앞의 것이 닫히고 새 것이 열린다 (그 말풍선이 새 머리의 이력인지까지)
-    const head2 = page.locator("thead th button").nth(2);
-    await head.tap();
-    await head2.tap();
-    const one = await page.getByRole("tooltip").count();
-    const describes = (await head2.getAttribute("aria-describedby")) !== null && (await head.getAttribute("aria-describedby")) === null;
-    check(one === 1 && describes, `[${engine} 폰] S3 툴팁 하나만: ${one}개, 새 머리에 연결 ${describes}`);
-    // 바깥을 누르면 닫힌다 (iOS 는 탭해도 포커스가 안 옮겨져 blur 로는 안 닫혀서)
-    await page.locator("h1").first().tap();
-    check((await page.getByRole("tooltip").count()) === 0, `[${engine} 폰] S3 툴팁 바깥 탭: 안 닫힘`);
-    // 손가락으로 연 건 스크롤하면 닫힌다
-    await head.tap();
-    await page.evaluate(() => window.scrollBy(0, 40));
-    await page.waitForTimeout(150);
-    check((await page.getByRole("tooltip").count()) === 0, `[${engine} 폰] S3 툴팁 스크롤: 안 닫힘`);
+    const tips = await page.getByRole("tooltip").count();
+    const pressed = await isMeHead(head);
+    const toast = await page.getByRole("status").filter({ hasText: "바꿨어요" }).count();
+    const line = (await page.locator("main p").filter({ hasText: `${ms[1]?.name} · ` }).first().innerText().catch(() => "")).trim();
+    // 토스트가 표의 고정 월 열(z-10)보다 위에 그려진다: 상자 왼쪽·가운데 점의 맨 위 요소가 토스트 안
+    const onTop = await page.evaluate(() => {
+      const box = [...document.querySelectorAll('[role="status"] > div')].find((x) => x.textContent?.includes("바꿨어요"));
+      const r = box?.getBoundingClientRect();
+      if (!box || !r) return false;
+      const y = r.top + r.height / 2;
+      return [r.left + 12, r.left + r.width / 2].every((x) => box.contains(document.elementFromPoint(x, y)));
+    });
+    check(
+      tips === 0 && pressed && toast === 1 && onTop && line.startsWith(lineOf(ms[1])),
+      `[${engine} 폰] S3 머리 누름: 말풍선 ${tips}, 내 이름 ${pressed}, 토스트 ${toast}, 토스트가 맨 위 ${onTop}, 미납 줄 "${line}"`,
+    );
+    await page.getByRole("button", { name: "되돌리기" }).tap();
+    const undone = !(await isMeHead(head));
+    // 칸(Tab 이 멈추지 않는 버튼)을 눌러도 그 사람이 내 이름
+    const target = ms[2];
+    await page.locator(`tbody button[aria-label^="${target?.name} "]`).first().tap();
+    const head3 = await isMeHead(page.locator("thead th button").nth(2));
+    // 표 칸 읽기 (35번 ④): 남의 칸 끝에만 "누르면 내 이름으로"
+    const mySay = (await page.locator(`tbody button[aria-label^="${target?.name} "]`).first().getAttribute("aria-label")) ?? "";
+    const otherSay = (await page.locator(`tbody button[aria-label^="${ms[1]?.name} "]`).first().getAttribute("aria-label")) ?? "";
+    check(
+      undone && head3 && !mySay.includes("누르면") && otherSay.endsWith(", 누르면 내 이름으로"),
+      `[${engine} 폰] S3 되돌리기 ${undone}, 칸 누름 → ${target?.name} ${head3}, 내 칸 "${mySay}", 남의 칸 "${otherSay}"`,
+    );
     await touch.close();
   }
   for (const w of [390, 1440]) {

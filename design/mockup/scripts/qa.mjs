@@ -9,7 +9,7 @@
  *
  * 확인 항목 (실패하면 종료 코드 1):
  *   1) 7개 폭(320·360·390·430·768·1280·1440)과 폰 가로 화면에서 페이지 가로 넘침 없음 (320 = WCAG 리플로)
- *   2) 768 미만 폭에서 누르는 요소 44px 이상
+ *   2) 768 미만 폭에서 누르는 요소 44px 이상 (S3 표 칸 버튼은 빼요: 회원 머리 버튼과 같은 동작의 보조 영역, Tab 정지점 아님)
  *   3) PC 1440에서 입금 표 가로 스크롤 없음
  *   4) 색 대비: axe-core(WCAG AA) 위반 0 + 엄격 검사 — 큰 글자도 예외 없이 모든 글자 4.5:1 이상 (비활성 요소만 제외)
  *   5) S9 캡처: 준비 완료 표시, 높이 1440 이하, 1200px 밖 요소 없음
@@ -22,7 +22,9 @@
  *  10) 아이콘: index.html 이 가리키는 파비콘·홈 화면 아이콘·manifest 가 실제로 열려요
  *  11) axe-core 전체 규칙(WCAG 2.2 A·AA + 모범 사례) 위반 0 — 디자인 목록 페이지는 견본이 겹치는 landmark-unique 만 빼요
  *  12) 키보드: Tab 으로 갈 수 있는 모든 요소에 포커스 표시가 보여요 (투명한 겹친 선택창은 보이는 겉 영역의 테두리로)
- *  13) 4단계 요청 상태: 말풍선(터치 탭 열고 닫기·하나만·바깥 탭·스크롤로 닫힘, 마우스 올림·Esc), 입금일 없는 칸 읽기 문구, 회원별 보기 미납 = 그해, 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림(aria-disabled, 포커스 유지)·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
+ *  13) 4단계 요청 상태: S3 누르면 내 이름(터치는 고르기만·말풍선 없음, 칸도 누름, [되돌리기] 토스트, 폰 미납 한 줄 = 지금까지 전체 unpaid),
+ *      S3 구현 중 질문(35번): 머리·칸 읽기 이름, 토스트 한 번에 하나(엑셀 ↔ 되돌리기), 표 바로 뒤 DOM, 키보드·마우스 멈춤 → 벗어나면 4초,
+ *      S3 말풍선(마우스 올림 = 지금 미납 여부, 클릭해도 그대로, Esc), 입금일 없는 칸 읽기 문구, 회원별 보기 빨간 칸 = 그해 unpaid·기호 시점 수 = 묶음 timing, 로고 로더 단계(0.3초·3초·10초 실패), 실패 화면 [다시 시도] 기다림(aria-disabled, 포커스 유지)·재실패, 엑셀 만드는 중 → 받음/실패 토스트, S8 복사 실패 시 [보냈어요] 그대로 비활성, 캡처 없음이면 공유 버튼 모두 비활성,
  *      다음 달 카운트다운(next_opens_at), 각 상태 화면의 문구, S4 날짜 없는 줄(전체 맨 아래 묶음·한 달 안내)·구분 없는 줄(−, 기타 합계에 포함), S5 지출 분류 → 그해/전체 보기,
  *      S5 차트 그림은 Tab 정지점 없음·화면 읽기 숨김, 펼친 표 영역은 포커스 받음(axe),
  *      S7·S8 화면 상태 문구, S8 이미지 받는 중·실패 → 다시 불러오기, [보냈어요] 기다림·실패·409·401·403·끊김, 폰 공유창 취소·실패
@@ -150,6 +152,8 @@ const smallTargets = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('a[href], button, [role="option"], input, select, summary')]
       .filter((el) => !el.closest('[data-catalog]'))
+      // S3 표 칸 버튼은 예외: 회원 머리 버튼(44px 이상)과 같은 동작(내 이름)을 하는 보조 누름 영역이고 Tab 도 멈추지 않아요 (2026-11-30)
+      .filter((el) => !(el.closest('[role="region"][aria-label$="개인 입금 내역"] tbody') && el.getAttribute('tabindex') === '-1'))
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
       .map(({ el, r }) => `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 12)}" ${Math.round(r.width)}×${Math.round(r.height)}`),
@@ -526,8 +530,10 @@ async function run(engineName, browser, mobileDevice) {
       check(busy && Math.abs(w1 - w0) < 1 && after, `[${engineName}] 다시 시도 ${q}: 기다림 ${busy}, 폭 ${w0}→${w1}, 결과 ${after}`)
       await rp.close()
     }
-    // 말풍선: 터치는 누를 때마다 열고 닫기, 마우스는 올리면 열림
+    // S3 누르면 내 이름 (캔버스 32·34번): 터치는 고르기만(말풍선 없음) → 토스트 [되돌리기], 칸을 눌러도 그 사람, 폰은 선택기 밑 미납 한 줄
+    // 내 이름인지는 버튼 읽기 이름 끝 ", 내 이름"으로 봐요 (35번 ③: 켜고 끄는 버튼이 아니에요)
     {
+      const isMe = async (loc) => ((await loc.getAttribute('aria-label')) ?? '').endsWith(', 내 이름')
       const tctx = await browser.newContext({ ...(mobileDevice ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) })
       const tp = await tctx.newPage()
       await tp.goto(`${BASE}?screen=deposits&me=none`)
@@ -535,51 +541,105 @@ async function run(engineName, browser, mobileDevice) {
       const head = tp.locator('thead button').first()
       await head.tap()
       await tp.waitForTimeout(300)
-      const openAfterTap = await tp.getByRole('tooltip').count()
-      await head.tap()
-      await tp.waitForTimeout(300)
-      const closedAfterSecond = await tp.getByRole('tooltip').count()
-      check(openAfterTap === 1 && closedAfterSecond === 0, `[${engineName}] 말풍선 터치: 첫 탭 ${openAfterTap}, 두 번째 탭 ${closedAfterSecond}`)
-      // 하나만 열림 · 바깥을 누르면 닫힘 · 스크롤하면 닫힘
-      await head.tap()
-      await tp.locator('thead button').nth(1).tap()
+      const tips = await tp.getByRole('tooltip').count()
+      const pressed = await isMe(head)
+      const toast = await tp.getByRole('status').filter({ hasText: '내 이름을 회원1로 바꿨어요' }).count()
+      const line = (await tp.locator('main p').filter({ hasText: '회원1 · ' }).first().innerText().catch(() => '')).trim()
+      check(tips === 0 && pressed && toast === 1 && line === '회원1 · 미납 없음', `[${engineName}] S3 터치 머리: 말풍선 ${tips}, 내 이름 ${pressed}, 토스트 ${toast}, 미납 줄 "${line}"`)
+      await tp.getByRole('button', { name: '되돌리기' }).tap()
       await tp.waitForTimeout(200)
-      const one = await tp.getByRole('tooltip').allInnerTexts()
-      await tp.locator('h1').first().tap({ force: true })
+      const undone = !(await isMe(head))
+      // 칸(Tab 이 멈추지 않는 버튼)을 눌러도 그 사람이 내 이름. 미납 한 줄은 지금까지 전체 미납
+      await tp.locator('tbody button[aria-label^="회원3 9월"]').tap()
       await tp.waitForTimeout(200)
-      const outside = await tp.getByRole('tooltip').count()
-      await head.tap()
-      await tp.waitForTimeout(150)
-      await tp.evaluate(() => window.scrollBy(0, 120))
-      await tp.waitForTimeout(250)
-      const scrolled = await tp.getByRole('tooltip').count()
-      check(one.length === 1 && one[0].startsWith('회원2') && outside === 0 && scrolled === 0, `[${engineName}] 말풍선 터치: 두 개 누름 ${JSON.stringify(one)}, 바깥 ${outside}, 스크롤 ${scrolled}`)
+      const head3 = await isMe(tp.locator('thead button').nth(2))
+      const line3 = (await tp.locator('main p').filter({ hasText: '회원3 · ' }).first().innerText().catch(() => '')).trim()
+      check(undone && head3 && line3 === '회원3 · 미납 2개월 · 9월, 10월', `[${engineName}] S3 되돌리기 ${undone}, 칸 누름 → 회원3 ${head3}, 미납 줄 "${line3}"`)
+      // 표 칸 읽기 (35번 ④): 남의 칸 끝에만 "누르면 내 이름으로"
+      const mySay = await tp.locator('tbody button[aria-label^="회원3 9월"]').getAttribute('aria-label')
+      const otherSay = await tp.locator('tbody button[aria-label^="회원4 9월"]').getAttribute('aria-label')
+      check(!mySay.includes('누르면') && otherSay.endsWith(', 누르면 내 이름으로'), `[${engineName}] S3 칸 읽기: 내 칸 "${mySay}", 남의 칸 "${otherSay}"`)
       await tctx.close()
+      // 마우스: 올리면 말풍선(지금 미납 여부), 누르면 내 이름 (말풍선은 그대로), Esc 로 닫힘
       const mp = await open(browser, 'screen=deposits&me=none', { width: 1440, height: 900 })
-      await mp.locator('thead button').first().hover()
+      await mp.locator('thead button').nth(2).hover()
       await mp.waitForTimeout(150)
-      const hovered = await mp.getByRole('tooltip').count()
-      await mp.locator('thead button').first().click()
+      const tip = (await mp.getByRole('tooltip').allInnerTexts()).join('|')
+      await mp.locator('thead button').nth(2).click()
       await mp.waitForTimeout(150)
       const afterClick = await mp.getByRole('tooltip').count()
+      const mePressed = await isMe(mp.locator('thead button').nth(2))
+      const headSay = await mp.locator('thead button').nth(3).getAttribute('aria-label')
       await mp.keyboard.press('Escape')
       await mp.waitForTimeout(150)
       const afterEsc = await mp.getByRole('tooltip').count()
-      check(hovered === 1 && afterClick === 1 && afterEsc === 0, `[${engineName}] 말풍선 마우스: 올림 ${hovered}, 클릭 뒤 ${afterClick}, Esc 뒤 ${afterEsc}`)
+      const noLine = await mp.locator('main p').filter({ hasText: '회원3 · ' }).count()
+      check(
+        tip === '회원3 · 미납 2개월\n9월, 10월' && afterClick === 1 && mePressed && headSay === '회원4, 월 2만원, 내 이름으로 정하기' && afterEsc === 0 && noLine === 0,
+        `[${engineName}] S3 마우스: 말풍선 "${tip}", 클릭 뒤 ${afterClick}·내 이름 ${mePressed}, 남의 머리 "${headSay}", Esc 뒤 ${afterEsc}, PC 미납 줄 ${noLine}`,
+      )
+      // 35번 ①: 토스트는 한 번에 하나 (엑셀 토스트가 [되돌리기]를 대신하고, 다시 바꾸면 그 반대)
+      const undoToast = mp.getByRole('status').filter({ hasText: '바꿨어요' })
+      const excelToast = mp.getByRole('status').filter({ hasText: '엑셀 파일을 받았어요' })
+      await mp.getByRole('button', { name: /엑셀/ }).first().click()
+      await excelToast.waitFor({ timeout: 3000 }).catch(() => {})
+      const undoAfterExcel = await undoToast.count()
+      // 35번 ②: 키보드(Enter)로 바꾸면 포커스가 머리 줄에 있는 동안, 마우스·포커스가 토스트에 있는 동안 시간이 멈추고, 벗어나면 4초
+      await mp.locator('thead button').nth(4).focus()
+      await mp.keyboard.press('Enter')
+      await mp.waitForTimeout(150)
+      const excelAfterUndo = await excelToast.count()
+      // 토스트는 DOM 에서 표 바로 뒤 (범례보다 앞)
+      const afterTable = await mp.evaluate(() => {
+        const table = document.querySelector('[role="region"][aria-label$="개인 입금 내역"]')
+        const toast = [...document.querySelectorAll('[role="status"]')].find((x) => x.textContent.includes('바꿨어요'))
+        const legend = document.querySelector('main [aria-label="범례"]')
+        const follows = (a, b) => (a.compareDocumentPosition(b) & a.DOCUMENT_POSITION_FOLLOWING) > 0
+        return !!table && !!toast && !!legend && follows(table, toast) && follows(toast, legend)
+      })
+      await mp.waitForTimeout(4500)
+      const kbdHeld = await undoToast.count()
+      // 토스트로 갔다가 머리 줄로 돌아와도(Shift+Tab) 계속 멈춤: 머리 줄·토스트를 모두 떠나야 세요
+      await mp.getByRole('button', { name: '되돌리기' }).focus()
+      await mp.locator('thead button').first().focus()
+      await mp.waitForTimeout(4500)
+      const backHeld = await undoToast.count()
+      await undoToast.hover()
+      await mp.locator('button[aria-haspopup]').first().focus()
+      await mp.waitForTimeout(4500)
+      const hoverHeld = await undoToast.count()
+      await mp.mouse.move(0, 0)
+      await mp.waitForTimeout(4400)
+      const gone = await undoToast.count()
+      check(
+        undoAfterExcel === 0 && excelAfterUndo === 0 && afterTable && kbdHeld === 1 && backHeld === 1 && hoverHeld === 1 && gone === 0,
+        `[${engineName}] S3 토스트: 엑셀 뒤 되돌리기 ${undoAfterExcel}, 되돌리기 뒤 엑셀 ${excelAfterUndo}, 표 바로 뒤 ${afterTable}, 키보드 멈춤 ${kbdHeld}, 머리 줄로 돌아옴 ${backHeld}, 마우스 멈춤 ${hoverHeld}, 벗어나고 4초 뒤 ${gone}`,
+      )
       await mp.close()
     }
-    // 입금일 없는 기록 읽기 문구, 회원별 보기 미납 개월 = 그해
+    // 입금일 없는 기록 읽기 문구(표 칸), 회원별 보기: 빨간 칸 = 그해 unpaid, 기호 시점 = 묶음 timing
     {
-      const sp2 = await open(browser, 'screen=deposits&view=members&year=2025&me=none&fixture=stress', { width: 390, height: 844 })
+      const sp2 = await open(browser, 'screen=deposits&year=2025&me=none&fixture=stress', { width: 390, height: 844 })
       const label = await sp2.locator('[aria-label^="회원6 3월"]').first().getAttribute('aria-label')
-      check(label === '회원6 3월 125,000원 입금', `[${engineName}] 입금일 없는 칸 읽기 문구: "${label}"`)
+      check(label === '회원6 3월 125,000원 입금, 누르면 내 이름으로',`[${engineName}] 입금일 없는 칸 읽기 문구: "${label}"`)
       await sp2.close()
-      for (const [y, want] of [['2025', 0], ['2026', 2]]) {
-        const mp2 = await open(browser, `screen=deposits&view=members&year=${y}&me=none`, { width: 390, height: 844 })
-        const n = await mp2.locator('main li').filter({ hasText: /미납 \d+개월/ }).count()
-        const cells = await mp2.locator('main li [aria-label$="미납"]').count()
-        check(n === want, `[${engineName}] 회원별 보기 ${y}: 미납 표시 회원 ${n} ≠ ${want} (빨간 칸 ${cells})`)
-        await mp2.close()
+      for (const fx of ['base', 'stress', 'example']) {
+        const b = bundles[fx]
+        const feeAt = (m, mo) => m.dues.filter((d) => d.from <= mo).at(-1)?.amount ?? null
+        for (const y of [...new Set([b.dues.months.first.slice(0, 4), b.dues.months.last.slice(0, 4)])]) {
+          const mp2 = await open(browser, `screen=deposits&view=members&year=${y}&me=none&fixture=${fx}`, { width: 390, height: 844 })
+          const cells = await mp2.locator('main ol li[aria-label$=", 미납"]').count()
+          const unpaid = b.unpaid.reduce((s, u) => s + u.months.filter((m) => m.startsWith(y)).length, 0)
+          const want = { 정상: 0, 선납: 0, 지연: 0, '납부 시점 모름': 0 }
+          for (const m of b.members)
+            for (const [mo, d] of Object.entries(b.dues.deposits[m.id] ?? {}))
+              if (mo.startsWith(y) && (d.amount === null || feeAt(m, mo) === null || d.amount === feeAt(m, mo)))
+                want[{ on_time: '정상', early: '선납', late: '지연' }[d.timing] ?? '납부 시점 모름']++
+          const got = {}
+          for (const k of Object.keys(want)) got[k] = await mp2.locator(`main ol li[aria-label$=", ${k}"]`).count()
+          check(cells === unpaid && JSON.stringify(got) === JSON.stringify(want), `[${engineName}] 회원별 보기 ${fx} ${y}: 미납 칸 ${cells}/${unpaid}, 시점 ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+          await mp2.close()
+        }
       }
     }
     // S4 한 해 보기·날짜 없는 줄·구분 없는 줄, S5 지출 분류 → 그해 보기

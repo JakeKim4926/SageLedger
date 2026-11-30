@@ -55,10 +55,11 @@ export type ExcelState = 'idle' | 'making'
  * W8 엑셀 내려받기: 누르면 그때 라이브러리를 불러와 만들어서 1~2초 걸려요.
  * 시안은 1.5초 뒤 끝나고, 주소에 excel=fail 이 있으면 실패해요.
  */
-function useExcel(): { state: ExcelState; run: () => void; toast: { message: string; tone: 'success' | 'error' } | null } {
+function useExcel(): { state: ExcelState; run: () => void; toast: { message: string; tone: 'success' | 'error'; at: number } | null } {
   const c = useCopy()
   const [state, setState] = useState<ExcelState>('idle')
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  // at: 같은 문구를 다시 띄워도 새 토스트로 (앞서 다른 토스트에 가려졌어도 다시 보이게)
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error'; at: number } | null>(null)
   useEffect(() => {
     if (!toast) return
     const t = window.setTimeout(() => setToast(null), 2600)
@@ -70,7 +71,7 @@ function useExcel(): { state: ExcelState; run: () => void; toast: { message: str
     window.setTimeout(() => {
       setState('idle')
       const fail = new URLSearchParams(window.location.search).get('excel') === 'fail'
-      setToast(fail ? { message: c.excelState.failed, tone: 'error' } : { message: c.excelState.done, tone: 'success' })
+      setToast(fail ? { message: c.excelState.failed, tone: 'error', at: Date.now() } : { message: c.excelState.done, tone: 'success', at: Date.now() })
     }, 1500)
   }, [state, c])
   return { state, run, toast }
@@ -265,7 +266,7 @@ export function AppShell({
           </li>
         </ul>
       </BottomSheet>
-      {excel.toast && <Toast message={excel.toast.message} tone={excel.toast.tone} />}
+      {excel.toast && <Toast key={excel.toast.at} message={excel.toast.message} tone={excel.toast.tone} />}
     </div>
   )
 }

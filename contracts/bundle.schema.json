@@ -8,7 +8,7 @@
   "required": ["schema_version", "generated_at", "group", "members", "dues", "cashbook",
                "unpaid", "summary", "stats", "rules", "review_count", "last_import"],
   "properties": {
-    "schema_version": {"const": 2},
+    "schema_version": {"const": 3},
     "generated_at": {"type": "string", "description": "만든 시각 (KST, ISO)"},
     "group": {
       "type": "object", "additionalProperties": false, "required": ["id", "name"],
@@ -50,10 +50,14 @@
             "type": "object",
             "propertyNames": {"$ref": "#/$defs/ym"},
             "additionalProperties": {
-              "type": "object", "additionalProperties": false, "required": ["date", "amount"],
+              "type": "object", "additionalProperties": false, "required": ["date", "amount", "timing"],
               "properties": {
                 "date": {"type": ["string", "null"], "description": "입금일 YYYY-MM-DD"},
-                "amount": {"type": ["integer", "null"]}
+                "amount": {"type": ["integer", "null"]},
+                "timing": {
+                  "enum": ["on_time", "early", "late", null],
+                  "description": "납부 시점 (PC 판정): 입금일의 달이 그 칸의 달과 같으면 on_time(정상), 앞이면 early(선납), 뒤면 late(지연). 입금일이 없으면 null"
+                }
               }
             }
           }
