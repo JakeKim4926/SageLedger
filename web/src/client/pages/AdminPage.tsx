@@ -9,6 +9,7 @@ import { useLoadStage } from "../components/ui/useLoadStage";
 import { DashboardSkeleton } from "../features/admin/components/DashboardSkeleton";
 import { GroupCard } from "../features/admin/components/GroupCard";
 import { NextCountdown } from "../features/share/components/NextCountdown";
+import { PrevRow } from "../features/share/components/PrevRow";
 import { ShareButton } from "../features/share/components/ShareButton";
 import { useShareRefetch } from "../features/share/hooks/useShareRefetch";
 import { getDashboard, type AdminReply } from "../lib/api";
@@ -101,6 +102,7 @@ export function AdminPage() {
                   {g.share.state === "done" && g.share.next_opens_at && (
                     <NextCountdown month={monthName(nextYearMonth(g.share.month))} at={g.share.next_opens_at} />
                   )}
+                  {g.prev && <PrevRow groupId={g.id} prev={g.prev} describedBy={g.name !== null ? `group-name-${g.id}` : undefined} />}
                 </>
               }
             />

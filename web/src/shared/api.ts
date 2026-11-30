@@ -26,6 +26,12 @@ export interface ShareState {
   next_opens_at: string | null; // 지난달을 보는 동안(모든 상태), 이번 달 공유가 열리는 시각. 완료면 카운트다운, 그 밖에는 다시 받는 시각
 }
 
+/** 직전 달 다시 보내기 (docs/spec.md 4.4). 보낼 수 있을 때만 내려주고, 아니면 null (화면은 줄을 숨긴다) */
+export interface PrevShare {
+  month: YearMonth; // 보는 달(ShareState.month)의 바로 전 달
+  done_at: string | null; // null = 아직 안 보냄 (처음 보내기)
+}
+
 /** GET /api/admin/dashboard 의 그룹 한 줄 (A1) */
 export interface DashboardRow {
   id: string;
@@ -35,6 +41,7 @@ export interface DashboardRow {
   unpaid_members: number;
   review_count: number;
   share: ShareState;
+  prev: PrevShare | null;
 }
 
 /** GET /api/admin/dashboard 200 */
@@ -48,9 +55,12 @@ export interface ShareReply {
   name: string | null;
   share: ShareState;
   summary: string | null;
+  /** 직전 달 (보낼 수 있을 때만, 그 달 요약 문구 포함) */
+  prev: (PrevShare & { summary: string }) | null;
 }
 
-/** POST /api/admin/groups/:id/share/done 200 */
+/** POST /api/admin/groups/:id/share/done(?month=직전 달) 200 */
 export interface ShareDoneReply {
   share: ShareState;
+  prev: PrevShare | null;
 }

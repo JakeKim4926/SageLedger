@@ -69,6 +69,18 @@ export function kstMdHm(iso: string): string {
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
 }
 
+/** 그 달 말일 "10/31" (직전 달 안내 한 줄의 기준일, 시안 30번) */
+export function lastDayLabel(ym: YearMonth): string {
+  const [y, m] = ym.split("-").map(Number) as [number, number];
+  return `${m}/${new Date(Date.UTC(y, m, 0)).getUTCDate()}`;
+}
+
+/** 서버 시각(UTC ISO) → 화면 읽기용 한국 시간 "11월 2일 21시 4분" */
+export function kstSpoken(iso: string): string {
+  const k = new Date(new Date(iso).getTime() + KST_OFFSET_MS);
+  return `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${k.getUTCHours()}시 ${k.getUTCMinutes()}분`;
+}
+
 /** PC 가 쓰는 KST 시각 문자열 "2026-11-30T21:00:00" → "11/30 21:00" */
 export function pcMdHm(kst: string): string {
   return `${shortDate(kst)} ${kst.slice(11, 16)}`;

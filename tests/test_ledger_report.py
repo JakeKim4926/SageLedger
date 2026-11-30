@@ -61,6 +61,19 @@ def test_month_summary_counts_target_month_only(ledger):
     assert "⚠️ 미납   회원삼 1개월" in s["text"]
 
 
+def test_month_summary_for_given_month_without_imports(ledger):
+    # 엑셀에서 옮긴 장부(반영 기록 없음)는 달을 지정해야 요약이 생기고, 내보내기 시각이 없다
+    ledger["imports"] = []
+    assert month_summary(ledger) is None
+    s = month_summary(ledger, "2026-03")
+    assert (s["month"], s["income"], s["expense"], s["balance"], s["exported_at"]) == \
+        ("2026-03", 100, 30000, 60100, None)
+    assert s["text"].startswith("📢 ") and "3월 한 달도" in s["text"]
+    bundle = build_bundle(ledger, "", datetime(2026, 4, 15), summary_month="2026-03")
+    validate_bundle(bundle)
+    assert bundle["summary"]["month"] == "2026-03" and bundle["last_import"] is None
+
+
 def test_summary_unpaid_lists_target_month_when_applied_on_last_day(ledger):
     # 말일에 반영하면 기준일이 정산 달 안이라 맨 위 unpaid 에는 정산 달이 없다.
     # 캡처 표는 summary 의 달 목록을 그린다

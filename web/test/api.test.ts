@@ -255,3 +255,117 @@ describe("공유 흐름 (예시 묶음: 10월 정산, 10/31 23:00 내보냄)", (
     expect(done.share.state).toBe("done");
   });
 });
+
+describe("직전 달 다시 보내기 (docs/spec.md 4.4)", () => {
+  type Share = { share: { state: string; month: string }; prev: { month: string; done_at: string | null; summary?: string } | null };
+  const png = (n: number) => new Uint8Array([n]);
+  const putCapture = (n: number) => call("/api/pc/groups/test/capture", {
+    method: "PUT", headers: { ...PC, "Content-Type": "image/png" }, body: png(n),
+  });
+  const putBundle = (b: unknown) => call("/api/pc/groups/test", { method: "PUT", headers: PC, body: JSON.stringify(b) });
+  const bytes = async (res: Response) => [...new Uint8Array(await res.arrayBuffer())];
+
+  // 엑셀 이전 장부: 반영 기록 없이 10월 요약을 지정해 올린 묶음
+  const excelOct = { ...structuredClone(example), last_import: null, summary: { ...example.summary, exported_at: null } };
+  const noSummary = { ...structuredClone(excelOct), summary: null };
+  const nov = {
+    ...structuredClone(example),
+    summary: { ...example.summary, month: "2026-11", exported_at: "2026-11-30T09:00:00", text: "11월 문구" },
+    last_import: { ...example.last_import, exported_at: "2026-11-30T09:00:00", last_tx: "2026-11-29T10:00:00" },
+  };
+
+  it("11/30: 엑셀 이전 10월 요약 → 11월 반영 필요 + 10월 보내기 → 11월 반영 뒤에도 10월 다시 보내기", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00+09:00"));
+    await setup();
+    expect((await putCapture(10)).status).toBe(200);
+    expect((await putBundle(excelOct)).status).toBe(200);
+    const cookie = (await login(TEST.adminPassword)).cookie;
+
+    let s = await (await call("/api/admin/groups/test/share", { cookie })).json<Share>();
+    expect([s.share.state, s.share.month]).toEqual(["needs_import", "2026-11"]);
+    expect(s.prev).toMatchObject({ month: "2026-10", done_at: null });
+    expect(s.prev?.summary).toContain("10월 장부 정리 완료");
+    expect(await bytes(await call("/api/admin/groups/test/share/capture?month=2026-10", { cookie }))).toEqual([10]);
+    expect((await call("/api/admin/groups/test/share/capture", { cookie })).status).toBe(404); // 11월은 아직
+    expect((await call("/api/admin/groups/test/share/capture?month=2026-09", { cookie })).status).toBe(404);
+    expect((await call("/api/admin/groups/test/share/done?month=2026-09", { method: "POST", cookie })).status).toBe(409);
+
+    const done = await (await call("/api/admin/groups/test/share/done?month=2026-10", { method: "POST", cookie })).json<Share>();
+    expect(done.share.state).toBe("needs_import");
+    expect(done.prev?.done_at).not.toBeNull();
+
+    // 요약 없는 묶음(회원 변경 등)을 올려도 10월은 남는다
+    expect((await putBundle(noSummary)).status).toBe(200);
+    s = await (await call("/api/admin/groups/test/share", { cookie })).json<Share>();
+    expect(s.prev).toMatchObject({ month: "2026-10", done_at: done.prev?.done_at });
+
+    // 11월 반영: 캡처 → 묶음. 10월 캡처·완료 표시는 직전 달로 남는다
+    expect((await putCapture(11)).status).toBe(200);
+    expect((await putBundle(nov)).status).toBe(200);
+    s = await (await call("/api/admin/groups/test/share", { cookie })).json<Share>();
+    expect([s.share.state, s.share.month]).toEqual(["ready", "2026-11"]);
+    expect(s.prev).toMatchObject({ month: "2026-10", done_at: done.prev?.done_at });
+    expect(await bytes(await call("/api/admin/groups/test/share/capture?month=2026-10", { cookie }))).toEqual([10]);
+    expect(await bytes(await call("/api/admin/groups/test/share/capture", { cookie }))).toEqual([11]);
+    const dash = await (await call("/api/admin/dashboard", { cookie })).json<{ groups: { id: string; prev: unknown }[] }>();
+    expect(dash.groups.find((g) => g.id === "test")?.prev).toMatchObject({ month: "2026-10" });
+  });
+
+  it("11월로 바뀔 때 10월 캡처: 캡처 업로드가 덮어쓴 옛 캡처를 옮긴다 (실패한 업로드 뒤 다시 올려도)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00+09:00"));
+    await setup(); // 예시 묶음: 10월, 10/31 23:00 내보냄
+    await putCapture(10);
+    await putBundle(example);
+    await putCapture(11); // 묶음 업로드가 실패했다고 치고 다시
+    await putCapture(12);
+    await putBundle(nov);
+    const cookie = (await login(TEST.adminPassword)).cookie;
+    expect(await bytes(await call("/api/admin/groups/test/share/capture?month=2026-10", { cookie }))).toEqual([10]);
+    expect(await bytes(await call("/api/admin/groups/test/share/capture", { cookie }))).toEqual([12]);
+  });
+});
+
+describe("직전 달 경계 (reviewer 지적)", () => {
+  type Share = { share: { state: string; month: string }; prev: { month: string; done_at: string | null } | null };
+  const putCapture = (n: number) => call("/api/pc/groups/test/capture", {
+    method: "PUT", headers: { ...PC, "Content-Type": "image/png" }, body: new Uint8Array([n]),
+  });
+  const putBundle = (b: unknown) => call("/api/pc/groups/test", { method: "PUT", headers: PC, body: JSON.stringify(b) });
+  const bytes = async (res: Response) => [...new Uint8Array(await res.arrayBuffer())];
+  const nov = {
+    ...structuredClone(example),
+    summary: { ...example.summary, month: "2026-11", exported_at: "2026-11-30T09:00:00", text: "11월 문구" },
+    last_import: { ...example.last_import, exported_at: "2026-11-30T09:00:00", last_tx: "2026-11-29T10:00:00" },
+  };
+
+  it("캡처만 올라가고 묶음 업로드가 실패하면, 지금 묶음 달의 캡처는 붙잡아 둔 옛 캡처", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00+09:00"));
+    await setup(); // 예시 묶음: 10월
+    await putCapture(10);
+    await putBundle(example);
+    await putCapture(11); // 11월 캡처는 올라갔는데 묶음은 실패했다고 치면
+    const cookie = (await login(TEST.adminPassword)).cookie;
+    expect(await bytes(await call("/api/admin/groups/test/share/capture?month=2026-10", { cookie }))).toEqual([10]);
+  });
+
+  it("되돌리기로 묶음이 10월로 돌아와도 10월 완료 표시가 남는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00+09:00"));
+    await setup();
+    await putCapture(10);
+    await putBundle(example);
+    await putCapture(11);
+    await putBundle(nov);
+    const cookie = (await login(TEST.adminPassword)).cookie;
+    const done = await (await call("/api/admin/groups/test/share/done?month=2026-10", { method: "POST", cookie })).json<Share>();
+    expect(done.prev?.done_at).not.toBeNull();
+    await putCapture(12); // undo: 10월 장부를 다시 찍어 올림
+    await putBundle(example);
+    const s = await (await call("/api/admin/groups/test/share", { cookie })).json<Share>();
+    expect([s.share.state, s.share.month]).toEqual(["needs_import", "2026-11"]);
+    expect(s.prev).toMatchObject({ month: "2026-10", done_at: done.prev?.done_at });
+  });
+});

@@ -87,15 +87,18 @@ export function getShare(id: string, signal?: AbortSignal): Promise<AdminReply<S
   return adminGet<ShareReply>(`/api/admin/groups/${encodeURIComponent(id)}/share`, signal);
 }
 
-/** 캡처 이미지 주소 (GET /api/admin/groups/:id/share/capture, 전송 가능·완료일 때만 200) */
-export function captureUrl(id: string): string {
-  return `/api/admin/groups/${encodeURIComponent(id)}/share/capture`;
+/** ?month=<직전 달> (spec 4.4). 보는 달이면 빈 문자열 */
+const monthQuery = (month?: string) => (month ? `?month=${encodeURIComponent(month)}` : "");
+
+/** 캡처 이미지 주소 (GET /api/admin/groups/:id/share/capture, 전송 가능·완료일 때만 200). month 는 직전 달 */
+export function captureUrl(id: string, month?: string): string {
+  return `/api/admin/groups/${encodeURIComponent(id)}/share/capture${monthQuery(month)}`;
 }
 
 /** 캡처 이미지를 파일로 (공유·저장용). 없으면(404) null, 연결 실패면 "failed" */
-export async function getCaptureFile(id: string, name: string, signal?: AbortSignal): Promise<File | null | "failed"> {
+export async function getCaptureFile(id: string, name: string, signal?: AbortSignal, month?: string): Promise<File | null | "failed"> {
   try {
-    const res = await fetch(captureUrl(id), { signal });
+    const res = await fetch(captureUrl(id, month), { signal });
     if (res.status === 404) return null;
     if (!res.ok) return "failed";
     const blob = await res.blob();
@@ -105,10 +108,10 @@ export async function getCaptureFile(id: string, name: string, signal?: AbortSig
   }
 }
 
-/** POST /api/admin/groups/:id/share/done — 409 = 그새 공유할 수 없는 상태가 됨 */
-export async function markShareDone(id: string, signal?: AbortSignal): Promise<AdminReply<ShareDoneReply> | { status: 409 }> {
+/** POST /api/admin/groups/:id/share/done(?month=직전 달) — 409 = 그새 공유할 수 없는 상태가 됨 */
+export async function markShareDone(id: string, signal?: AbortSignal, month?: string): Promise<AdminReply<ShareDoneReply> | { status: 409 }> {
   try {
-    const res = await fetch(`/api/admin/groups/${encodeURIComponent(id)}/share/done`, { method: "POST", signal });
+    const res = await fetch(`/api/admin/groups/${encodeURIComponent(id)}/share/done${monthQuery(month)}`, { method: "POST", signal });
     if (res.status === 200) return { status: 200, body: (await res.json()) as ShareDoneReply };
     if (res.status === 401 || res.status === 403 || res.status === 409) return { status: res.status };
     return { status: "failed" };

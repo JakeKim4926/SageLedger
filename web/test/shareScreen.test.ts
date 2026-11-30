@@ -1,9 +1,9 @@
 // S7·S8 화면 표시 규칙 (src/client/features/share/share.ts, shared/time.ts). 서버 상태 판단은 shareState.test.ts.
 
 import { describe, expect, it } from "vitest";
-import { hasStaleLock, nextRefetchAt, planRefetch } from "../src/client/features/share/share";
-import type { ShareState } from "../src/shared/api";
-import { countdownText, kstMdHm, nextYearMonth, pcMdHm } from "../src/shared/time";
+import { captureFileName, hasStaleLock, nextRefetchAt, planRefetch, prevTarget, prevView } from "../src/client/features/share/share";
+import type { ShareReply, ShareState } from "../src/shared/api";
+import { countdownText, kstMdHm, kstSpoken, lastDayLabel, nextYearMonth, pcMdHm } from "../src/shared/time";
 
 const s = (over: Partial<ShareState>): ShareState => ({
   state: "ready", month: "2026-11", opens_at: "2026-11-29T15:00:00.000Z", done_at: null, next_opens_at: null, ...over,
@@ -57,5 +57,31 @@ describe("시각 표시", () => {
   it("다음 달", () => {
     expect(nextYearMonth("2026-11")).toBe("2026-12");
     expect(nextYearMonth("2026-12")).toBe("2027-01");
+  });
+});
+
+describe("직전 달 표시 (시안 30·31번)", () => {
+  it("안내 한 줄의 기준일은 그 달 말일, 화면 읽기 시각은 말로", () => {
+    expect([lastDayLabel("2026-10"), lastDayLabel("2026-02"), lastDayLabel("2028-02"), lastDayLabel("2025-12")])
+      .toEqual(["10/31", "2/28", "2/29", "12/31"]);
+    expect(kstSpoken("2026-11-02T12:04:00.000Z")).toBe("11월 2일 21시 4분");
+    expect(kstSpoken("2026-12-31T15:10:00.000Z")).toBe("1월 1일 0시 10분");
+  });
+
+  it("저장 파일 이름은 빈칸·못 쓰는 글자를 뺀 모임 이름_달_정산.png, 남는 게 없으면 모임 ID", () => {
+    expect(captureFileName("F. I. T", "fit", "2026-10")).toBe("F.I.T_2026-10_정산.png");
+    expect(captureFileName("A/B: C?", "ab", "2026-10")).toBe("ABC_2026-10_정산.png");
+    expect(captureFileName(" ..// ", "ab", "2026-10")).toBe("ab_2026-10_정산.png");
+  });
+
+  it("직전 달은 주소의 month 가 서버 prev 와 같을 때만, 화면 상태는 처음 = 전송 가능·보냄 = 완료", () => {
+    const reply = (prev: ShareReply["prev"]): ShareReply => ({ name: "모임", share: s({ state: "needs_import" }), summary: null, prev });
+    const first = { month: "2026-10", done_at: null, summary: "10월 문구" };
+    expect(prevTarget(reply(first), "2026-10")).toBe(first);
+    expect(prevTarget(reply(first), "2026-09")).toBeNull(); // 그새 달이 바뀜
+    expect(prevTarget(reply(first), null)).toBeNull(); // 보는 달 화면
+    expect(prevTarget(reply(null), "2026-10")).toBeNull(); // 보낼 수 없는 직전 달
+    expect(prevView(first).state).toBe("ready");
+    expect(prevView({ ...first, done_at: "2026-11-02T12:04:00.000Z" })).toMatchObject({ state: "done", month: "2026-10" });
   });
 });

@@ -3,10 +3,10 @@
 import type { ShareState, ShareStateName } from "../../shared/api";
 import type { Bundle, YearMonth } from "../../shared/contract";
 import { kstYearMonth, parseKst, previousYearMonth, shareOpensAt } from "../../shared/time";
-import type { ShareRecord } from "../storage/ledgerStore";
+import type { PrevRecord, ShareRecord } from "../storage/ledgerStore";
 
 // 응답 모양은 화면과 같이 쓰도록 shared/api.ts 에 둔다
-export type { ShareRecord, ShareState };
+export type { PrevRecord, ShareRecord, ShareState };
 
 export function shareState(bundle: Bundle | null, record: ShareRecord | null, now: Date): ShareState {
   const current = kstYearMonth(now);
@@ -28,9 +28,47 @@ export function shareState(bundle: Bundle | null, record: ShareRecord | null, no
 
   const next = month === prev ? shareOpensAt(current).toISOString() : null;
   if (isDone(record, bundle, month)) return { ...at("done", month), done_at: record!.done_at, next_opens_at: next };
-  const exported = bundle?.last_import?.exported_at;
-  const fresh = summaryMonth === month && !!exported && parseKst(exported) >= shareOpensAt(month);
+  const fresh = summaryMonth === month && complete(month, bundle!.last_import?.exported_at ?? null, trusted(bundle!));
   return { ...at(fresh ? "ready" : "needs_import", month), next_opens_at: next };
+}
+
+/** 직전 달 (보는 달의 바로 전 달). 지금 묶음의 요약이 그 달이면 묶음에서, 아니면 옮겨 둔 요약에서 찾는다. */
+export interface PrevSource {
+  month: YearMonth;
+  done_at: string | null;
+  text: string;
+  from: "bundle" | "stored";
+}
+
+/** 보낼 수 있는 직전 달. 이미 보냈거나, 처음이면 그 달이 완성된 요약일 때만 (아니면 null → 화면은 줄을 숨긴다). */
+export function prevShare(
+  target: YearMonth, bundle: Bundle | null, record: ShareRecord | null, stored: PrevRecord | null,
+): PrevSource | null {
+  const month = previousYearMonth(target);
+  let src: Omit<PrevRecord, "month"> & { from: PrevSource["from"] };
+  if (bundle?.summary?.month === month) {
+    const exported = bundle.last_import?.exported_at ?? null;
+    // 되돌리기로 묶음이 옮겨 둔 달로 돌아왔으면 완료 표시는 옮겨 둔 쪽에 있을 수 있다
+    const keptDone = stored?.month === month && stored.exported_at === exported ? stored.done_at : null;
+    const done = isDone(record, bundle, month) ? record!.done_at : keptDone;
+    src = { text: bundle.summary.text, exported_at: exported, trusted: trusted(bundle), done_at: done, from: "bundle" };
+  } else if (stored?.month === month) {
+    src = { ...stored, from: "stored" };
+  } else {
+    return null;
+  }
+  if (src.done_at === null && !complete(month, src.exported_at, src.trusted)) return null;
+  return { month, done_at: src.done_at, text: src.text, from: src.from };
+}
+
+/** 그 달 요약이 완성됐는가: 말일 이후 내보낸 거래내역으로 반영했거나, PC 가 달을 지정해 만든 요약 (엑셀 이전 장부). */
+function complete(month: YearMonth, exportedAt: string | null, isTrusted: boolean): boolean {
+  return exportedAt ? parseKst(exportedAt) >= shareOpensAt(month) : isTrusted;
+}
+
+/** 반영 기록 없이 요약이 있으면 PC 가 달을 지정해 만든 것 (sage.py upload --summary-month). */
+export function trusted(bundle: Bundle): boolean {
+  return bundle.last_import === null && bundle.summary !== null;
 }
 
 function isDone(record: ShareRecord | null, bundle: Bundle | null, month: YearMonth): boolean {

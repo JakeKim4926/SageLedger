@@ -3,16 +3,13 @@
 import type { Env } from "../env";
 import { ledgerStore } from "../storage/ledgerStore";
 import type { DashboardRow } from "../../shared/api";
-import { shareState } from "./shareState";
+import { share } from "./ledger";
 
 export async function dashboard(env: Env, now: Date): Promise<DashboardRow[]> {
   const ids = Object.keys(await ledgerStore.groupHashes(env.LEDGER)).sort();
   return Promise.all(
     ids.map(async (id) => {
-      const [bundle, record] = await Promise.all([
-        ledgerStore.bundle(env.LEDGER, id),
-        ledgerStore.share(env.LEDGER, id),
-      ]);
+      const { bundle, share: s, prev } = await share.row(env, id, now);
       const last = bundle?.cashbook.at(-1);
       return {
         id,
@@ -23,7 +20,8 @@ export async function dashboard(env: Env, now: Date): Promise<DashboardRow[]> {
         balance: last ? last.balance : null,
         unpaid_members: bundle?.unpaid.length ?? 0,
         review_count: bundle?.review_count ?? 0,
-        share: shareState(bundle, record, now),
+        share: s,
+        prev,
       };
     }),
   );
