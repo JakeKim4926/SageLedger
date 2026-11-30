@@ -29,7 +29,9 @@ import { hrefFor, navigate, setParams, useParam } from '../lib/url'
  *   401 → S1 "다시 로그인해 주세요" / 403 → 관리자 아님 화면. 인터넷이 끊겨 있으면 요청 없이 토스트
  * - share=cancel|fail: 폰 공유창을 닫음(AbortError) → 행동으로 치지 않고 토스트도 없음 / 그 밖의 공유 실패 → 오류 토스트
  * 직전 달 (시안 30·31번): month=<직전 달> 이면 그 달을 보내요. 제목 옆 [지난달] 배지, 안내 한 줄, 질문·버튼·토스트에 달 이름.
- *   처음 보내기는 상태 상자 없이 바로 순서 칸, 이미 보냈으면 "… 10월 전송 완료 · 다시 보내기". done=conflict 는 "이미 보냈다고 표시돼 있어요"
+ *   처음 보내기는 상태 상자 없이 바로 순서 칸, 이미 보냈으면 "… 10월 전송 완료 · 다시 보내기".
+ * 직전 달이 바뀌어 보낼 수 없을 때 (시안 36번): month 가 보는 달도 직전 달도 아니면(예: month=2026-09) 안내 카드만.
+ *   직전 달에서 done=conflict(409) 면 "N월 정산은 보냈다고 표시하지 못했어요" 토스트 뒤 같은 카드
  */
 export function S8Share() {
   const c = useCopy()
@@ -52,6 +54,9 @@ export function S8Share() {
   const bundle = fx ? fixtures[fx].bundle : undefined
   // 직전 달: 서버가 보낼 수 있다고 준 달(prev)과 주소의 달이 같을 때만
   const prev = row?.prev && row.prev.month === monthParam ? row.prev : null
+  const [expired, setExpired] = useState<string | null>(
+    row && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) && monthParam !== row.share.month && monthParam !== row.prev?.month ? monthParam : null,
+  )
 
   const [state, setState] = useState(prev ? (prev.done_at ? 'done' : 'ready') : (row?.share.state ?? 'locked'))
   const [doneAt, setDoneAt] = useState(prev ? prev.done_at : (row?.share.done_at ?? null))
@@ -79,7 +84,7 @@ export function S8Share() {
         <EmptyState icon="inbox" title={c.dash.noBundle} action={<Button onClick={() => navigate('admin')}>{c.dash.toDashboard}</Button>} />
       </AdminShell>
     )
-  const month = monthName(prev ? prev.month : row.share.month)
+  const month = monthName(expired ?? (prev ? prev.month : row.share.month))
   const open = state === 'ready' || state === 'done'
   const text = bundle.summary?.text ?? ''
 
@@ -125,10 +130,10 @@ export function S8Share() {
         // 409: 그새 잠김·반영 필요로 바뀜 → 상태를 한 번 다시 받아 그 화면으로 (시안: 반영 필요)
         // 직전 달은 다른 기기에서 먼저 보냈다고 표시된 경우 → 완료 화면으로
         setDidAct([])
+        // 직전 달은 그새 그 달을 보낼 수 없게 된 경우 → 안내 카드 (시안 36번. 시안에서는 9월로 바뀐 척)
         if (prev) {
-          setDoneAt(new Date().toISOString())
-          setState('done')
-          return setToast({ message: f.prevMarkChanged(month), tone: 'error' })
+          setExpired(prev.month)
+          return setToast({ message: f.prevMarkFailed(month), tone: 'error' })
         }
         setState('needs_import')
         return setToast({ message: f.markChanged, tone: 'error' })
@@ -158,9 +163,9 @@ export function S8Share() {
           <p className="truncate text-body text-fg-muted">{row.name}</p>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-title">{f.title(month)}</h1>
-            {prev && <Badge tone="gold">{f.prevBadge}</Badge>}
+            {prev && !expired && <Badge tone="gold">{f.prevBadge}</Badge>}
           </div>
-          {prev && (
+          {prev && !expired && (
             <p className="mt-1 flex items-start gap-1.5 text-body text-fg-muted">
               <Icon name="info" size={18} className="mt-0.5 shrink-0" />
               {f.prevNote(month, lastDayLabel(prev.month))}
@@ -168,7 +173,15 @@ export function S8Share() {
           )}
         </div>
 
-        {!open ? (
+        {expired ? (
+          <ExpiredCard
+            title={f.expiredTitle(month)}
+            body={row.prev && row.prev.month !== expired ? f.expiredBody(monthName(row.prev.month)) : f.expiredBodyNoPrev}
+            toDashboard={f.expiredToDashboard}
+            openPrev={row.prev && row.prev.month !== expired ? f.expiredOpenPrev(monthName(row.prev.month)) : null}
+            onOpenPrev={() => navigate('share', { group: row.id, month: row.prev!.month })}
+          />
+        ) : !open ? (
           <div className="flex max-w-xl flex-col gap-(--sl-gap-block)">
             <Notice tone="ok" icon={state === 'locked' ? 'lock' : 'monitor'} title={state === 'locked' ? f.lockedTitle : f.importTitle}>
               {state === 'locked' ? f.lockedBody(month, `${kstMdHm(row.share.opens_at).split(' ')[0]} 0시`) : f.importBody(month)}
@@ -307,6 +320,27 @@ export function S8Share() {
       </div>
       {toast && <Toast message={toast.message} tone={toast.tone} />}
     </AdminShell>
+  )
+}
+
+/** 시안 36번 안내 카드. 열리면 포커스를 제목으로 */
+function ExpiredCard({ title, body, toDashboard, openPrev, onOpenPrev }: { title: string; body: string; toDashboard: string; openPrev: string | null; onOpenPrev: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [title])
+  return (
+    <section aria-labelledby="prev-expired-h" className="flex max-w-xl flex-col gap-3.5 rounded-lg border border-line p-6 lg:p-8">
+      <Icon name="lock" size={28} className="text-fg-muted" />
+      <h2 id="prev-expired-h" ref={heading} tabIndex={-1} className="text-card outline-none">
+        {title}
+      </h2>
+      <p className="text-body whitespace-pre-line text-fg-muted">{body}</p>
+      <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
+        <Button variant="primary" onClick={() => navigate('admin')}>
+          {toDashboard}
+        </Button>
+        {openPrev && <Button onClick={onOpenPrev}>{openPrev}</Button>}
+      </div>
+    </section>
   )
 }
 

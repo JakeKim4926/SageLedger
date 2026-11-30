@@ -90,7 +90,15 @@ export interface Copy {
     prevConfirmQ: (m: string) => string
     prevConfirm: (m: string) => string
     prevMarked: (m: string) => string
-    prevMarkChanged: (m: string) => string
+    /** 직전 달 [보냈어요] 409 (시안 36번) */
+    prevMarkFailed: (m: string) => string
+    /** 열어 둔 사이 달이 바뀌어 그 달을 보낼 수 없을 때 (시안 36번) */
+    expiredTitle: (m: string) => string
+    expiredBody: (nowPrev: string) => string
+    /** 지금 보낼 수 있는 지난달이 없을 때는 첫 줄을 뺀다 */
+    expiredBodyNoPrev: string
+    expiredToDashboard: string
+    expiredOpenPrev: (m: string) => string
     image: string
     text: string
     zoom: string
@@ -321,7 +329,13 @@ const a: Copy = {
     prevConfirmQ: (m) => `${m} 정산을 단톡방에 보냈나요?`,
     prevConfirm: (m) => `${m} 정산 보냈어요`,
     prevMarked: (m) => `${m} 정산을 보냈다고 표시했어요`,
-    prevMarkChanged: (m) => `이미 ${m} 정산을 보냈다고 표시돼 있어요. 지금 상태로 바꿨어요.`,
+    prevMarkFailed: (m) => `${m} 정산은 보냈다고 표시하지 못했어요`,
+    expiredTitle: (m) => `${m} 정산은 이제 보낼 수 없어요`,
+    expiredBody: (m) => `달이 바뀌어서 다시 보낼 수 있는 지난달이 ${m}이 됐어요.
+이미 단톡방에 보냈다면 그대로 두셔도 돼요.`,
+    expiredBodyNoPrev: '이미 단톡방에 보냈다면 그대로 두셔도 돼요.',
+    expiredToDashboard: '대시보드로',
+    expiredOpenPrev: (m) => `${m} 정산 보기`,
     image: '보낼 이미지',
     text: '보낼 문구',
     zoom: '크게 보기',
