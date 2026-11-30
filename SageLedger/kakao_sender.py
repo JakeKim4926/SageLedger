@@ -127,8 +127,14 @@ def open_room(room: str, timeout: float = 6.0) -> int:
     main = ensure_kakao_ready()
     _focus(main)
 
+    send_keys("^2")          # 채팅 탭으로 (친구 탭에서 검색하면 단톡방이 안 나온다)
+    time.sleep(0.4)
     send_keys("^f")          # 채팅 검색 진입
     time.sleep(0.6)
+    # 앞 방을 찾을 때 넣은 검색어가 남아 있으면 이어 붙어 다른 결과가 나온다 → 먼저 비운다.
+    # Ctrl+A 는 PC 카톡에서 "친구 추가" 단축키라 쓰지 않는다. 끝으로 가서 Shift+Home 으로 골라 지운다
+    send_keys("{END}+{HOME}{BACKSPACE}")
+    time.sleep(0.3)
     _copy_text(room)         # 한글 안전하게 클립보드로 입력
     send_keys("^v")
     time.sleep(1.0)
@@ -193,3 +199,14 @@ def send_text(room_hwnd: int, text: str) -> None:
     time.sleep(0.3)
     send_keys("{ENTER}")
     time.sleep(0.3)
+
+
+def close_room(room_hwnd: int, wait: float = 1.5) -> None:
+    """채팅창을 닫는다 (다음 방은 메인 창 하나에서 시작하게). 키 입력 없이 창에 닫기 메시지를 보낸다.
+
+    방금 보낸 이미지·문구가 나갈 시간을 잠깐 준 뒤 닫는다.
+    """
+    time.sleep(wait)
+    if win32gui.IsWindow(room_hwnd):
+        win32gui.PostMessage(room_hwnd, win32con.WM_CLOSE, 0, 0)
+    time.sleep(0.5)
