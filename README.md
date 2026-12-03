@@ -12,19 +12,19 @@
 
 ## 핵심 엔지니어링
 
-### 다시 반영해도 중복되지 않고, 스스로 검증하는 장부 반영
-거래내역 파일은 기간이 겹치고 회비는 바뀔 수 있어서, 중복을 칸이 아니라 입금 단위로 판정해 다시 반영해도 같은 달을 두 번 채우지 않습니다. 장부 잔액이 은행 잔액과 일치할 때만 저장하고 웹에 올립니다.
+### 멱등 반영과 잔액 정합성 검증
+거래내역 파일은 기간이 겹치고 회비는 바뀔 수 있어서, 중복을 칸이 아니라 입금 단위로 판정해 이미 반영한 입금으로 칸을 다시 채우지 않습니다. 반영 후 장부 잔액이 은행 잔액과 다르면 저장도 업로드도 하지 않습니다.
 [코드](SageLedger/ledger_compute.py) · [테스트](tests/test_ledger_compute.py) · [잔액 불일치 중단 테스트](tests/test_pc_commands.py)
 
-### 회원 계정 없이 엣지에서 하는 접근 통제
-세션은 그룹의 현재 비밀번호 해시와 묶인 서명 쿠키라서, 비밀번호를 바꾸면 모두 로그아웃됩니다. IP별 Durable Object 가 비밀번호를 확인하기 전에 시도를 먼저 기록하므로, 동시에 보낸 요청도 차단 한도를 넘지 못합니다.
+### 무계정 접근 제어와 IP별 로그인 차단
+세션은 그룹의 현재 비밀번호 해시와 묶인 서명 쿠키라서, 비밀번호를 바꾸면 기존 세션이 무효가 됩니다(반영 지연은 [한계](#한계) 참고). IP별 Durable Object 가 비밀번호를 확인하기 전에 시도를 먼저 기록하므로, 같은 IP 에서 동시에 보낸 요청도 차단 한도를 넘지 못합니다.
 [미들웨어](web/src/server/middleware/index.ts) · [로그인 차단](web/src/durable-objects/LoginGuard.ts) · [테스트 (Workers 런타임)](web/test/api.test.ts)
 
-### Python 과 TypeScript 가 함께 쓰는 데이터 규격
+### Python·TypeScript 데이터 계약
 Python 이 만들고 웹이 읽는 데이터를 JSON Schema 하나로 정의합니다. 같은 예시 데이터를 pytest 가 검증하고 `tsc` 가 타입을 확인하며, Worker 는 모르는 규격 버전을 거부합니다.
 [스키마](contracts/bundle.schema.json) · [Python 테스트](tests/test_contract.py) · [TS 테스트](web/test/contract.test.ts)
 
-## 구조
+## 시스템 아키텍처
 
 ```mermaid
 flowchart LR
@@ -38,26 +38,58 @@ flowchart LR
 ```
 
 - **PC가 계산하고, 웹은 보여준다.** 장부 규칙은 모두 관리자 PC 에서 돌고, Worker 는 그룹마다 미리 계산된 묶음 하나만 내려주므로 키-값 저장소로 충분합니다.
-- **웹 화면과 단톡방 이미지를 같은 컴포넌트로 그린다.** 월말 단톡방 이미지는 헤드리스 브라우저가 웹과 같은 React 컴포넌트를 찍은 것이며, 데이터 묶음보다 먼저 올라갑니다.
+- **웹 화면과 단톡방 이미지를 같은 컴포넌트로 그린다.** 월말 단톡방 이미지는 헤드리스 브라우저가 웹과 같은 React 컴포넌트를 찍은 것이며, 데이터 묶음보다 먼저 업로드합니다.
 
-## AI 에이전트 활용 개발
+## 하네스 및 개발 루프
 
-Claude Code 로 개발했습니다: **명세 → 디자인 시안 → 브랜치 → reviewer 서브에이전트 → pre-commit 게이트 → `develop` → `main`**
+Claude Code 로 개발하며, [`CLAUDE.md`](CLAUDE.md)·스킬·reviewer 에이전트·pre-commit 훅으로 아래 루프를 운영합니다.
+
+```mermaid
+flowchart TD
+  REQ([사용자 작업 요청]) --> SPEC{명세·시안에<br/>정해져 있는가}
+  SPEC -- 아니오 --> ASK[사용자에게 질문<br/>명세 수정 · Claude Design 시안 요청]
+  ASK --> SPEC
+  SPEC -- 예 --> OK[구현 단계 승인]
+  OK --> IMPL[구현 에이전트 Claude Code<br/>CLAUDE.md · 스킬 지침]
+  IMPL --> TEST[pytest · npm run check 실행]
+  TEST -- 실패 --> IMPL
+  TEST -- 통과 --> CALC{계산 로직 변경?}
+  CALC -- 예 --> REG[실제 데이터 회귀 검사<br/>로컬 전용]
+  REG -- 불일치 --> IMPL
+  REG -- 일치 --> REV
+  CALC -- 아니오 --> REV[reviewer 서브에이전트<br/>기능·규격 변경 시 읽기 전용 검토]
+  REV -- 수정 후 통과 · 재작업 필요 --> IMPL
+  REV -- 통과 --> HOOK[pre-commit 훅<br/>개인정보 검사 → Ruff · pytest<br/>web · contracts 변경 시 npm run check]
+  HOOK -- 실패: 커밋 차단 --> IMPL
+  HOOK -- 통과 --> COMMIT([작업 브랜치 커밋])
+  COMMIT --> REL[develop → main 합치기<br/>main push 전 배포 승인]
+
+  classDef human stroke:#d97706,stroke-width:2px
+  classDef instr stroke-dasharray:5 4
+  classDef auto stroke:#2563eb,stroke-width:2px
+  classDef gate stroke:#dc2626,stroke-width:3px
+  class ASK,OK,REL human
+  class IMPL,REG,REV instr
+  class TEST auto
+  class HOOK gate
+```
+
+주황 = 사람의 승인·개입, 점선 = 지침으로만 요구되는 단계, 파랑 = 자동 검사(실행 여부는 지침), 빨강 = 실패 시 커밋을 실제로 막는 게이트.
 
 | 통제 | 수준 | 근거 |
 |---|---|---|
-| 실제 회원 데이터·비밀값·실패하는 테스트를 커밋 단계에서 차단 | 강제 게이트 (로컬) | [훅](.githooks/pre-commit), [개인정보 검사](scripts/check_private.py) |
+| 개인정보·비밀값 검사, Ruff·pytest, `web/`·`contracts/` 가 스테이징된 커밋만 `npm run check` | 강제 게이트 (로컬, `core.hooksPath` 를 설정한 클론에서만) | [훅](.githooks/pre-commit), [개인정보 검사](scripts/check_private.py) |
 | 규격 변경 절차와 양쪽 규격 테스트 | 지침 + 자동 검사 | [절차](.claude/skills/contract-change/SKILL.md) |
 | 보안·장부 체크리스트를 가진 읽기 전용 reviewer | 지침 | [reviewer](.claude/agents/reviewer.md) |
-| 계산 로직 변경 후 실제 데이터 회귀 검사 | 수동, 로컬 전용 | [스킬](.claude/skills/ledger-regression/SKILL.md) |
+| 계산 로직 변경 후 실제 데이터 회귀 검사 | 지침, 로컬 전용 | [스킬](.claude/skills/ledger-regression/SKILL.md) |
 
-커밋 게이트는 로컬에서만 실행됩니다. 훅은 클론마다 켜야 하고, PR 에서 도는 CI 는 없으며, reviewer 검토와 회귀 검사는 관례에 맡겨져 있습니다.
+강제되는 것은 로컬 pre-commit 훅뿐이며, `--no-verify` 로 건너뛸 수 있습니다(지침으로만 금지). PR 에서 도는 CI 는 없고, reviewer 검토와 회귀 검사를 실제로 했는지는 강제하지 않습니다.
 
 ## 테스트와 검증
 
 - **장부 규칙과 명령어 실패 흐름** ([tests/](tests/))
 - **API 보안:** 인증, 다른 그룹 차단, 로그인 차단, 공유 시점 ([web/test/](web/test/))
-- **데이터 규격:** Python·TypeScript 양쪽
+- **데이터 계약:** Python·TypeScript 양쪽
 - **화면 품질:** 가로 넘침, 터치 영역, 접근성, 대비 ([검수 스크립트](web/scripts/qa.mjs))
 
 ```bash
@@ -67,7 +99,7 @@ npm run check              # tsc + ESLint + Vitest (Workers 런타임)
 npm run qa                 # 개발 서버 실행과 Microsoft Edge 필요
 ```
 
-## 시작하기
+## 설치 및 실행
 
 Python 3.11 과 [uv](https://docs.astral.sh/uv/), Node.js 24 가 필요합니다. 테스트와 로컬 웹은 가짜 데이터만 씁니다.
 
@@ -86,7 +118,7 @@ npm run dev:seed           # 다른 터미널에서: 가짜 그룹 업로드
 ## 한계
 
 - **관리자 PC 한 대, Windows 전용:** 원본은 관리자 PC 한 대에만 있고, 단톡방 전송은 카카오톡 창을 조작하는 방식이라 실제 전송 여부를 확인하지 못합니다.
-- **결과적 일관성:** 비밀번호 해시가 KV 에 있어서, 비밀번호 변경과 그에 따른 로그아웃이 모든 지역에 반영되기까지 최대 60초가 걸릴 수 있습니다.
+- **결과적 일관성:** Cloudflare KV 는 다른 지역에 늦게 반영될 수 있습니다(명세 기준 최대 약 60초). 그동안은 바꾸기 전 비밀번호와 세션이 통할 수 있고, 캡처 → 묶음 업로드 순서도 다른 지역에서 읽히는 순서까지 보장하지는 않습니다.
 - **이전 진행 중:** 엑셀 시절 스크립트(`app.py`, `pipeline.py`)가 남아 있고 Ruff 검사 대상이 아닙니다.
 
 ## 문서와 라이선스
