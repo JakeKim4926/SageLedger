@@ -6,6 +6,16 @@
 
 운영 중인 서비스는 비밀번호로 보호되어 있어 공개 데모는 없습니다. 자세한 내용은 [기능명세](docs/spec.md)에 있습니다.
 
+**웹 (PC)**: 개인 입금 내역
+
+![SageLedger 웹 화면: 개인 입금 내역](docs/screenshot-web.png)
+
+**앱 (모바일)**: 홈, 개인 입금 내역, 통계
+
+![SageLedger 모바일 화면: 홈, 개인 입금 내역, 통계](docs/screenshot-app.png)
+
+<sub>가짜 데이터(`npm run dev:seed`)로 띄운 로컬 화면입니다.</sub>
+
 ## 개요
 
 카카오뱅크 모임통장으로 회비를 걷는 모임은 엑셀 장부를 손으로 관리했습니다. 입금마다 누구 돈인지 찾고, 몇 달 치를 한 번에 낸 회비를 나누고, 월말 요약을 단톡방에 올리는 일이었습니다. SageLedger 는 이 과정을 자동화하며, Python 장부 엔진과 명령어, Cloudflare Workers 의 Hono API, React 웹으로 이루어져 있습니다.
