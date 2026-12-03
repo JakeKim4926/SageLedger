@@ -45,36 +45,60 @@ flowchart LR
 Claude Code 로 개발하며, [`CLAUDE.md`](CLAUDE.md)·스킬·reviewer 에이전트·pre-commit 훅으로 아래 루프를 운영합니다.
 
 ```mermaid
-flowchart TD
-  REQ([사용자 작업 요청]) --> SPEC{명세·시안에<br/>정해져 있는가}
-  SPEC -- 아니오 --> ASK[사용자에게 질문<br/>명세 수정 · Claude Design 시안 요청]
-  ASK --> SPEC
-  SPEC -- 예 --> OK[구현 단계 승인]
-  OK --> IMPL[구현 에이전트 Claude Code<br/>CLAUDE.md · 스킬 지침]
-  IMPL --> TEST[pytest · npm run check 실행]
-  TEST -- 실패 --> IMPL
-  TEST -- 통과 --> CALC{계산 로직 변경?}
-  CALC -- 예 --> REG[실제 데이터 회귀 검사<br/>로컬 전용]
-  REG -- 불일치 --> IMPL
-  REG -- 일치 --> REV
-  CALC -- 아니오 --> REV[reviewer 서브에이전트<br/>기능·규격 변경 시 읽기 전용 검토]
-  REV -- 수정 후 통과 · 재작업 필요 --> IMPL
-  REV -- 통과 --> HOOK[pre-commit 훅<br/>개인정보 검사 → Ruff · pytest<br/>web · contracts 변경 시 npm run check]
-  HOOK -- 실패: 커밋 차단 --> IMPL
-  HOOK -- 통과 --> COMMIT([작업 브랜치 커밋])
-  COMMIT --> REL[develop → main 합치기<br/>main push 전 배포 승인]
+flowchart TB
+  subgraph RELEASE["④ 통합 · 배포"]
+    direction LR
+    PRE(합치기 전 검사<br/>reviewer 전체 · CSP):::main --> OKM(합칠 내용 확인):::human
+    OKM --> DEV(develop 병합):::main
+    DEV --> APR(배포 승인):::human
+    APR --> DEPLOY(main 병합<br/>로컬 배포):::main
+    DEPLOY --> POST(배포 후 검증<br/>비로그인 확인):::main
+    POST --> PHONE(폰 확인):::human
+  end
+  subgraph VERIFY["③ 검증 · 커밋"]
+    direction LR
+    REG(실제 데이터 회귀<br/>계산 변경 시):::tool --> REV(reviewer<br/>읽기 전용 검토):::sub
+    REV --> HOOK(pre-commit 훅):::gate
+    HOOK --> COMMIT(작업 브랜치 커밋):::main
+  end
+  subgraph IMPL["② 구현 · 테스트 — 영역별"]
+    direction LR
+    PY(Python 계산 · 명령어):::main --> PYT(pytest · Ruff):::tool
+    WEB(웹 화면 · API):::main --> WEBT(npm run check<br/>npm run qa):::tool
+    CON(데이터 규격):::main --> CONT(양쪽 규격 테스트):::tool
+    PYT -. 실패 .-> PY
+    WEBT -. 실패 .-> WEB
+    CONT -. 실패 .-> CON
+  end
+  subgraph START["① 시작 · 계획"]
+    direction LR
+    REQ(요청):::human --> READ(명세 · 시안 확인<br/>기존 패턴 조사):::main
+    READ -- 미정 --> ASK(질문 · Claude Design<br/>시안 요청):::human
+    ASK --> READ
+    READ -- 정해짐 --> PLAN(계획 승인):::human
+  end
+  subgraph LEG["범례"]
+    direction LR
+    L1(사람):::human ~~~ L2(Main):::main ~~~ L3(서브에이전트):::sub ~~~ L4(도구 · 자동):::tool ~~~ L5(강제 게이트):::gate ~~~ L6(실패 복귀):::fail
+  end
 
-  classDef human stroke:#d97706,stroke-width:2px
-  classDef instr stroke-dasharray:5 4
-  classDef auto stroke:#2563eb,stroke-width:2px
-  classDef gate stroke:#dc2626,stroke-width:3px
-  class ASK,OK,REL human
-  class IMPL,REG,REV instr
-  class TEST auto
-  class HOOK gate
+  LEG ~~~ START
+  START --> IMPL
+  IMPL -- 통과 --> VERIFY
+  VERIFY --> RELEASE
+  VERIFY -. 회귀 불일치 · 리뷰 지적 · 커밋 차단 .-> IMPL
+  RELEASE -. 검사 실패 · 배포 후 문제 → 롤백 후 수정 .-> IMPL
+
+  classDef human stroke-width:3px
+  classDef main stroke-width:1.5px
+  classDef sub stroke-width:1.5px,stroke-dasharray:2 3
+  classDef tool stroke:#9ca3af,stroke-width:1.5px,stroke-dasharray:6 4
+  classDef gate stroke:#ef4444,stroke-width:3px
+  classDef fail stroke:#ef4444,stroke-width:1.5px,stroke-dasharray:5 4,color:#ef4444
+  linkStyle 12,13,14,28,29 stroke:#ef4444,stroke-width:1.5px
 ```
 
-주황 = 사람의 승인·개입, 점선 = 지침으로만 요구되는 단계, 파랑 = 자동 검사(실행 여부는 지침), 빨강 = 실패 시 커밋을 실제로 막는 게이트.
+굵은 테두리 = 사람, 실선 = Main(Claude Code), 점선 = 서브에이전트(지침으로만 요구), 회색 파선 = 도구·자동 검사(실행 여부는 지침), 빨간 굵은 테두리 = 강제 게이트, 빨간 점선 화살표 = 실패 시 복귀.
 
 | 통제 | 수준 | 근거 |
 |---|---|---|
