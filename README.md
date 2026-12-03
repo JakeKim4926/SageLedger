@@ -1,96 +1,96 @@
 # SageLedger
 
-A dues ledger for small clubs: a Python CLI turns bank exports into a verified ledger, and a password-protected web app on Cloudflare Workers shows it to members.
+소모임 회비 장부 서비스입니다. Python 명령어가 은행 거래내역으로 검증된 장부를 만들고, 회원은 Cloudflare Workers 위의 웹에서 비밀번호로 들어와 장부를 봅니다.
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB) ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6) ![React 19](https://img.shields.io/badge/React-19-61DAFB) ![Hono](https://img.shields.io/badge/Hono-4-E36002) ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020)
 
-No public demo: the live service is password-protected. Details: [functional spec](docs/spec.md) (Korean).
+운영 중인 서비스는 비밀번호로 보호되어 있어 공개 데모는 없습니다. 자세한 내용은 [기능명세](docs/spec.md)에 있습니다.
 
-## Overview
+## 개요
 
-Clubs that collect dues through a shared KakaoBank account kept Excel ledgers by hand: matching deposits to members, splitting multi-month payments, and posting monthly summaries to the group chat. SageLedger automates that loop. It spans a Python ledger engine and CLI, a Hono API on Cloudflare Workers, and a React web app.
+카카오뱅크 모임통장으로 회비를 걷는 모임은 엑셀 장부를 손으로 관리했습니다. 입금마다 누구 돈인지 찾고, 몇 달 치를 한 번에 낸 회비를 나누고, 월말 요약을 단톡방에 올리는 일이었습니다. SageLedger 는 이 과정을 자동화하며, Python 장부 엔진과 명령어, Cloudflare Workers 의 Hono API, React 웹으로 이루어져 있습니다.
 
-## Engineering Highlights
+## 핵심 엔지니어링
 
-### Idempotent, self-checking ledger updates
-Bank exports overlap and dues change over time, so duplicates are detected per deposit, not per cell, and re-imports do not fill a month twice. An update is saved and published only if the ledger balance matches the bank's.
-[Code](SageLedger/ledger_compute.py) · [Tests](tests/test_ledger_compute.py) · [Balance-abort test](tests/test_pc_commands.py)
+### 다시 반영해도 중복되지 않고, 스스로 검증하는 장부 반영
+거래내역 파일은 기간이 겹치고 회비는 바뀔 수 있어서, 중복을 칸이 아니라 입금 단위로 판정해 다시 반영해도 같은 달을 두 번 채우지 않습니다. 장부 잔액이 은행 잔액과 일치할 때만 저장하고 웹에 올립니다.
+[코드](SageLedger/ledger_compute.py) · [테스트](tests/test_ledger_compute.py) · [잔액 불일치 중단 테스트](tests/test_pc_commands.py)
 
-### Account-free access control at the edge
-Sessions are signed cookies tied to the group's current password hash, so a password change logs everyone out. A per-IP Durable Object records each attempt before the password is checked, so concurrent guesses cannot exceed the limit.
-[Middleware](web/src/server/middleware/index.ts) · [Rate limiter](web/src/durable-objects/LoginGuard.ts) · [Tests (Workers runtime)](web/test/api.test.ts)
+### 회원 계정 없이 엣지에서 하는 접근 통제
+세션은 그룹의 현재 비밀번호 해시와 묶인 서명 쿠키라서, 비밀번호를 바꾸면 모두 로그아웃됩니다. IP별 Durable Object 가 비밀번호를 확인하기 전에 시도를 먼저 기록하므로, 동시에 보낸 요청도 차단 한도를 넘지 못합니다.
+[미들웨어](web/src/server/middleware/index.ts) · [로그인 차단](web/src/durable-objects/LoginGuard.ts) · [테스트 (Workers 런타임)](web/test/api.test.ts)
 
-### One data contract across Python and TypeScript
-A single JSON Schema defines the data that Python writes and the web reads. The same example is validated in pytest and type-checked by `tsc`, and the Worker rejects unknown schema versions.
-[Schema](contracts/bundle.schema.json) · [Python test](tests/test_contract.py) · [TS test](web/test/contract.test.ts)
+### Python 과 TypeScript 가 함께 쓰는 데이터 규격
+Python 이 만들고 웹이 읽는 데이터를 JSON Schema 하나로 정의합니다. 같은 예시 데이터를 pytest 가 검증하고 `tsc` 가 타입을 확인하며, Worker 는 모르는 규격 버전을 거부합니다.
+[스키마](contracts/bundle.schema.json) · [Python 테스트](tests/test_contract.py) · [TS 테스트](web/test/contract.test.ts)
 
-## Architecture
+## 구조
 
 ```mermaid
 flowchart LR
-  Bank[Bank export] --> CLI[Admin CLI · Python]
-  CLI <--> Ledger[(Local JSON ledger)]
-  CLI -- upload token --> API[Worker API · Hono]
-  CLI --> Chat[KakaoTalk desktop]
+  Bank[은행 거래내역] --> CLI[관리자 명령어 · Python]
+  CLI <--> Ledger[(로컬 JSON 장부)]
+  CLI -- 업로드 토큰 --> API[Worker API · Hono]
+  CLI --> Chat[PC 카카오톡]
   API <--> KV[(Cloudflare KV)]
-  API --> Guard[Login rate limiter · Durable Object]
-  Web[React web app] -- signed cookie --> API
+  API --> Guard[로그인 차단 · Durable Object]
+  Web[React 웹] -- 서명된 쿠키 --> API
 ```
 
-- **The PC computes, the web displays.** All ledger rules run on the admin's PC, and the Worker only serves one precomputed bundle per group, so key-value storage is enough.
-- **One renderer for site and chat.** The monthly chat image is a headless-browser capture of the site's own React components, uploaded before its data bundle.
+- **PC가 계산하고, 웹은 보여준다.** 장부 규칙은 모두 관리자 PC 에서 돌고, Worker 는 그룹마다 미리 계산된 묶음 하나만 내려주므로 키-값 저장소로 충분합니다.
+- **웹 화면과 단톡방 이미지를 같은 컴포넌트로 그린다.** 월말 단톡방 이미지는 헤드리스 브라우저가 웹과 같은 React 컴포넌트를 찍은 것이며, 데이터 묶음보다 먼저 올라갑니다.
 
-## Agentic Development
+## AI 에이전트 활용 개발
 
-Built with Claude Code: **spec → design mockup → branch → reviewer subagent → pre-commit gate → `develop` → `main`.**
+Claude Code 로 개발했습니다: **명세 → 디자인 시안 → 브랜치 → reviewer 서브에이전트 → pre-commit 게이트 → `develop` → `main`**
 
-| Control | Level | Evidence |
+| 통제 | 수준 | 근거 |
 |---|---|---|
-| Block real member data, secrets and failing tests at commit | Enforced gate (local) | [Hook](.githooks/pre-commit), [privacy scan](scripts/check_private.py) |
-| Schema-change procedure with contract tests | Instruction + automated check | [Procedure](.claude/skills/contract-change/SKILL.md) |
-| Read-only reviewer with a security and ledger checklist | Instruction | [Reviewer](.claude/agents/reviewer.md) |
-| Real-data regression after calculation changes | Manual, local only | [Skill](.claude/skills/ledger-regression/SKILL.md) |
+| 실제 회원 데이터·비밀값·실패하는 테스트를 커밋 단계에서 차단 | 강제 게이트 (로컬) | [훅](.githooks/pre-commit), [개인정보 검사](scripts/check_private.py) |
+| 규격 변경 절차와 양쪽 규격 테스트 | 지침 + 자동 검사 | [절차](.claude/skills/contract-change/SKILL.md) |
+| 보안·장부 체크리스트를 가진 읽기 전용 reviewer | 지침 | [reviewer](.claude/agents/reviewer.md) |
+| 계산 로직 변경 후 실제 데이터 회귀 검사 | 수동, 로컬 전용 | [스킬](.claude/skills/ledger-regression/SKILL.md) |
 
-The commit gate is local: the hook is enabled per clone, no CI runs on pull requests, and reviewer and regression runs rely on convention.
+커밋 게이트는 로컬에서만 실행됩니다. 훅은 클론마다 켜야 하고, PR 에서 도는 CI 는 없으며, reviewer 검토와 회귀 검사는 관례에 맡겨져 있습니다.
 
-## Testing & Verification
+## 테스트와 검증
 
-- **Ledger rules and CLI failure paths** ([tests/](tests/))
-- **API security:** auth, cross-group isolation, rate limiting, share timing ([web/test/](web/test/))
-- **Data contract** on both sides
-- **UI quality:** overflow, touch targets, accessibility, contrast ([QA script](web/scripts/qa.mjs))
+- **장부 규칙과 명령어 실패 흐름** ([tests/](tests/))
+- **API 보안:** 인증, 다른 그룹 차단, 로그인 차단, 공유 시점 ([web/test/](web/test/))
+- **데이터 규격:** Python·TypeScript 양쪽
+- **화면 품질:** 가로 넘침, 터치 영역, 접근성, 대비 ([검수 스크립트](web/scripts/qa.mjs))
 
 ```bash
 uv run pytest
 cd web
-npm run check              # tsc + ESLint + Vitest in the Workers runtime
-npm run qa                 # needs the dev server running and Microsoft Edge
+npm run check              # tsc + ESLint + Vitest (Workers 런타임)
+npm run qa                 # 개발 서버 실행과 Microsoft Edge 필요
 ```
 
-## Getting Started
+## 시작하기
 
-Requires Python 3.11 with [uv](https://docs.astral.sh/uv/) and Node.js 24. Tests and the local app use fake data only.
+Python 3.11 과 [uv](https://docs.astral.sh/uv/), Node.js 24 가 필요합니다. 테스트와 로컬 웹은 가짜 데이터만 씁니다.
 
 ```bash
 git config core.hooksPath .githooks
 uv sync && uv run pytest
 
 cd web && npm install
-npm run dev:secrets        # local dev-only secrets
+npm run dev:secrets        # 로컬 개발용 비밀값 생성
 npm run dev                # http://localhost:5173
-npm run dev:seed           # in another terminal: upload fake groups
+npm run dev:seed           # 다른 터미널에서: 가짜 그룹 업로드
 ```
 
-The real monthly run (`sage.py`) also needs Windows, KakaoTalk desktop, Microsoft Edge, a bank export, and a local-only `.env` and `config/groups.yml` ([example](.env.example)).
+실제 매달 반영(`sage.py`)에는 Windows, PC 카카오톡, Microsoft Edge, 은행 거래내역, 로컬 전용 `.env`·`config/groups.yml` 이 추가로 필요합니다 ([예시](.env.example)).
 
-## Limitations
+## 한계
 
-- **Single writer on Windows:** the source of truth is one admin PC, and chat delivery drives the KakaoTalk window, so delivery is not confirmed.
-- **Eventual consistency:** password hashes live in KV, so a password change, including the logout it triggers, can take up to 60 seconds to reach every region.
-- **Migration in progress:** the Excel-era scripts (`app.py`, `pipeline.py`) remain and are not linted.
+- **관리자 PC 한 대, Windows 전용:** 원본은 관리자 PC 한 대에만 있고, 단톡방 전송은 카카오톡 창을 조작하는 방식이라 실제 전송 여부를 확인하지 못합니다.
+- **결과적 일관성:** 비밀번호 해시가 KV 에 있어서, 비밀번호 변경과 그에 따른 로그아웃이 모든 지역에 반영되기까지 최대 60초가 걸릴 수 있습니다.
+- **이전 진행 중:** 엑셀 시절 스크립트(`app.py`, `pipeline.py`)가 남아 있고 Ruff 검사 대상이 아닙니다.
 
-## Documentation & License
+## 문서와 라이선스
 
-[Functional spec](docs/spec.md) · [Design](design/README.md) · [Agent instructions](CLAUDE.md) · [Web conventions](.claude/skills/web-conventions/SKILL.md)
+[기능명세](docs/spec.md) · [디자인](design/README.md) · [에이전트 지침](CLAUDE.md) · [웹 규칙](.claude/skills/web-conventions/SKILL.md)
 
-The repository is public, but it has no license file, so no reuse license is granted.
+공개 저장소이지만 라이선스 파일이 없어, 재사용 라이선스를 부여하지 않습니다.
