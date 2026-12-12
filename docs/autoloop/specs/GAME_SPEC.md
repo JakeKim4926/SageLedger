@@ -1,0 +1,320 @@
+# GAME_SPEC v1 — 마피아
+
+## 0. 범위
+
+**만드는 것.** 게임 사이트 하나. 입장, 프로필, 게임 목록, 룰북, 그리고 실시간으로 진행하는 마피아 게임 한 종류. 각자 폰으로 참가하고, 노트북 한 대를 공용 상황판으로 띄운다.
+
+**만들지 않는 것.** 낮 채팅(게임은 대면 진행이 원칙이다), 마피아 외 다른 게임, 관리자 화면, 장부 사이트와의 연결.
+
+**화면.** 이 명세는 화면마다 무엇이 보여야 하고 무엇이 보이면 안 되는지만 정한다. 배치, 모양, 문구는 정하지 않는다. 자동 검사는 10.6절의 `data-testid`로 화면 요소를 찾는다.
+
+규칙에는 ID를 붙였다(E-1, N-3 등). 구현과 테스트는 이 ID로 규칙을 가리킨다.
+
+## 1. 기술 조건
+
+| 항목 | 내용 |
+|---|---|
+| 언어 | TypeScript |
+| 화면 | React, Vite |
+| 서버 | Cloudflare Worker(Hono), `@cloudflare/vite-plugin` |
+| 실시간 | 게임 방 하나당 Durable Object 하나, WebSocket |
+| 저장 | 프로필과 누적 점수는 Worker 저장소(KV 또는 Durable Object SQLite) 중 하나 |
+| 폴더 | `src/shared`(엔진과 공용 타입, 화면·서버가 같이 씀), `src/server`, `src/durable-objects`, `src/client` |
+
+## 2. 입장과 프로필
+
+| ID | 규칙 |
+|---|---|
+| E-1 | 입장 화면에는 비밀번호 칸 하나가 있다. 입력이 환경 변수 `GAME_PASSWORD`와 같으면 게임 사이트로 들어가고, 다르면 틀렸다고 알린다. 비밀번호 값은 코드와 문서에 적지 않는다. |
+| E-2 | 처음 입장한 기기에 서버가 무작위 기기 ID를 발급하고, 오래 유지되는 HttpOnly 쿠키에 둔다. 이 기기 ID가 곧 사용자다. 쿠키가 지워지면 새 사용자가 된다. |
+| E-3 | 처음 입장한 사용자는 닉네임과 캐릭터를 고른 뒤에 게임 목록으로 간다. 닉네임은 2~10자이고, 다른 사용자와 같을 수 없다. 캐릭터는 정해진 목록에서 하나를 고른다. |
+| E-4 | 설정에서는 닉네임과 캐릭터만 바꿀 수 있다. 다른 설정은 없다. |
+| E-5 | 입장하지 않은 요청은 게임 API와 WebSocket에 접근할 수 없다(401). |
+
+## 3. 게임 목록과 룰북
+
+| ID | 규칙 |
+|---|---|
+| L-1 | 게임마다 카드 한 장. 카드에는 제목, 그림, 랭킹 1~3위(닉네임, 캐릭터, 누적 승점), 내 누적 승점, 룰북 버튼이 있다. v1의 카드는 마피아 하나다. |
+| L-2 | 랭킹은 누적 승점이 높은 순이다. 동점이면 그 점수에 먼저 도달한 사람이 위다. |
+| L-3 | 게임이 진행 중이면 카드에 진행 중이라고 표시한다. 그 게임의 참가자가 아니면 들어갈 수 없다. |
+| L-4 | 룰북은 이 명세 5~8장의 규칙을 사람이 읽을 수 있는 글로 보여 준다. |
+
+## 4. 대기실
+
+| ID | 규칙 |
+|---|---|
+| W-1 | 게임 종류마다 방은 하나다. 방이 대기 중이면 누구나 들어올 수 있고, 최대 13명이다. 진행 중에는 참가자만 다시 접속할 수 있다. |
+| W-2 | 대기실에 처음 들어온 사람이 방장이다. 방장이 대기실을 나가면 남은 사람 중 가장 먼저 들어온 사람이 방장이 된다. |
+| W-3 | 방장은 회의 시간(1분, 3분, 5분, 제한 없음)과 추가 직업(5.2절)을 정한다. |
+| W-4 | 6~13명일 때만 시작할 수 있다. 추가 직업은 직업마다 최대 1명이다. 경찰, 의사, 추가 직업 수의 합은 (인원 − 마피아 수)를 넘을 수 없다. |
+| W-5 | 노트북은 입장한 뒤 '상황판으로 보기'를 고른다. 상황판은 자리를 차지하지 않고, 행동하지 않으며, 공개 정보만 본다. |
+| W-6 | 시작 전 모든 화면에 "원활한 게임을 위해 죽은 사람은 말하지 않기"를 띄운다. |
+| W-7 | 라운드는 승패가 날 때까지의 게임 한 판이다. 라운드가 끝나면 방은 대기 상태로 돌아가고, 같은 사람들로 다음 라운드를 시작할 수 있다. |
+
+## 5. 직업
+
+### 5.1 기본 직업
+
+| ID | 이름 | 편 | 밤 행동 |
+|---|---|---|---|
+| `mafia` | 마피아 | 마피아 | 죽일 사람을 고른다. 마피아끼리는 서로 누구인지 안다. |
+| `police` | 경찰 | 시민 | 한 명을 골라 마피아인지 아닌지 알아낸다. |
+| `doctor` | 의사 | 시민 | 마피아가 죽일 것 같은 사람 한 명을 골라 보호한다. |
+| `citizen` | 시민 | 시민 | 마피아로 의심되는 사람을 고른다(의심). |
+
+### 5.2 추가 직업 (방장이 고름)
+
+| ID | 이름 | 편 | 능력 |
+|---|---|---|---|
+| `traitor` | 배신자 | 시민 → 마피아 | 게임이 시작될 때 무작위로 정한 '전향 대상'이 죽으면 마피아가 된다. 전향 대상은 직업과 상관없이 배신자를 뺀 모두 중에서 고르며, 마피아일 수도 있다. |
+| `detective` | 탐정 | 시민 | 밤에 한 명을 골라 그 사람이 그 밤에 누구를 골랐는지 본다. 그 사람의 능력은 모른다. |
+| `reporter` | 기자 | 시민 | 게임 중 한 번, 밤에 한 명의 직업을 모두에게 공개한다. 첫 밤에는 쓸 수 없다. |
+| `blocker` | 봉술사 | 시민 | 밤마다 한 명을 골라 그 사람의 밤 행동을 막는다. 50% 확률로 성공한다. 성공 여부는 밤 결과에서 알린다. |
+| `undertaker` | 장의사 | 시민 | 투표로 처형된 사람의 직업을 알게 된다. |
+| `politician` | 정치인 | 시민 | 투표할 때 2표를 행사한다. |
+| `mimic` | 메타몽 | 시민 | 게임 중 한 번, 밤에 고른 사람의 직업을 가져온다. 그 사람은 시민이 된다. |
+
+### 5.3 배정
+
+| ID | 규칙 |
+|---|---|
+| R-1 | 마피아 수: 6~7명이면 1명, 8~10명이면 2명, 11~13명이면 3명. |
+| R-2 | 경찰 1명, 의사 1명, 방장이 고른 추가 직업 각 1명을 두고, 나머지는 시민이다. 배정은 무작위다(10.2절 `roles`). |
+| R-3 | 게임 중 모든 화면에 이번 게임에 있는 직업과 직업별 인원을 보여 준다. |
+| R-4 | 의심: 그 밤에 쓸 밤 능력이 없는 사람은 의심을 한다. 시민, 장의사, 정치인, 전향 전 배신자, 1회 능력을 쓰지 않은 밤의 기자와 메타몽이 여기에 해당한다. |
+| R-5 | 기자와 메타몽의 1회 능력이 봉술(N-1)이나 죽음(N-4)으로 무효가 되면 쓰지 않은 것으로 본다. |
+
+## 6. 진행
+
+| ID | 규칙 |
+|---|---|
+| P-1 | 순서: 밤 1 → 낮 1(밤 결과 공개 → 회의 → 투표 → 투표 결과) → 밤 2 → … 게임은 밤으로 시작한다. |
+| P-2 | 밤은 30초다. 살아 있는 사람은 모두 밤 선택을 한 번 한다. 선택의 뜻은 직업에 따라 다르다(5장). 시간 안에는 몇 번이든 바꿀 수 있고, 마지막 선택만 남는다. 고르지 않으면 그 밤 행동은 없다. 모두 골라도 밤은 일찍 끝나지 않는다. |
+| P-3 | 고를 수 있는 대상은 살아 있는 다른 사람이다. 예외: 의사는 자기 자신도 고를 수 있다. 마피아는 마피아 편을 고를 수 없다. |
+| P-4 | 회의 시간은 방장이 정한 대로다. 제한 없음이면 방장이 회의를 끝낸다. 시간이 정해진 경우에도 방장은 회의를 일찍 끝낼 수 있다. |
+| P-5 | 투표는 30초다. 살아 있는 사람은 살아 있는 다른 한 명에게 투표하거나 기권한다. 시간 안에는 바꿀 수 있다. 정치인의 표는 2표로 센다. |
+| P-6 | 표를 가장 많이 받은 한 명을 처형한다. 최다 득표가 동표이거나 아무도 표를 받지 않으면 처형하지 않는다. |
+| P-7 | 투표하는 동안에는 누가 누구에게 투표했는지, 몇 표인지 아무도 모른다. 끝나면 처형된 사람(또는 처형 없음)만 공개한다. |
+| P-8 | 사람이 죽으면(밤이든 투표든) 그 사람이 마피아 편일 때만 '마피아'라고 공개한다. 마피아 편이 아니면 직업을 공개하지 않는다. |
+| P-9 | 죽은 사람은 밤 선택도 투표도 하지 않는다. 죽은 사람의 화면에는 살아 있을 때와 같은 범위의 정보만 보인다. |
+| P-10 | 시간이 다 되면 다음 단계로 넘어가고, 새 단계의 시간은 넘어간 시각부터 잰다. |
+
+## 7. 밤 처리
+
+밤이 끝나면 아래 순서로 처리한다. '무효'가 된 행동은 그 밤에 없었던 것으로 본다. 편과 직업은 이 처리를 시작할 때를 기준으로 본다.
+
+| ID | 단계 | 규칙 |
+|---|---|---|
+| N-1 | 봉술 | 봉술사가 고른 사람이 있으면 50% 판정을 한다(10.2절 `blocker`). 성공하면 그 사람의 그 밤 행동은 무효다. 봉술은 봉술사가 그 밤에 죽어도 유지된다. |
+| N-2 | 살해 대상 | 무효가 아닌 마피아 선택을 모은다. 대상이 한 명이면 그 사람이다. 여러 명이면 그중 무작위로 한 명이다(`mafia_target`). 선택이 없으면 살해는 없다. |
+| N-3 | 보호 | 의사가 살해 대상을 골랐으면 살해는 실패한다. |
+| N-4 | 죽음 | 살해가 실패하지 않았으면 대상이 죽는다. 죽은 사람의 N-5~N-8 행동은 무효다. |
+| N-5 | 정보 | 경찰은 고른 사람이 마피아 편인지 받는다. 탐정은 고른 사람의 그 밤 선택(없으면 '없음')을 받는다. 결과는 밤 결과와 함께 본인에게만 보인다. |
+| N-6 | 메타몽 | 메타몽이 능력을 썼으면 고른 사람의 직업과 편을 가져오고, 그 사람은 시민이 된다. 다음 밤부터 적용한다. 직업을 뺏긴 사람에게는 시민이 됐다고 알린다. 마피아를 고르면 메타몽이 마피아 편이 되고, 원래 마피아는 시민 편이 된다. |
+| N-7 | 기자 | 기자가 능력을 썼으면 고른 사람의 현재 직업을 모두에게 공개한다. |
+| N-8 | 의심 | 무효가 아닌 의심을 센다. 가장 많이 받은 사람(동표면 모두, 의심이 없으면 없음)을 공개한다. 의심한 대상이 마피아 편이면 의심한 사람의 추리 점수를 1점 올린다. 의심은 살해에 영향을 주지 않는다. |
+| N-9 | 전향 | 배신자의 전향 대상이 죽었으면 배신자는 마피아가 된다. 배신자와 마피아 편은 서로를 알게 되고, 배신자는 다음 밤부터 살해 선택에 참여한다. 투표 처형 뒤에도 똑같이 확인한다. |
+| N-10 | 승패 | 8.1절로 승패를 확인한다. 투표 처형 뒤에도 확인한다. |
+
+**밤 결과(공개).** 죽은 사람(또는 아무도 죽지 않음), 봉술 성공·실패(봉술사가 있을 때), 기자 공개, 의심 최다 득표자.
+
+## 8. 승패와 점수
+
+### 8.1 승패
+
+| ID | 규칙 |
+|---|---|
+| S-1 | 살아 있는 마피아 편이 없으면 시민 편이 이긴다. |
+| S-2 | 살아 있는 마피아 편 수가 살아 있는 시민 편 수 이상이면 마피아 편이 이긴다. |
+| S-3 | 전향 전 배신자는 시민 편으로 센다. |
+
+### 8.2 점수
+
+| ID | 점수 | 규칙 |
+|---|---|---|
+| S-4 | 승점 | 라운드가 끝나면 이긴 편 전원(죽은 사람 포함)이 받는다. 마피아 편은 2점, 시민 편은 1점이다. 편은 라운드가 끝난 시점 기준이다. |
+| S-5 | 추리 점수 | N-8에서 올라간 점수. 라운드별로 세고 누적한다. |
+| S-6 | 직업 점수 | v1은 마피아 점수 하나다. 자기 선택이 살해 대상으로 정해지고 살해가 성공하면 그 마피아가 1점을 받는다. 다른 직업의 점수는. |
+| S-7 | 추리왕 | 그 라운드 추리 점수가 가장 높은 사람. 동점이면 모두이고, 최고점이 0이면 없다. |
+| S-8 | 라운드 종료 공개 | 이긴 편, 전원의 직업, 추리왕, 이번 라운드의 승점·추리 점수·마피아 점수. |
+| S-9 | 누적 | 사용자별 누적 승점, 추리 점수, 마피아 점수를 저장한다. 랭킹(L-2)은 누적 승점으로 매긴다. |
+
+## 9. 누가 무엇을 아는가
+
+자동 검사가 가장 엄격하게 보는 부분이다. 아래에 없는 정보는 어떤 화면에도, 어떤 서버 메시지에도 담지 않는다.
+
+| 정보 | 아는 사람 | 라운드가 끝난 뒤 |
+|---|---|---|
+| 각자의 직업과 편 | 본인. 단 P-8과 기자로 공개된 것은 모두 | 전원 공개 |
+| 마피아 편이 누구인가 | 마피아 편끼리 | 전원 공개 |
+| 마피아의 그 밤 선택 | 마피아 편끼리 | 공개하지 않음 |
+| 그 밖의 밤 선택 | 고른 본인. 탐정은 자기가 고른 사람의 선택만 | 공개하지 않음 |
+| 누가 누구에게 투표했나, 득표수 | 각자 자기 표만 | 공개하지 않음 |
+| 경찰·탐정·장의사·메타몽 결과 | 결과를 받은 본인 | 공개하지 않음 |
+| 배신자의 전향 대상 | 아무도 모름 | 공개하지 않음 |
+| 배신자가 전향했다는 사실 | 배신자 본인과 마피아 편 | 직업으로 공개 |
+| 봉술 대상 | 봉술사. 다른 사람은 성공·실패만 안다 | 공개하지 않음 |
+
+무작위 판정(배정, 살해 대상, 봉술, 전향 대상)의 결과는 위 표로 드러나는 것 말고는 누구에게도 보내지 않는다. 상황판은 모두에게 공개된 정보만 본다.
+
+## 10. 검증 인터페이스
+
+자동 검사는 이 장의 이름, 경로, 형식을 그대로 쓴다. 바꾸면 검사가 실패한다.
+
+### 10.1 규칙 엔진
+
+`src/shared/mafia/engine.ts`가 아래를 내보낸다. 엔진은 순수 함수다. 시계와 무작위는 인자로만 받고, 입출력을 하지 않는다. 서버와 화면은 게임 규칙을 이 엔진으로만 처리한다.
+
+```ts
+export type PlayerId = string;
+export type RoleId =
+  | 'mafia' | 'police' | 'doctor' | 'citizen'
+  | 'traitor' | 'detective' | 'reporter' | 'blocker' | 'undertaker' | 'politician' | 'mimic';
+export type Team = 'mafia' | 'citizen';
+
+export interface GameSetup {
+  players: { id: PlayerId; nickname: string; character: string }[]; // 입장 순서, 6~13명
+  hostId: PlayerId;
+  optionalRoles: RoleId[];                 // 5.2절의 ID, 중복 없음
+  meetingSeconds: 60 | 180 | 300 | null;   // null = 제한 없음
+}
+
+export type Action =
+  | { type: 'night_select'; by: PlayerId; target: PlayerId | null; useAbility?: boolean }
+  | { type: 'vote'; by: PlayerId; target: PlayerId | null } // null = 기권
+  | { type: 'end_meeting'; by: PlayerId }
+  | { type: 'tick' };
+
+export type RejectReason =
+  | 'wrong_phase' | 'not_player' | 'not_alive' | 'invalid_target' | 'not_host' | 'ability_unavailable';
+
+export interface ReduceResult { state: GameState; rejected?: RejectReason }
+
+export function createGame(setup: GameSetup, now: number, dice: Dice): GameState; // 잘못된 setup이면 throw
+export function reduce(state: GameState, action: Action, now: number, dice: Dice): ReduceResult;
+export function viewFor(state: GameState, viewer: Viewer): View;
+export function createDice(seed: string): Dice; // 실제 운영용
+```
+
+- `GameState`는 JSON으로 직렬화할 수 있어야 하고, 그 밖의 형태는 자유다.
+- `now`는 밀리초 단위 시각이다.
+- 거부된 행동은 상태를 바꾸지 않는다. 돌려준 `state`는 입력과 내용이 같고, `rejected`에 이유를 담는다.
+- `useAbility`는 기자와 메타몽에게만 의미가 있다. `true`면 1회 능력, 아니면 의심이다. 다른 직업에서는 무시한다.
+- `tick`은 `now`가 현재 단계의 종료 시각 이상일 때 한 단계만 넘긴다. 그 전이면 아무것도 바꾸지 않는다(거부도 아니다).
+- `end_meeting`은 방장만, 회의 단계에서만 할 수 있다.
+
+### 10.2 무작위
+
+엔진은 무작위가 필요할 때 아래 `Dice`만 쓰고, 정해진 `kind`로만 부른다. 검사는 가짜 `Dice`를 넣어 결과를 정한다.
+
+```ts
+export interface Dice {
+  shuffle<T>(kind: 'roles', items: readonly T[]): T[];
+  pick<T>(kind: 'mafia_target' | 'traitor_trigger', items: readonly T[]): T;
+  chance(kind: 'blocker', p: number): boolean;
+}
+```
+
+| kind | 언제 부르나 | 결과의 뜻 |
+|---|---|---|
+| `roles` | `createGame`에서 한 번. `items`는 배정할 직업 전체(R-1, R-2) | 돌려준 배열의 i번째 직업이 `setup.players[i]`의 직업이다 |
+| `traitor_trigger` | 배신자가 있을 때 `createGame`에서 한 번. `items`는 배신자를 뺀 플레이어 ID | 전향 대상 |
+| `mafia_target` | N-2에서 서로 다른 대상이 둘 이상일 때만 | 살해 대상 |
+| `blocker` | N-1에서 봉술사가 무효가 아닌 선택을 했을 때만, `p = 0.5` | `true`면 성공 |
+
+### 10.3 시청자별 투영
+
+서버가 화면으로 보내는 게임 정보는 `viewFor`의 결과뿐이다. `View`에는 아래에 정의한 필드만 넣는다.
+
+```ts
+export type Viewer = { kind: 'player'; id: PlayerId } | { kind: 'board' };
+
+export type Phase =
+  | { kind: 'night'; night: number; endsAt: number }
+  | { kind: 'meeting'; day: number; endsAt: number | null }
+  | { kind: 'vote'; day: number; endsAt: number }
+  | { kind: 'ended' };
+
+export interface View {
+  phase: Phase;
+  hostId: PlayerId;
+  meetingSeconds: 60 | 180 | 300 | null;
+  rolesInGame: { role: RoleId; count: number }[];
+  players: {
+    id: PlayerId; nickname: string; character: string; alive: boolean;
+    revealed: RoleId | null; // P-8로 공개되면 'mafia', 기자가 공개하면 그 직업, 아니면 null
+  }[]; // 입장 순서
+  lastNight: {
+    night: number; killed: PlayerId | null; blocker: 'success' | 'fail' | null;
+    reporter: { target: PlayerId; role: RoleId } | null; mostSuspected: PlayerId[];
+  } | null;
+  lastVote: { day: number; executed: PlayerId | null } | null;
+  me: {
+    id: PlayerId; role: RoleId; team: Team; alive: boolean;
+    nightSelection: PlayerId | null; voteSelection: PlayerId | null;
+    abilityAvailable: boolean; // 기자·메타몽이 이번 밤에 1회 능력을 쓸 수 있나
+    mafia: { members: PlayerId[]; selections: Record<PlayerId, PlayerId | null> } | null; // 마피아 편일 때만
+    notes: PrivateNote[]; // 나에게만 온 결과, 오래된 것부터
+  } | null; // 상황판은 null
+  end: {
+    winner: Team; roles: Record<PlayerId, RoleId>;
+    deduction: Record<PlayerId, number>; mafiaKills: Record<PlayerId, number>;
+    points: Record<PlayerId, number>; deductionKing: PlayerId[];
+  } | null; // phase.kind === 'ended'일 때만
+}
+
+export type PrivateNote =
+  | { kind: 'police'; night: number; target: PlayerId; isMafia: boolean }
+  | { kind: 'detective'; night: number; target: PlayerId; selected: PlayerId | null }
+  | { kind: 'undertaker'; day: number; target: PlayerId; role: RoleId }
+  | { kind: 'mimic'; night: number; target: PlayerId; role: RoleId }
+  | { kind: 'mimicked'; night: number } // 내 직업이 시민으로 바뀜
+  | { kind: 'traitor_turned' };
+```
+
+### 10.4 메시지
+
+| 방향 | 형식 |
+|---|---|
+| 접속 | `GET /api/rooms/mafia/ws` WebSocket. 기기 쿠키로 누구인지 정한다. 상황판은 `?as=board`. |
+| 화면 → 서버 | `{"type":"join"}`, `{"type":"leave"}`, `{"type":"configure","optionalRoles":[…],"meetingSeconds":…}`(방장), `{"type":"start"}`(방장), `{"type":"action","action":{…}}` |
+| 서버 → 화면 | `{"type":"lobby","lobby":LobbyView}`, `{"type":"view","view":View}`, `{"type":"rejected","reason":"…"}` |
+
+- `action`의 `by`는 화면이 보내지 않는다. 서버가 접속한 기기로 채운다. 화면이 보낸 `by`는 무시한다.
+- 상태가 바뀔 때마다 접속한 모두에게 각자의 `viewFor` 결과를 보낸다. 다시 접속하면 바로 현재 `view`를 보낸다.
+- `LobbyView`는 `{ status: 'waiting' | 'playing'; hostId; players: {id, nickname, character}[]; optionalRoles; meetingSeconds }`다.
+- 같은 방의 행동은 한 번에 하나씩 처리한다. 동시에 온 투표나 선택이 사라지지 않는다.
+
+### 10.5 테스트 모드
+
+환경 변수 `TEST_MODE=1`일 때만 아래 API가 있다. 그 밖에는 404다.
+
+| API | 내용 |
+|---|---|
+| `POST /api/test/reset` | 방, 프로필, 점수를 모두 지운다. |
+| `POST /api/test/clock` `{"advanceMs": n}` | 서버 시계를 n밀리초 앞당기고, 그 시각으로 `tick`을 처리한다. |
+| `POST /api/test/dice` `{"roles"?: RoleId[], "traitor_trigger"?: PlayerId, "mafia_target"?: PlayerId[], "blocker"?: boolean[]}` | 다음 무작위 결과를 정한다. 값은 앞에서부터 하나씩 쓴다. `roles`의 i번째는 입장 순서 i번째 사람의 직업이다. |
+
+테스트 모드에서 서버는 테스트 시계와 지정한 무작위 결과로 엔진을 부른다.
+
+### 10.6 data-testid
+
+모양과 문구는 자유지만, 아래 요소에는 이 `data-testid`를 붙인다. 플레이어를 나타내는 요소에는 `data-player-id`를 같이 붙인다.
+
+| 화면 | data-testid |
+|---|---|
+| 입장 | `entry-password`, `entry-submit`, `entry-error` |
+| 프로필 | `profile-nickname`, `profile-character`(선택지마다, `data-character` 포함), `profile-save`, `settings-open` |
+| 게임 목록 | `game-card-mafia`, `game-card-rank`(순위마다, `data-rank`), `game-card-my-points`, `game-card-rulebook`, `game-card-enter`, `game-card-in-progress` |
+| 대기실 | `lobby-join`, `lobby-board`, `lobby-player`, `host-meeting`(선택지마다, `data-seconds`, 제한 없음은 `none`), `host-role`(직업마다, `data-role`), `host-start`, `notice-dead-silent` |
+| 진행 | `phase`(`data-phase`), `timer`(`data-ends-at`), `my-role`(`data-role`), `roles-in-game`, `player`(`data-alive`), `night-target`, `use-ability`, `vote-target`, `vote-abstain`, `end-meeting` |
+| 결과 | `night-report`, `most-suspected`, `vote-report`, `private-note`, `end-report`, `deduction-king` |
+
+### 10.7 명령
+
+| 명령 | 내용 |
+|---|---|
+| `npm ci` | 의존성 설치. `package-lock.json`을 커밋한다. |
+| `npm run check` | 타입 검사, 린트, 단위 테스트 |
+| `npm run test:serve` | `TEST_MODE=1`로 `http://localhost:${PORT:-8787}`에 앱을 띄운다. `GAME_PASSWORD`는 환경 변수로 받는다. |
