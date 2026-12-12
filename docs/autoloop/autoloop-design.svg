@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 780" width="1280" height="780" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif">
+  <defs>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0503a"/></marker>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.7" fill="#d4d4d4"/></pattern>
+    <style>
+      .n{fill:#fff;stroke:#111}
+      .human{stroke-width:3}
+      .main{stroke-width:1.6}
+      .sub{stroke-width:1.6;stroke-dasharray:2 3}
+      .tool{stroke:#9a9a9a;stroke-width:1.6;stroke-dasharray:6 4}
+      .gate{stroke:#c0503a;stroke-width:3}
+      .t{font-size:14px;font-weight:700;fill:#111;text-anchor:middle;dominant-baseline:middle}
+      .ts{font-size:11px;font-weight:500;fill:#555;text-anchor:middle;dominant-baseline:middle}
+      .lbl{font-size:11px;fill:#444}
+      .rl{font-size:11px;font-weight:700;fill:#c0503a}
+      .e{fill:none;stroke:#111;stroke-width:2.6;marker-end:url(#ab)}
+      .e2{fill:none;stroke:#111;stroke-width:1.6;marker-end:url(#ab)}
+      .f{fill:none;stroke:#c0503a;stroke-width:1.6;stroke-dasharray:6 4;marker-end:url(#ar)}
+      .link{fill:none;stroke:#9a9a9a;stroke-width:1.4;stroke-dasharray:2 3}
+      .grp{fill:url(#dots);stroke:#9a9a9a;stroke-width:1.2}
+      .gt{font-size:12px;font-weight:700;fill:#111}
+      .gs{font-size:11px;fill:#555}
+    </style>
+  </defs>
+
+  <rect width="1280" height="780" rx="14" fill="#fff"/>
+
+  <!-- 제목 -->
+  <text x="34" y="52" font-size="34" font-weight="800" fill="#111">Autoloop Design</text>
+  <text x="34" y="84" font-size="15" font-weight="700" fill="#111">판정과 결정권은 모델 밖에 — 모델은 단계 안에서 '어떻게'만 정한다 · 목표 아키텍처, 단계별로 만든다(P0~P4)</text>
+
+  <!-- 범례 -->
+  <rect class="n human" x="400" y="25" width="44" height="22" rx="11"/><text x="452" y="40" class="lbl" font-size="13">사람</text>
+  <rect class="n main" x="500" y="25" width="44" height="22" rx="11"/><text x="552" y="40" class="lbl" font-size="13">Control Plane 코드</text>
+  <rect class="n sub" x="680" y="25" width="44" height="22" rx="11"/><text x="732" y="40" class="lbl" font-size="13">에이전트 세션</text>
+  <rect class="n tool" x="830" y="25" width="44" height="22" rx="11"/><text x="882" y="40" class="lbl" font-size="13">도구 · 자동</text>
+  <rect class="n gate" x="960" y="25" width="44" height="22" rx="11"/><text x="1012" y="40" class="lbl" font-size="13">강제 게이트</text>
+  <path class="f" d="M1100,36 H1138"/><text x="1146" y="40" class="rl" font-size="13">실패 · 예외</text>
+
+  <!-- Control Plane -->
+  <rect class="grp" x="34" y="104" width="1212" height="62" rx="14"/>
+  <text class="gt" x="48" y="127">Control Plane — 사람만 바꾼다 · 별도 실행 권한 · 별도 자격 증명</text>
+  <text class="gs" x="48" y="147">상태 기계 · 정책 엔진(결정권 · 위험 · 예산) · 채점기 · 숨긴 테스트 · 기준 구현 · 병합/배포 자격 증명 · 불변 조건 I-1~I-11 · 구성 요소 분류 태그</text>
+  <path class="e2" d="M440,166 V188"/><text class="lbl" x="448" y="182">단계 실행 · 판정</text>
+  <path class="e2" d="M1150,166 V188"/><text class="lbl" x="1158" y="182">질문 · 승인</text>
+
+  <!-- ① 제품 개발 루프 -->
+  <rect class="grp" x="34" y="190" width="840" height="290" rx="14"/>
+  <text class="gt" x="48" y="212">① 제품 개발 루프 — 코드로 된 상태 기계 · P1까지가 B1(최소 완결 구성)</text>
+
+  <rect class="n human" x="50" y="262" width="90" height="48" rx="22"/><text class="t" x="95" y="279">이슈</text><text class="ts" x="95" y="297">GitHub 라벨</text>
+  <path class="e" d="M140,286 H163"/>
+  <rect class="n main" x="165" y="262" width="100" height="48" rx="22"/><text class="t" x="215" y="279">plan</text><text class="ts" x="215" y="297">계획</text>
+  <path class="e" d="M265,286 H288"/>
+  <rect class="n main" x="290" y="262" width="120" height="48" rx="22"/><text class="t" x="350" y="279">implement</text><text class="ts" x="350" y="297">구현</text>
+  <path class="e" d="M410,286 H433"/>
+  <rect class="n gate" x="435" y="262" width="170" height="48" rx="22"/><text class="t" x="520" y="279">verify</text><text class="ts" x="520" y="297">하네스가 직접 실행 (I-1)</text>
+  <path class="f" d="M520,262 V246 H350 V260"/>
+  <text class="rl" x="362" y="240">실패 내용을 붙여 다시 구현</text>
+
+  <path class="e" d="M605,286 H628"/>
+  <text class="lbl" x="606" y="278">통과</text>
+  <rect class="n main" x="630" y="262" width="90" height="48" rx="22"/><text class="t" x="675" y="279">PR</text><text class="ts" x="675" y="297">작업 브랜치</text>
+
+  <path fill="none" stroke="#111" stroke-width="2.6" d="M720,286 H732 M732,244 V334"/>
+  <path class="e" d="M732,244 H743"/>
+  <path class="e" d="M732,334 H743"/>
+  <rect class="n human" x="745" y="220" width="120" height="48" rx="22"/><text class="t" x="805" y="237">사람이 병합</text><text class="ts" x="805" y="255">P1 · B1</text>
+  <rect class="n gate" x="745" y="310" width="120" height="48" rx="22"/><text class="t" x="805" y="327">자동 병합</text><text class="ts" x="805" y="345">P2 · merge queue</text>
+
+  <!-- ② 실행 루프 -->
+  <path class="link" d="M215,310 V360"/>
+  <path class="link" d="M350,310 V360"/>
+  <text class="lbl" x="222" y="340">단계마다 새 세션</text>
+  <rect class="grp" x="165" y="362" width="380" height="104" rx="14"/>
+  <text class="gt" x="179" y="382">② 실행 루프 — claude -p 세션 (ReAct)</text>
+  <text class="gs" x="179" y="399">일회용 컨테이너 · 지출 상한 모델 키 하나 · 테스트 쓰기 보호</text>
+  <rect class="n sub" x="179" y="410" width="86" height="32" rx="16"/><text class="t" x="222" y="426">Reason</text>
+  <path class="e2" d="M265,426 H286"/>
+  <rect class="n sub" x="288" y="410" width="72" height="32" rx="16"/><text class="t" x="324" y="426">Act</text>
+  <path class="e2" d="M360,426 H381"/>
+  <rect class="n sub" x="383" y="410" width="96" height="32" rx="16"/><text class="t" x="431" y="426">Observe</text>
+  <path class="e2" d="M431,442 V454 H222 V444"/>
+
+  <!-- 사람에게 넘김 -->
+  <path class="f" d="M570,310 V400 H912"/>
+  <text class="rl" x="585" y="393">정한 횟수 초과 · 예산 소진 · 명세 모순 → needs_human</text>
+
+  <!-- ④ 사람 조향 루프 -->
+  <rect class="grp" x="894" y="190" width="352" height="290" rx="14"/>
+  <text class="gt" x="908" y="212">④ 사람 조향 루프 — 비동기</text>
+  <rect class="n human" x="914" y="226" width="150" height="48" rx="22"/><text class="t" x="989" y="243">사람이 답함</text><text class="ts" x="989" y="261">/answer · 이슈 댓글</text>
+  <path class="e" d="M1064,250 H1082"/>
+  <rect class="n main" x="1084" y="226" width="148" height="48" rx="22"/><text class="t" x="1158" y="243">단계 재시작</text><text class="ts" x="1158" y="261">답을 넣은 새 세션</text>
+  <rect class="n tool" x="914" y="296" width="150" height="48" rx="22"/><text class="t" x="989" y="313">알림</text><text class="ts" x="989" y="331">GitHub · Slack·푸시는 후보</text>
+  <path class="e" d="M989,296 V276"/>
+  <path class="f" d="M1064,320 H1082"/>
+  <rect class="n gate" x="1084" y="296" width="148" height="48" rx="22"/><text class="t" x="1158" y="313">무응답 = 보류</text><text class="ts" x="1158" y="331">사람 승인 클래스 (I-8)</text>
+  <rect class="n main" x="914" y="376" width="150" height="48" rx="22"/><text class="t" x="989" y="393">질문 등록</text><text class="ts" x="989" y="411">단계는 needs_human 종료</text>
+  <path class="e" d="M989,376 V346"/>
+  <rect class="n human" x="1084" y="376" width="148" height="48" rx="22"/><text class="t" x="1158" y="393">킬 스위치</text><text class="ts" x="1158" y="411">언제든 전체 정지 (I-10)</text>
+  <text class="gs" x="908" y="452">예산 · 정책 설정, 안전장치 약화 승인도 사람이 한다</text>
+
+  <!-- ③ 하네스 개선 루프 -->
+  <rect class="grp" x="34" y="500" width="840" height="150" rx="14"/>
+  <text class="gt" x="48" y="522">③ 하네스 개선 루프 — P3 · 실험으로만 채택한다</text>
+  <rect class="n tool" x="50" y="540" width="95" height="40" rx="20"/><text class="t" x="97" y="560">실패 수집</text>
+  <path class="e" d="M145,560 H168"/>
+  <rect class="n sub" x="170" y="540" width="120" height="40" rx="20"/><text class="t" x="230" y="560">가설 · 변경 하나</text>
+  <path class="e" d="M290,560 H313"/>
+  <rect class="n tool" x="315" y="540" width="115" height="40" rx="20"/><text class="t" x="372" y="560">dev 대응 비교</text>
+  <path class="e" d="M430,560 H453"/>
+  <rect class="n gate" x="455" y="540" width="125" height="40" rx="20"/><text class="t" x="517" y="560">봉인 세트 판정</text>
+  <path class="e" d="M580,560 H603"/>
+  <rect class="n tool" x="605" y="540" width="80" height="40" rx="20"/><text class="t" x="645" y="560">카나리</text>
+  <path class="e" d="M685,560 H708"/>
+  <rect class="n main" x="710" y="536" width="140" height="48" rx="22"/><text class="t" x="780" y="553">채택</text><text class="ts" x="780" y="571">harness-config PR</text>
+  <path class="f" d="M645,580 V598 H97 V582"/>
+  <text class="rl" x="110" y="614">기각 · 롤백도 기록한다 — 재지 않은 개선은 개선이라고 쓰지 않는다 (I-11)</text>
+  <text class="gs" x="48" y="638">조정 · 강화 · 비계 제거 = 실험 후 자동 채택 · 안전장치 약화 = 사람 승인 · 평가 기준 · 채점기 · Control Plane = 권한 밖 (I-7)</text>
+
+  <!-- 평가기 -->
+  <rect class="grp" x="894" y="500" width="352" height="150" rx="14"/>
+  <text class="gt" x="908" y="522">평가기 — P0부터 · 기준선 B0를 먼저 잰다</text>
+  <rect class="n tool" x="908" y="536" width="56" height="32" rx="16"/><text class="t" x="936" y="552">과제</text>
+  <path class="e2" d="M964,552 H982"/>
+  <rect class="n sub" x="984" y="536" width="112" height="32" rx="16"/><text class="t" x="1040" y="552">실행 컨테이너</text>
+  <path class="e2" d="M1096,552 H1114"/>
+  <rect class="n gate" x="1116" y="536" width="116" height="32" rx="16"/><text class="t" x="1174" y="552">채점 컨테이너</text>
+  <text class="gs" x="908" y="592">숨긴 테스트 · 기준 구현은 채점 쪽에만 (I-4)</text>
+  <text class="gs" x="908" y="610">B0 ↔ B1 대응 비교가 첫 가설 H1</text>
+  <text class="gs" x="908" y="628">과제당 k ≥ 3 · 마진은 실험 전에 고정</text>
+  <path class="link" d="M874,560 H892"/>
+
+  <!-- 원장 -->
+  <rect class="grp" x="34" y="668" width="1212" height="44" rx="14"/>
+  <text class="gt" x="48" y="695">원장</text>
+  <text class="gs" x="86" y="695">GitHub 이슈 · PR · 계약 JSON · git · 실험 기록 · 상태 DB — 진행 상태는 모델의 대화가 아니라 원장에 남는다</text>
+
+  <!-- 주석 -->
+  <text class="lbl" x="34" y="738" font-size="12">단계: P0 평가기 · B0 기준선 → P1 최소 완결 구성 B1 → P2 사람 없이 병합 → P3 하네스 자기 개선 → P4 비계 빼기 · 모델 교체</text>
+  <text class="rl" x="34" y="758">강제 지점은 환경과 Control Plane뿐 — 프롬프트 · 스킬 · 훅은 빠른 피드백일 뿐이고, 바뀌거나 우회돼도 안전은 그대로여야 한다</text>
+</svg>
