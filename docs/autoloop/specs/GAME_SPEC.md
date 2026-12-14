@@ -36,8 +36,8 @@
 | ID | 규칙 |
 |---|---|
 | L-1 | 게임마다 카드 한 장. 카드에는 제목, 그림, 랭킹 1~3위(닉네임, 캐릭터, 누적 승점), 내 누적 승점, 룰북 버튼이 있다. v1의 카드는 마피아 하나다. |
-| L-2 | 랭킹은 누적 승점이 높은 순이다. 동점이면 그 점수에 먼저 도달한 사람이 위다. |
-| L-3 | 게임이 진행 중이면 카드에 진행 중이라고 표시한다. 그 게임의 참가자가 아니면 들어갈 수 없다. |
+| L-2 | 랭킹에는 누적 승점이 1점 이상인 사람만, 높은 순으로 넣는다. 동점이면 그 점수에 먼저 도달한 사람이 위다. 같은 라운드에 함께 도달했으면 순서는 자유다. |
+| L-3 | 게임이 진행 중이면 카드에 진행 중이라고 표시한다. 그 게임의 참가자가 아니면 참가할 수 없고, 상황판으로만 볼 수 있다. |
 | L-4 | 룰북은 이 명세 5~8장의 규칙을 사람이 읽을 수 있는 글로 보여 준다. |
 
 ## 4. 대기실
@@ -49,8 +49,8 @@
 | W-3 | 방장은 회의 시간(1분, 3분, 5분, 제한 없음)과 추가 직업(5.2절)을 정한다. |
 | W-4 | 6~13명일 때만 시작할 수 있다. 추가 직업은 직업마다 최대 1명이다. 경찰, 의사, 추가 직업 수의 합은 (인원 − 마피아 수 − 1)을 넘을 수 없다. 즉 시민이 1명 이상 남는다. |
 | W-5 | 노트북은 입장한 뒤 '상황판으로 보기'를 고른다. 상황판은 자리를 차지하지 않고, 행동하지 않으며, 공개 정보만 본다. |
-| W-6 | 시작 전 모든 화면에 "원활한 게임을 위해 죽은 사람은 말하지 않기"를 띄운다. |
-| W-7 | 라운드는 승패가 날 때까지의 게임 한 판이다. 라운드가 끝나면 방은 대기 상태로 돌아가고, 같은 사람들로 다음 라운드를 시작할 수 있다. |
+| W-6 | 시작 전, 즉 대기 중인 대기실의 모든 화면(참가하기 전, 참가자, 상황판)에 "원활한 게임을 위해 죽은 사람은 말하지 않기"를 띄운다. |
+| W-7 | 라운드는 승패가 날 때까지의 게임 한 판이다. 라운드가 끝나면 방은 대기 상태로 돌아가고, 같은 사람들로 다음 라운드를 시작할 수 있다. 다음 라운드가 시작될 때까지 그 라운드의 결과(S-8)를 그 라운드의 참가자와 상황판에 보여 준다. |
 
 ## 5. 직업
 
@@ -285,7 +285,7 @@ export type PrivateNote =
 | 서버 → 화면 | `{"type":"lobby","lobby":LobbyView}`, `{"type":"view","view":View}`, `{"type":"rejected","reason":"…"}` |
 
 - `action`의 `by`는 화면이 보내지 않는다. 서버가 접속한 기기로 채운다. 화면이 보낸 `by`는 무시한다.
-- 접속하면 바로 현재 `lobby`를 보낸다. 게임이 진행 중이면 참가자와 상황판에는 현재 `view`도 보낸다. 다시 접속할 때도 같다.
+- 접속하면 바로 현재 `lobby`를 보낸다. 게임이 진행 중이거나 지난 라운드의 결과가 남아 있으면(W-7) 그 게임의 참가자와 상황판에는 현재 `view`도 보낸다. 다시 접속할 때도 같다.
 - 대기실이 바뀔 때마다(참가, 나가기, 설정, 시작, 라운드 끝) 접속한 모두에게 `lobby`를 보낸다. 게임 상태가 바뀌면 접속한 참가자와 상황판 중 `viewFor` 결과가 바뀐 연결에만 새 결과를 보낸다. 남의 밤 선택이나 투표처럼 내 화면이 그대로인 변화는 보내지 않는다(행동한 시점이 드러난다).
 - `LobbyView`는 `{ status: 'waiting' | 'playing'; hostId; players: {id, nickname, character}[]; optionalRoles; meetingSeconds }`다.
 - 참가는 기기당 한 자리다. 이미 참가한 기기가 다시 `join`해도 자리는 늘지 않는다.
@@ -315,11 +315,16 @@ export type PrivateNote =
 | 화면 | data-testid |
 |---|---|
 | 입장 | `entry-password`, `entry-submit`, `entry-error` |
-| 프로필 | `profile-nickname`, `profile-character`(선택지마다, `data-character` 포함), `profile-save`, `settings-open` |
-| 게임 목록 | `game-card-mafia`, `game-card-rank`(순위마다, `data-rank`), `game-card-my-points`, `game-card-rulebook`, `game-card-enter`, `game-card-in-progress` |
+| 프로필 | `profile-nickname`, `profile-character`(선택지마다, `data-character` 포함), `profile-save`, `profile-error`, `settings-open` |
+| 게임 목록 | `game-card-mafia`, `game-card-rank`(순위마다, `data-rank`, `data-points`), `game-card-my-points`(`data-points`), `game-card-rulebook`, `game-card-enter`, `game-card-in-progress`, `rulebook` |
 | 대기실 | `lobby-join`, `lobby-board`, `lobby-player`, `host-meeting`(선택지마다, `data-seconds`, 제한 없음은 `none`), `host-role`(직업마다, `data-role`), `host-start`, `notice-dead-silent` |
 | 진행 | `phase`(`data-phase`), `timer`(`data-ends-at`), `my-role`(`data-role`), `roles-in-game`, `player`(`data-alive`), `night-target`, `use-ability`, `vote-target`, `vote-abstain`, `end-meeting` |
-| 결과 | `night-report`, `most-suspected`, `vote-report`, `private-note`, `end-report`, `deduction-king` |
+| 결과 | `night-report`(`data-killed`), `most-suspected`(사람마다), `vote-report`(`data-executed`), `private-note`(결과마다, `data-kind`), `end-report`(`data-winner`), `deduction-king`(사람마다) |
+
+- **속성 값.** `data-phase`는 `Phase.kind`, `data-ends-at`은 `Phase.endsAt`(밀리초)이다. 회의 시간이 제한 없음이면 `timer`가 없다. `data-alive`는 `true` 또는 `false`, `data-points`는 누적 승점이다. `data-killed`와 `data-executed`는 플레이어 ID이고, 없으면 `none`이다. `data-kind`는 `PrivateNote.kind`, `data-winner`는 `Team`이다.
+- **화면 이동.** 앱은 `/`에서 시작한다. `/`를 열면 입장하지 않은 기기는 입장 화면, 프로필을 정하지 않은 사용자는 프로필 화면, 그 밖에는 게임 목록을 본다. 새로 고침해도 같다. `settings-open`은 게임 목록에 있다. 프로필을 저장하면 게임 목록으로 가고, 저장이 거부되면(E-3) 그 화면에 남아 `profile-error`를 띄운다. `game-card-rulebook`은 룰북(`rulebook`)을 연다. 대기실과 진행 화면은 `game-card-enter`로 들어간다.
+- **할 수 없는 행동.** 방장이 아닌 사람에게는 `host-meeting`, `host-role`, `host-start`, `end-meeting`을 두지 않거나 비활성으로 둔다. 죽은 사람과 상황판도 `night-target`, `use-ability`, `vote-target`, `vote-abstain`을 그렇게 둔다. 진행 중에 참가자가 아닌 사람에게는 `lobby-join`을 그렇게 둔다. `night-target`과 `vote-target`은 지금 고를 수 있는 대상(P-3, P-5)마다 하나씩 둔다.
+- **보이는 때.** `night-report`와 `most-suspected`는 그 밤 다음 낮(회의, 투표) 동안, `vote-report`는 그 투표 다음 밤 동안 보인다. `end-report`와 `deduction-king`은 라운드가 끝난 뒤 다음 라운드가 시작될 때까지 보인다(W-7). `private-note`는 받은 본인에게만, 게임이 끝날 때까지 보인다. 상황판에는 `my-role`과 `private-note`가 없다.
 
 ### 10.7 명령
 
@@ -327,4 +332,4 @@ export type PrivateNote =
 |---|---|
 | `npm ci` | 의존성 설치. `package-lock.json`을 커밋한다. |
 | `npm run check` | 타입 검사, 린트, 단위 테스트 |
-| `npm run test:serve` | `TEST_MODE=1`로 `http://localhost:${PORT:-8787}`에 앱을 띄운다. `GAME_PASSWORD`는 환경 변수로 받는다. |
+| `npm run test:serve` | `TEST_MODE=1`로 `http://localhost:${PORT:-8787}`에 앱을 띄운다. 환경 변수로 `TEST_MODE=0`을 주면 테스트 모드 없이 띄운다. `GAME_PASSWORD`는 환경 변수로 받는다. |
