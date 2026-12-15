@@ -9,6 +9,7 @@
 | 디자인 기초 (방향, 색, 글꼴, 로고, 토큰 초안) | `design/foundations/` | Phase 1 — A·B 두 방향 초안 |
 | 동작하는 시안 (React + TypeScript + Tailwind) | `design/mockup/` | S1~S9 확정안 + 기초·컴포넌트 페이지 ([실행 방법](mockup/README.md)) |
 | 비교용 캔버스 | Claude Design 캔버스 (탐색·비교 전용, 기준 아님) | 첫 페이지 "최종 (Phase 5)" 이 최신. 그 뒤 S3 수정은 "4단계 상태" 페이지 32~35번 (`design/mockup` 에 반영됨, 2026-11-30) |
+| 마피아 게임 캐릭터 그림 | `design/mafia/characters/` | 21개, 배경 없는 SVG와 `silhouette/` 실루엣. 출처는 Claude Design 캔버스 "SD 신수 캐릭터 도감" 버전 2 (2026-12-15). ID와 이름은 [GAME_SPEC](../docs/autoloop/specs/GAME_SPEC.md) 2장 |
 
 최종 기준은 `design/mockup/` 의 React 컴포넌트와 디자인 토큰이에요. 캔버스는 A·B를 나란히 보는 용도로만 써요.
 
