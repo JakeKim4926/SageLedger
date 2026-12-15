@@ -74,7 +74,7 @@ Phase 2 이후는 게임을 만드는 데 필요해서가 아니라 다른 두 �
 | k | 3 | 첫 시행 비용이 낮으면 5 |
 | 모델·CLI 버전 | 실행 시점의 최신 모델 ID와 CLI 버전으로 고정 | 실험 기록에 남긴다 |
 | 이전 프로젝트 재실행 과제 76개 사용 여부 | 쓰지 않음 | 쓰면 공개 노트에는 집계만 싣는다 |
-| 게임 규칙 모호점 | 결정 완료 (2026-12-12) | 질문 29개와 답은 [GAME_SPEC_DECISIONS](specs/GAME_SPEC_DECISIONS.md) |
+| 게임 규칙 모호점 | 결정 완료 (2026-12-12, 숨긴 테스트와 기준 구현을 쓰며 2026-12-14까지 보완) | 질문과 답은 [GAME_SPEC_DECISIONS](specs/GAME_SPEC_DECISIONS.md) |
 
 ## Phase 1 — Minimum Control Plane
 

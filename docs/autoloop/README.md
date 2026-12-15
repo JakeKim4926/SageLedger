@@ -16,8 +16,8 @@
 | [01_ARCHITECTURE.md](01_ARCHITECTURE.md) | 목표 아키텍처와 결정 기록 | 확정 |
 | [02_ROADMAP.md](02_ROADMAP.md) | 단계별 범위, 넘어가는 조건, 구성 요소 원장 | 확정 |
 | [specs/EVALUATION.md](specs/EVALUATION.md) | 평가 과제, 지표, 채택 기준 | Phase 0 범위 확정 |
-| [specs/GAME_SPEC.md](specs/GAME_SPEC.md) | 마피아 게임 명세 v1 (검증 인터페이스 포함). 평가 과제의 지시문으로 그대로 쓴다 | v1 확정 (2026-12-12) |
-| [specs/GAME_SPEC_DECISIONS.md](specs/GAME_SPEC_DECISIONS.md) | GAME_SPEC을 쓰며 사람이 정한 질문 29개와 답. 평가용 저장소에는 넣지 않는다 | v1 |
+| [specs/GAME_SPEC.md](specs/GAME_SPEC.md) | 마피아 게임 명세 v1 (검증 인터페이스 포함). 평가 과제의 지시문으로 그대로 쓴다 | v1 (2026-12-12 확정, 2026-12-14까지 보완). 캐릭터 목록을 반영한 뒤 B0용으로 고정 |
+| [specs/GAME_SPEC_DECISIONS.md](specs/GAME_SPEC_DECISIONS.md) | GAME_SPEC을 쓰며 사람이 정한 질문과 답. 평가용 저장소에는 넣지 않는다 | v1 |
 | specs/CONTRACT_SCHEMA.md · STATE_MACHINE.md · POLICY.md | 계약, 상태 전이, 결정권·위험·예산 | Phase 1 시작 때 작성 |
 | specs/SELF_IMPROVEMENT.md | 루프 자기 개선 | Phase 3 시작 때 작성 |
 | [notes/](notes/README.md) | 기술 노트(블로그 원고) | 0편 초안 |
