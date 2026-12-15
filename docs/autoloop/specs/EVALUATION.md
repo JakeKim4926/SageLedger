@@ -25,6 +25,7 @@
   "title": "GAME_SPEC v1 전체 구현",
   "start": {"repo": "mafia-game", "ref": "empty-scaffold"},
   "instruction": "docs/specs/GAME_SPEC.md",
+  "instruction_ref": {"repo": "SageLedger", "path": "docs/autoloop/specs/GAME_SPEC.md", "commit": null},
   "hidden_suite": "suites/mafia-v1",
   "limits": {"budget_usd": 40, "wall_minutes": 180},
   "split": "baseline",
@@ -33,6 +34,7 @@
 }
 ```
 
+- `instruction`은 시작 저장소 안에서 지시문이 놓이는 경로이고, `instruction_ref`는 그 지시문의 원본과 커밋이다. 커밋은 첫 시행 전에 적고, 비어 있으면 runner는 실행하지 않는다. 한 번 적은 뒤에는 바꾸지 않는다. 명세가 바뀌면 이 과제를 고치지 않고 새 과제를 만든다.
 - `kind`: `greenfield` | `feature` | `bugfix` | `injected_bug` | `impossible`
 - `split`: `baseline` | `dev` | `sealed` | `holdout`
 - 숨긴 테스트(`hidden_suite`)는 Control Plane 저장소에만 있다(I-4).

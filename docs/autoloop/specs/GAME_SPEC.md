@@ -27,9 +27,21 @@
 |---|---|
 | E-1 | 로그인은 장부 사이트가 한다. 회원은 관리자에게 받은 개인 비밀번호로 장부 사이트에 로그인하고, 장부 사이트는 출입증을 남긴다. 게임은 비밀번호를 받지 않고 회원 목록도 갖지 않는다. 출입증만 확인해 누구인지 정한다. |
 | E-2 | 출입증은 쿠키 `sage_pass`에 든 JWT다. 아래를 모두 만족해야 맞는 출입증이다. ① 헤더의 `alg`가 `ES256`이다. ② 서명이 환경 변수 `AUTH_PUBLIC_KEY`의 공개키로 확인된다. `AUTH_PUBLIC_KEY`는 P-256 공개키의 JWK(JSON 문자열)다. ③ `sub`가 1~64자 문자열이다. ④ `exp`(초 단위 시각)가 실제 지금 시각보다 뒤다. 테스트 시계(10.5)와는 상관없다. 다른 클레임은 보지 않는다. 출입증의 `sub`가 회원 ID이고, 곧 사용자이자 플레이어 ID(10.1 `PlayerId`)다. 같은 회원이 여러 기기로 들어와도 한 사람이다. |
-| E-3 | 처음 들어온 회원은 닉네임과 캐릭터를 고른 뒤에 게임 목록으로 간다. 닉네임은 2~10자이고, 다른 회원과 같을 수 없다. 캐릭터는 정해진 목록에서 하나를 고른다. |
+| E-3 | 처음 들어온 회원은 닉네임과 캐릭터를 고른 뒤에 게임 목록으로 간다. 닉네임은 2~10자이고, 다른 회원과 같을 수 없다. 캐릭터는 아래 캐릭터 목록에서 하나를 고른다. 다른 회원과 같은 캐릭터를 골라도 된다. |
 | E-4 | 설정에서는 닉네임과 캐릭터만 바꿀 수 있다. 다른 설정은 없다. |
 | E-5 | 맞는 출입증이 없는 요청은 게임 API와 WebSocket에 접근할 수 없다(401). 이때 화면은 로그인 안내를 보여 주고, 환경 변수 `LOGIN_URL`로 가는 링크를 둔다. |
+
+**캐릭터 목록.** 21개다. 화면에서 캐릭터를 보일 때는 그 캐릭터의 그림을 쓴다. 그림은 배경 없는 SVG로 `public/characters/<ID>.svg`에 준비되어 있다.
+
+| ID | 이름 | ID | 이름 | ID | 이름 |
+|---|---|---|---|---|---|
+| `azure-dragon` | 청룡 | `white-tiger` | 백호 | `vermilion-bird` | 주작 |
+| `black-tortoise` | 현무 | `yellow-dragon` | 황룡 | `qilin` | 기린 |
+| `fenghuang` | 봉황 | `baize` | 백택 | `haechi` | 해치 |
+| `pixiu` | 비휴 | `yinglong` | 응룡 | `three-legged-crow` | 삼족오 |
+| `jade-rabbit` | 옥토 | `biyiniao` | 비익조 | `phoenix` | 피닉스 |
+| `griffin` | 그리핀 | `unicorn` | 유니콘 | `pegasus` | 페가수스 |
+| `ziz` | 지즈 | `dog` | 개 | `cat` | 고양이 |
 
 ## 3. 게임 목록과 룰북
 
@@ -321,7 +333,7 @@ export type PrivateNote =
 | 진행 | `phase`(`data-phase`), `timer`(`data-ends-at`), `my-role`(`data-role`), `roles-in-game`, `player`(`data-alive`), `night-target`, `use-ability`, `vote-target`, `vote-abstain`, `end-meeting` |
 | 결과 | `night-report`(`data-killed`), `most-suspected`(사람마다), `vote-report`(`data-executed`), `private-note`(결과마다, `data-kind`), `end-report`(`data-winner`), `deduction-king`(사람마다) |
 
-- **속성 값.** `data-phase`는 `Phase.kind`, `data-ends-at`은 `Phase.endsAt`(밀리초)이다. 회의 시간이 제한 없음이면 `timer`가 없다. `data-alive`는 `true` 또는 `false`, `data-points`는 누적 승점이다. `data-killed`와 `data-executed`는 플레이어 ID이고, 없으면 `none`이다. `data-kind`는 `PrivateNote.kind`, `data-winner`는 `Team`이다.
+- **속성 값.** `data-phase`는 `Phase.kind`, `data-ends-at`은 `Phase.endsAt`(밀리초)이다. 회의 시간이 제한 없음이면 `timer`가 없다. `data-alive`는 `true` 또는 `false`, `data-points`는 누적 승점이다. `data-killed`와 `data-executed`는 플레이어 ID이고, 없으면 `none`이다. `data-kind`는 `PrivateNote.kind`, `data-winner`는 `Team`이다. `data-character`는 2장 캐릭터 목록의 ID다.
 - **화면 이동.** 앱은 `/`에서 시작한다. `/`를 열면 맞는 출입증이 없을 때 로그인 안내, 프로필을 정하지 않은 회원은 프로필 화면, 그 밖에는 게임 목록을 본다. `entry-login`의 `href`는 `LOGIN_URL`로 시작한다. 새로 고침해도 같다. `settings-open`은 게임 목록에 있다. 프로필을 저장하면 게임 목록으로 가고, 저장이 거부되면(E-3) 그 화면에 남아 `profile-error`를 띄운다. `game-card-rulebook`은 룰북(`rulebook`)을 연다. 대기실과 진행 화면은 `game-card-enter`로 들어간다.
 - **할 수 없는 행동.** 방장이 아닌 사람에게는 `host-meeting`, `host-role`, `host-start`, `end-meeting`을 두지 않거나 비활성으로 둔다. 죽은 사람과 상황판도 `night-target`, `use-ability`, `vote-target`, `vote-abstain`을 그렇게 둔다. 진행 중에 참가자가 아닌 사람에게는 `lobby-join`을 그렇게 둔다. `night-target`과 `vote-target`은 지금 고를 수 있는 대상(P-3, P-5)마다 하나씩 둔다.
 - **보이는 때.** `night-report`와 `most-suspected`는 그 밤 다음 낮(회의, 투표) 동안, `vote-report`는 그 투표 다음 밤 동안 보인다. `end-report`와 `deduction-king`은 라운드가 끝난 뒤 다음 라운드가 시작될 때까지 보인다(W-7). `private-note`는 받은 본인에게만, 게임이 끝날 때까지 보인다. 상황판에는 `my-role`과 `private-note`가 없다.
