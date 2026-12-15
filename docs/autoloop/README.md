@@ -15,7 +15,7 @@
 | [00_INVARIANTS.md](00_INVARIANTS.md) | 어떤 단계에서도 지킬 최상위 조건 | 확정 |
 | [01_ARCHITECTURE.md](01_ARCHITECTURE.md) | 목표 아키텍처와 결정 기록 | 확정 |
 | [02_ROADMAP.md](02_ROADMAP.md) | 단계별 범위, 넘어가는 조건, 구성 요소 원장 | 확정 |
-| [specs/EVALUATION.md](specs/EVALUATION.md) | 평가 과제, 지표, 채택 기준 | Phase 0 범위 확정 |
+| [specs/EVALUATION.md](specs/EVALUATION.md) | 평가 과제, 지표, 채택 기준 | Phase 0 범위 확정. runner 구현 내용은 3.1절 |
 | [specs/GAME_SPEC.md](specs/GAME_SPEC.md) | 마피아 게임 명세 v1 (검증 인터페이스 포함). 평가 과제의 지시문으로 그대로 쓴다 | v1 (2026-12-12 확정, 2026-12-15까지 보완). B0 첫 시행 전에 커밋을 적어 고정한다(EVALUATION 2.1) |
 | [specs/GAME_SPEC_DECISIONS.md](specs/GAME_SPEC_DECISIONS.md) | GAME_SPEC을 쓰며 사람이 정한 질문과 답. 평가용 저장소에는 넣지 않는다 | v1 |
 | [specs/MAFIA_DESIGN_REQUEST.md](specs/MAFIA_DESIGN_REQUEST.md) | 마피아 게임 화면 시안을 Claude Design에 부탁하는 요청문 | 초안. 캐릭터 그림은 받음(`design/mafia/characters/`) |
