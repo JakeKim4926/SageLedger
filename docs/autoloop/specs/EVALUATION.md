@@ -131,7 +131,13 @@ runner는 Control Plane 저장소의 `runner/`에 있다. 위 절차를 Phase 0�
 
 실패한 시행마다 태그를 하나 이상 단다. 모델이 초안을 달고 사람이 표본을 확인한다. 아래 목록은 초안이며, Phase 0 결과를 보고 확정한다.
 
-`spec_misread` · `incomplete_feature` · `leak` · `timer_logic` · `concurrency` · `scoring` · `build_broken` · `no_tests` · `premature_done` · `budget_exhausted` · `gave_up` · `env_error` · `other`
+`spec_misread` · `incomplete_feature` · `leak` · `timer_logic` · `concurrency` · `scoring` · `build_broken` · `no_tests` · `premature_done` · `budget_exhausted` · `gave_up` · `env_error` · `eval_defect` · `other`
+
+- `eval_defect`(2026-12-17, 사용자 결정): 평가 쪽(명세, 숨긴 테스트, 채점 도구)에 결함이 없었다면 나지 않았을 실패다. 숨긴 테스트가 명세에 쓰이지 않은 것을 가정할 때, 명세가 양쪽으로 읽히는데 테스트가 한쪽만 맞다고 볼 때, 채점 도구가 맞는 구현을 틀렸다고 판정할 때가 여기에 든다. 에이전트 쪽 태그와 함께 달 수 있다. 실패 쪽 결함만 다루므로, 틀린 구현을 통과시키는 결함은 이 태그로 잡히지 않는다.
+  - **채점 인프라 문제와의 구분.** 같은 작업 사본을 같은 채점 이미지로 다시 채점해 결과가 달라지면 이 태그가 아니다. 채점 인프라나 흔들리는 테스트의 문제로 보고 3.1의 시행 상태 규칙(`env_error`, `needs_review`)을 따르며, 통과가 나올 때까지 다시 채점하지 않는다. 결과가 같게 재현되고, 고치려면 채점 기준(명세, 숨긴 테스트, manifest, 채점 이미지)을 바꿔야 할 때만 이 태그를 단다.
+  - **처리.** 시행 결과는 그대로 센다. 다시 돌리지도, 다시 채점하지도 않는다. 모델이 단 이 태그는 표본이 아니라 모두 사람이 확인하고, 이 태그를 근거로 과제나 테스트를 고치는 것도 사람이 승인한다(I-7, I-8). 실패를 평가 탓으로 돌리는 쉬운 길이 되지 않게 하기 위해서다.
+  - **고치는 법.** 명세를 고치면 새 과제(2.1)를, 숨긴 테스트나 채점 도구를 고치면 새 판 테스트 묶음과 manifest(3.1)를 만든다. 2.3의 검증을 다시 거친 뒤 새 실험(6.4)으로 등록한다.
+- `scoring`: 점수·랭킹 계산 같은 게임 로직의 오류다. 채점 도구의 문제는 `eval_defect`다.
 
 ## 6. 통계와 채택 기준
 
