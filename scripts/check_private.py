@@ -1,8 +1,8 @@
 """커밋하려는 파일에 개인정보·비밀값이 들어 있으면 커밋을 막는다 (.githooks/pre-commit 에서 실행).
 
 검사 1. 경로: 실제 데이터·비밀 파일 (data/, input/, output/, .env, 엑셀, groups.yml 등)
-검사 2. 내용: 로컬에만 있는 실제 회원 이름(config/groups.yml, data/*/ledger.json)과
-        .env 비밀값이 스테이징된 내용에 들어 있는지
+검사 2. 내용: 로컬에만 있는 실제 회원 이름(config/groups.yml, data/*/ledger.json, data/game_players.json)과
+        .env 비밀값, 게임 회원의 개인 비밀번호가 스테이징된 내용에 들어 있는지
 
 찾은 값 자체는 출력하지 않는다. 표준 라이브러리만 쓴다.
 """
@@ -38,6 +38,13 @@ def candidate_roots() -> list[Path]:
     return list(dict.fromkeys(r.resolve() for r in roots))
 
 
+def game_players(root: Path) -> list[dict]:
+    try:
+        return json.loads((root / "data" / "game_players.json").read_text(encoding="utf-8"))["players"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 def load_names(roots: list[Path]) -> set[str]:
     names: set[str] = set()
     for root in roots:
@@ -54,12 +61,14 @@ def load_names(roots: list[Path]) -> set[str]:
             for member in data.get("members", []):
                 if member.get("name"):
                     names.add(str(member["name"]).strip())
+        names.update(p["name"] for p in game_players(root))
     return {n for n in names if len(n) >= 2}
 
 
 def load_secrets(roots: list[Path]) -> set[str]:
     secrets: set[str] = set()
     for root in roots:
+        secrets.update(p["password"] for p in game_players(root))
         env = root / ".env"
         if not env.exists():
             continue
@@ -102,7 +111,7 @@ def main() -> int:
         if hit_names:
             problems.append(f"{path}: 실제 회원 이름 {hit_names}개")
         if hit_secrets:
-            problems.append(f"{path}: .env 비밀값 {hit_secrets}개")
+            problems.append(f"{path}: 비밀값 {hit_secrets}개")
 
     if problems:
         print("[개인정보 검사] 커밋을 막았습니다. 아래 파일을 고친 뒤 다시 커밋하세요.", file=sys.stderr)

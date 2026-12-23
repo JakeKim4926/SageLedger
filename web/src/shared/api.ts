@@ -7,6 +7,7 @@ export interface LoginOk {
   ok: true;
   admin: boolean;
   group: string | null;
+  game: boolean; // 개인 비밀번호: 게임(/game)으로 간다
 }
 
 /** POST /api/login 429 */

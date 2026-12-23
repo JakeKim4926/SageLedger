@@ -11,6 +11,7 @@ export interface Env {
   ADMIN_HASH: string;
   SESSION_KEY: string;
   UPLOAD_TOKEN_HASH: string; // SHA-256(업로드 토큰)
+  GAME_SIGN_KEY: string; // 게임 출입증 서명용 P-256 개인키 (JWK, JSON 문자열). 이것만 hex 가 아니다
   // 설정
   AUTH_ITERATIONS: string;
   MAX_FAILS: string;

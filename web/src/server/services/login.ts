@@ -1,6 +1,7 @@
 // 로그인 흐름: 요청 확인 → 차단 확인 → 비밀번호 확인 → 세션 발급 (docs/spec.md 4.1).
 
 import { ADMIN, type Env } from "../env";
+import { signTicket } from "./game";
 import { fingerprint, identify, MAX_PASSWORD_LENGTH, signSession } from "./auth";
 
 const MAX_LOGIN_BODY_BYTES = 1024;
@@ -8,7 +9,8 @@ const MAX_LOGIN_BODY_BYTES = 1024;
 export type LoginResult =
   | { kind: "blocked"; retryAfter: number }
   | { kind: "wrong" }
-  | { kind: "ok"; token: string; maxAge: number; admin: boolean; group: string | null };
+  | { kind: "ok"; token: string; maxAge: number; admin: boolean; group: string | null }
+  | { kind: "game"; ticket: string; maxAge: number };
 
 /** 로그인 요청 자체가 이상하면 (차단 횟수를 쓰기 전에) 거절한다. */
 export function loginRequestProblem(req: Request): { status: 400 | 403 | 413 | 415; error: string } | null {
@@ -47,6 +49,9 @@ export async function login(env: Env, ip: string, password: unknown, now: Date):
 
   await guard.refund();
   const maxAge = Number(env.SESSION_TTL_SEC);
+  if (found.kind === "game") {
+    return { kind: "game", ticket: await signTicket(found.playerId, maxAge, env, now), maxAge };
+  }
   const token = await signSession(
     { g: found.who, exp: Math.floor(now.getTime() / 1000) + maxAge, fp: fingerprint(found.hash) },
     env,

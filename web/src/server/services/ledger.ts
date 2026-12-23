@@ -61,7 +61,8 @@ export const groupData = {
     }
     const hash = await hashPassword(password, env);
     const others = Object.entries(await ledgerStore.groupHashes(env.LEDGER)).filter(([g]) => g !== id);
-    if (hash === env.ADMIN_HASH || others.some(([, h]) => h === hash)) return "password already used";
+    if (hash === env.ADMIN_HASH || others.some(([, h]) => h === hash)
+      || (await ledgerStore.playerByHash(env.LEDGER, hash))) return "password already used";
     await ledgerStore.putGroupHash(env.LEDGER, id, hash);
     return null;
   },

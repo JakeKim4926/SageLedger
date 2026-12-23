@@ -46,6 +46,13 @@ class UploadClient:
         body = json.dumps({"password": password}).encode("utf-8")
         self._put(f"/api/pc/groups/{group_id}/password", body, "application/json")
 
+    def set_player(self, player_id: str, password: str) -> None:
+        body = json.dumps({"password": password}).encode("utf-8")
+        self._put(f"/api/pc/game/players/{player_id}", body, "application/json")
+
+    def remove_player(self, player_id: str) -> None:
+        self._send("DELETE", f"/api/pc/game/players/{player_id}")
+
     # --- 카톡 자동 전송 (spec 4.4): 관리자 공유 화면과 같은 규칙. month 는 직전 달을 보낼 때만 ---
 
     def get_share(self, group_id: str) -> dict:
