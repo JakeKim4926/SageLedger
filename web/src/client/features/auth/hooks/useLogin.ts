@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { login } from "../../../lib/api";
 import { writeLastPlace } from "../../../lib/session";
-import { placePath, readLogin } from "../auth";
+import { GAME_PATH, placePath, readLogin } from "../auth";
 
 export type LoginState = "idle" | "checking" | "wrong" | "blocked" | "neterror";
 
@@ -33,6 +33,8 @@ export function useLogin() {
     if (outcome.kind === "ok") {
       writeLastPlace(outcome.place);
       navigate(placePath(outcome.place), { replace: true });
+    } else if (outcome.kind === "game") {
+      window.location.replace(GAME_PATH);
     } else if (outcome.kind === "blocked") {
       setBlockedUntil(Date.now() + outcome.seconds * 1000);
       setBlockedFor(outcome.seconds);

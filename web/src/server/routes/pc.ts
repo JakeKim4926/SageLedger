@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { checkIds, requirePcToken } from "../middleware";
 import type { ShareDoneReply, ShareReply } from "../../shared/api";
+import { players } from "../services/game";
 import { groupData, share } from "../services/ledger";
 import { checkBundle, MAX_AVATAR_BYTES, MAX_BUNDLE_BYTES, MAX_CAPTURE_BYTES, readImage } from "../services/upload";
 
@@ -46,6 +47,18 @@ export const pcRoutes = new Hono<AppEnv>()
   .put("/groups/:id/password", async (c) => {
     const body = await c.req.json<{ password?: unknown }>().catch(() => ({ password: undefined }));
     const error = await groupData.setPassword(c.env, c.req.param("id"), body.password);
+    if (error) return c.json({ error }, 400);
+    return c.json({ ok: true });
+  })
+  // 게임 회원의 개인 비밀번호 (docs/spec.md 3.5). 이름은 받지 않는다 (PC 에만 있다).
+  .put("/game/players/:playerId", async (c) => {
+    const body = await c.req.json<{ password?: unknown }>().catch(() => ({ password: undefined }));
+    const error = await players.setPassword(c.env, c.req.param("playerId"), body.password);
+    if (error) return c.json({ error }, 400);
+    return c.json({ ok: true });
+  })
+  .delete("/game/players/:playerId", async (c) => {
+    const error = await players.remove(c.env, c.req.param("playerId"));
     if (error) return c.json({ error }, 400);
     return c.json({ ok: true });
   });
