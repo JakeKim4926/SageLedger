@@ -98,13 +98,13 @@ def test_needs_upload_but_list_does_not(tmp_path):
 
 def test_commit_check_knows_player_names_and_passwords(tmp_path):
     client = FakeGameClient()
-    game.add(context(tmp_path, client), ["회원1", "상황판"])
+    game.add(context(tmp_path, client), ["가나다", "회원01", "상황판"])
     env = "SAGELEDGER_API_BASE=https://example.test\nKAKAO_PASSWORD=fake-pw\n"
     (tmp_path / ".env").write_text(env, encoding="utf-8")
     script = Path(__file__).parents[1] / "scripts/check_private.py"
     spec = importlib.util.spec_from_file_location("check_private", script)
     check = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(check)
-    assert check.load_names([tmp_path]) == {"회원1"}  # 상황판 계정 이름은 개인정보가 아니다
+    assert check.load_names([tmp_path]) == {"가나다"}  # 번호로 만든 계정과 상황판 계정은 개인정보가 아니다
     # 공개 주소는 뺀다
-    assert check.load_secrets([tmp_path]) == {client.web["m01"], client.web["m02"], "fake-pw"}
+    assert check.load_secrets([tmp_path]) == {*client.web.values(), "fake-pw"}

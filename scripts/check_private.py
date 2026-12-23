@@ -23,7 +23,7 @@ BLOCKED_PATHS = [
 ]
 MIN_SECRET_LEN = 4
 # 개인정보가 아닌데 로컬 파일에 있어 걸리는 값
-NOT_NAMES = {"상황판"}  # 게임 상황판용 계정. 화면 이름이라 문서에 그대로 나온다
+NOT_NAMES = re.compile(r"상황판|회원\d+")  # 게임 계정 이름. 문서와 가짜 데이터에도 나온다
 NOT_SECRETS = {"SAGELEDGER_API_BASE"}  # .env 의 공개 서비스 주소
 
 
@@ -65,7 +65,7 @@ def load_names(roots: list[Path]) -> set[str]:
                 if member.get("name"):
                     names.add(str(member["name"]).strip())
         names.update(p["name"] for p in game_players(root))
-    return {n for n in names if len(n) >= 2} - NOT_NAMES
+    return {n for n in names if len(n) >= 2 and not NOT_NAMES.fullmatch(n)}
 
 
 def load_secrets(roots: list[Path]) -> set[str]:
