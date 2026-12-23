@@ -230,6 +230,39 @@ describe("로그인 차단 세부", () => {
     expect(counts).toEqual({ 401: 5, 429: 5 });
   });
 
+  it("같은 IP 에서 여럿이 맞는 비밀번호로 동시에 로그인해도 막히지 않는다", async () => {
+    await setup();
+    const ip = freshIp();
+    const statuses = async (n: number) =>
+      (await Promise.all(Array.from({ length: n }, () => login("test-group-pw", ip)))).map((r) => r.res.status);
+    expect(await statuses(13)).toEqual(Array(13).fill(200));
+    // 이미 4번 틀린 뒤라 한 칸만 남아도 차례로 들어간다. 그 뒤의 한도는 그대로다.
+    for (let i = 0; i < 4; i++) expect((await login("wrong-" + i, ip)).res.status).toBe(401);
+    expect(await statuses(8)).toEqual(Array(8).fill(200));
+    expect((await login("wrong-5", ip)).res.status).toBe(401);
+    expect((await login("test-group-pw", ip)).res.status).toBe(429);
+  });
+
+  it("맞는 로그인을 섞어 동시에 보내도 틀린 것은 한도(5)를 넘지 못한다", async () => {
+    await setup();
+    const ip = freshIp();
+    const sent = Array.from({ length: 24 }, (_, i) => (i % 3 === 0 ? "test-group-pw" : "wrong-" + i));
+    const statuses = (await Promise.all(sent.map((pw) => login(pw, ip)))).map((r) => r.res.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s, i) => s === 200 && sent[i] !== "test-group-pw")).toEqual([]);
+    expect((await login("test-group-pw", ip)).res.status).toBe(429);
+  });
+
+  it("결과를 알려 주지 않고 사라진 로그인은 틀린 것으로 남고, 뒤에 온 것을 끝없이 붙잡지 않는다", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const guard = env.LOGIN_GUARD.get(env.LOGIN_GUARD.idFromName("gone"));
+    expect((await guard.reserve(1, 900_000, 900_000)).ok).toBe(true);
+    const next = guard.reserve(1, 900_000, 900_000);
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await next).toEqual({ ok: false, retryAfter: 900 });
+  });
+
   it("IPv6 는 /64 단위로 센다", async () => {
     await setup();
     for (let i = 1; i <= 5; i++) expect((await login("wrong", `2001:db8:1:2::${i}`)).res.status).toBe(401);
