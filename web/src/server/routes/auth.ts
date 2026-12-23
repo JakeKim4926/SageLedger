@@ -17,7 +17,9 @@ export const authRoutes = new Hono<AppEnv>()
     const problem = loginRequestProblem(c.req.raw);
     if (problem) return c.json({ error: problem.error }, problem.status);
     const body = await c.req.json<{ password?: unknown }>().catch(() => ({ password: undefined }));
-    const r = await login(c.env, c.req.header("CF-Connecting-IP") ?? "unknown", body.password, new Date());
+    const attempt = login(c.env, c.req.header("CF-Connecting-IP") ?? "unknown", body.password, new Date());
+    c.executionCtx.waitUntil(attempt.catch(() => {})); // 기다리다 새로고침해도 끝까지 확인한다. 안 그러면 맞는 비밀번호도 틀린 것으로 남는다
+    const r = await attempt;
     if (r.kind === "blocked") {
       c.header("Retry-After", String(r.retryAfter));
       return c.json({ error: "too many attempts", retry_after: r.retryAfter } satisfies LoginBlocked, 429);
