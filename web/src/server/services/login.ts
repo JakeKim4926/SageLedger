@@ -41,13 +41,17 @@ export async function login(env: Env, ip: string, password: unknown, now: Date):
     Number(env.FAIL_WINDOW_SEC) * 1000,
     Number(env.BLOCK_SEC) * 1000,
   );
-  if (!slot.ok) return { kind: "blocked", retryAfter: slot.retryAfter ?? Number(env.BLOCK_SEC) };
+  if (!slot.ok) return { kind: "blocked", retryAfter: slot.retryAfter };
 
   const pw = typeof password === "string" ? password : "";
-  const found = pw && pw.length <= MAX_PASSWORD_LENGTH ? await identify(pw, env) : null;
+  let found: Awaited<ReturnType<typeof identify>> = null;
+  try {
+    if (pw && pw.length <= MAX_PASSWORD_LENGTH) found = await identify(pw, env);
+  } finally {
+    await guard.settle(slot.id, found !== null);
+  }
   if (!found) return { kind: "wrong" };
 
-  await guard.refund();
   const maxAge = Number(env.SESSION_TTL_SEC);
   if (found.kind === "game") {
     return { kind: "game", ticket: await signTicket(found.playerId, maxAge, env, now), maxAge };
