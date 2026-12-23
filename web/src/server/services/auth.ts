@@ -18,15 +18,24 @@ export async function hashPassword(password: string, env: Env): Promise<string> 
   return bytesToHex(new Uint8Array(bits));
 }
 
-/** 비밀번호의 주인 (그룹 ID 또는 관리자). 없으면 null. */
-export async function identify(password: string, env: Env): Promise<{ who: string; hash: string } | null> {
-  const derived = hexToBytes(await hashPassword(password, env));
+/** 비밀번호의 주인: 장부(그룹 ID 또는 관리자) 또는 게임 회원. */
+export type Owner = { kind: "ledger"; who: string; hash: string } | { kind: "game"; playerId: string };
+
+/** 비밀번호의 주인을 찾는다. 없으면 null. */
+export async function identify(password: string, env: Env): Promise<Owner | null> {
+  return ownerOf(await hashPassword(password, env), env);
+}
+
+export async function ownerOf(derivedHex: string, env: Env): Promise<Owner | null> {
+  const derived = hexToBytes(derivedHex);
   const candidates: [string, string][] = [[ADMIN, env.ADMIN_HASH], ...Object.entries(await ledgerStore.groupHashes(env.LEDGER))];
-  let found: { who: string; hash: string } | null = null;
+  let found: Owner | null = null;
   for (const [who, hex] of candidates) {
-    if (sameBytes(hexToBytes(hex), derived) && !found) found = { who, hash: hex }; // 끝까지 다 비교 (시간 차이 줄이기)
+    if (sameBytes(hexToBytes(hex), derived) && !found) found = { kind: "ledger", who, hash: hex }; // 끝까지 다 비교 (시간 차이 줄이기)
   }
-  return found;
+  if (found) return found;
+  const playerId = await ledgerStore.playerByHash(env.LEDGER, derivedHex);
+  return playerId ? { kind: "game", playerId } : null;
 }
 
 export function fingerprint(hashHex: string): string {
@@ -86,7 +95,7 @@ function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function b64url(bytes: Uint8Array): string {
+export function b64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 

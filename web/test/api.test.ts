@@ -1,7 +1,7 @@
 // API 통합 테스트: 인증, 그룹 차단, 로그인 차단, 업로드, 공유 흐름 (docs/spec.md 4.1, 4.4, 5장, 7.3).
 // 가짜 데이터만 쓴다 (contracts/examples/bundle.example.json, group id "test").
 
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import example from "../../contracts/examples/bundle.example.json";
 import { TEST } from "./constants";
@@ -39,6 +39,87 @@ async function setup() {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("게임 회원 (개인 비밀번호)", () => {
+  const setPlayer = (id: string, password: unknown, headers: HeadersInit = PC) =>
+    call(`/api/pc/game/players/${id}`, { method: "PUT", headers, body: JSON.stringify({ password }) });
+  const decode = (part: string) => JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
+  const bytes = (part: string) => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
+
+  it("게임 출입증만 받고, 공개키로 확인되며, 장부는 열지 못한다", async () => {
+    await setup();
+    expect((await setPlayer("m01", "player-one-pw")).status).toBe(200);
+    const { res, cookie } = await login("player-one-pw");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, admin: false, group: null, game: true });
+    expect(res.headers.get("Set-Cookie")).toMatch(/^sage_pass=.*Max-Age=604800; Path=\/game; HttpOnly; Secure; SameSite=Strict$/i);
+
+    const [head = "", body = "", sig = ""] = cookie.replace("sage_pass=", "").split(".");
+    expect(decode(head)).toEqual({ alg: "ES256", typ: "JWT" });
+    const { sub, exp } = decode(body) as { sub: string; exp: number };
+    expect(sub).toBe("m01");
+    expect(Math.abs(exp - Date.now() / 1000 - 604800)).toBeLessThan(60);
+    const { kty, crv, x, y } = JSON.parse(env.GAME_SIGN_KEY) as JsonWebKey;
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", { kty, crv, x, y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    expect(await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, publicKey, bytes(sig), new TextEncoder().encode(`${head}.${body}`))).toBe(true);
+
+    expect((await call("/api/groups/test", { cookie })).status).toBe(401);
+    expect((await call("/api/groups/test", { cookie: `sl_session=${cookie.replace("sage_pass=", "")}` })).status).toBe(401);
+  });
+
+  it("모임·관리자 로그인은 게임 출입증을 받지 않는다", async () => {
+    await setup();
+    for (const pw of ["test-group-pw", TEST.adminPassword]) {
+      const { res } = await login(pw);
+      expect(res.headers.get("Set-Cookie")).toMatch(/^sl_session=/);
+      expect(await res.json()).toMatchObject({ ok: true, game: false });
+    }
+  });
+
+  it("비밀번호를 바꾸거나 회원을 빼면 옛 비밀번호가 통하지 않는다", async () => {
+    await setPlayer("m02", "player-two-pw");
+    expect((await setPlayer("m02", "player-two-new")).status).toBe(200);
+    expect((await login("player-two-pw")).res.status).toBe(401);
+    expect((await login("player-two-new")).res.status).toBe(200);
+    expect((await setPlayer("m02", "player-two-new")).status).toBe(200); // 같은 값으로 다시 등록
+    expect((await login("player-two-new")).res.status).toBe(200);
+    expect((await call("/api/pc/game/players/m02", { method: "DELETE", headers: PC })).status).toBe(200);
+    expect((await login("player-two-new")).res.status).toBe(401);
+  });
+
+  it("저장이 중간에 끊겨 해시가 어긋나도 옛 비밀번호는 통하지 않고, 다시 등록하면 맞춰진다", async () => {
+    await setPlayer("m05", "player-five-old");
+    const hash = (await env.LEDGER.get("auth:game:player:m05")) ?? "";
+    // 새 비밀번호의 해시 → 회원 키만 저장되고 회원 → 해시 키는 옛것인 상태
+    await setPlayer("m05", "player-five-new");
+    await env.LEDGER.put(`auth:game:hash:${hash}`, "m05");
+    expect((await login("player-five-old")).res.status).toBe(401);
+    await env.LEDGER.put("auth:game:player:m05", hash);
+    expect((await login("player-five-new")).res.status).toBe(401);
+
+    expect((await setPlayer("m05", "player-five-new")).status).toBe(200);
+    expect((await login("player-five-new")).res.status).toBe(200);
+    expect((await login("player-five-old")).res.status).toBe(401);
+    await call("/api/pc/game/players/m05", { method: "DELETE", headers: PC });
+    expect((await login("player-five-new")).res.status).toBe(401);
+  });
+
+  it("장부·다른 회원과 같은 비밀번호, 잘못된 입력, 토큰 없는 요청은 거부", async () => {
+    await setup();
+    await setPlayer("m03", "player-three-pw");
+    for (const pw of ["test-group-pw", TEST.adminPassword, "player-three-pw", "short", 123456]) {
+      expect((await setPlayer("m04", pw)).status).toBe(400);
+    }
+    expect((await setPlayer("BAD ID", "player-four-pw")).status).toBe(400);
+    expect((await setPlayer("m04", "player-four-pw", {})).status).toBe(401);
+    expect((await login("player-four-pw")).res.status).toBe(401);
+    expect((await call("/api/pc/groups/test/password", {
+      method: "PUT", headers: PC, body: JSON.stringify({ password: "player-three-pw" }),
+    })).status).toBe(400);
+  });
 });
 
 describe("인증과 그룹 차단", () => {

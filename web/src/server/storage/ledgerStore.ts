@@ -26,6 +26,9 @@ const shareKey = (g: string) => `group:${g}:share`;
 const prevKey = (g: string) => `group:${g}:prev`;
 const prevCaptureKey = (g: string) => `group:${g}:prev:capture`;
 const AUTH_KEY = "auth:groups";
+// 게임 회원은 해시로 바로 찾는다 (로그인마다 전원을 읽지 않고, 여러 명을 잇달아 등록해도 같은 키를 다시 쓰지 않는다).
+const playerByHashKey = (hashHex: string) => `auth:game:hash:${hashHex}`;
+const playerHashKey = (id: string) => `auth:game:player:${id}`;
 
 export interface Blob {
   body: ArrayBuffer;
@@ -99,6 +102,23 @@ export const ledgerStore = {
     const all = await ledgerStore.groupHashes(kv);
     all[g] = hashHex;
     await kv.put(AUTH_KEY, JSON.stringify(all));
+  },
+
+  /** 개인 비밀번호 해시(hex)의 주인인 게임 회원 ID. 그 회원의 지금 해시와 같을 때만 (저장이 중간에 끊겨 남은 옛 해시는 무효). */
+  async playerByHash(kv: KVNamespace, hashHex: string): Promise<string | null> {
+    const id = await kv.get(playerByHashKey(hashHex));
+    return id && (await kv.get(playerHashKey(id))) === hashHex ? id : null;
+  },
+  async putPlayer(kv: KVNamespace, id: string, hashHex: string): Promise<void> {
+    const old = await kv.get(playerHashKey(id));
+    await kv.put(playerByHashKey(hashHex), id);
+    await kv.put(playerHashKey(id), hashHex);
+    if (old && old !== hashHex) await kv.delete(playerByHashKey(old));
+  },
+  async deletePlayer(kv: KVNamespace, id: string): Promise<void> {
+    const old = await kv.get(playerHashKey(id));
+    if (old) await kv.delete(playerByHashKey(old));
+    await kv.delete(playerHashKey(id));
   },
 };
 

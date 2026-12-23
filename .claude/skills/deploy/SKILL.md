@@ -12,7 +12,7 @@ description: SageLedger 웹(Worker + 화면)을 ledger.sageastro.co.kr 에 로�
 
 - **`origin/main` 커밋에서만 배포한다.** develop·작업 브랜치·메인 폴더(커밋 안 된 수정이 있을 수 있음)에서 배포하지 않는다.
 - **배포 전에 사용자에게 묻는다.** 배포할 커밋, 지난 배포 이후 바뀐 것(`web/`·`contracts/`), 검사 결과를 보여주고 "배포할까요?" 에 답을 받은 뒤에만 배포한다. 한 번 받은 승인을 다음 배포에 쓰지 않는다.
-- **비밀값은 다루지 않는다.** `AUTH_SALT`·`ADMIN_HASH`·`SESSION_KEY`·`UPLOAD_TOKEN_HASH` 는 사용자가 `web/scripts/make-secrets.mjs` + `wrangler secret put` 으로 직접 넣는다. 관리자 비밀번호·업로드 토큰 원문을 묻거나 입력하지 않는다.
+- **비밀값은 다루지 않는다.** `AUTH_SALT`·`ADMIN_HASH`·`SESSION_KEY`·`UPLOAD_TOKEN_HASH` 는 사용자가 `web/scripts/make-secrets.mjs` + `wrangler secret put` 으로 직접 넣는다. 게임 출입증 키 `GAME_SIGN_KEY` 도 같다 (`web/scripts/make-game-key.mjs`, 게임 회원을 등록하기 전에). 관리자 비밀번호·업로드 토큰 원문을 묻거나 입력하지 않는다.
 - 되돌리기(`wrangler rollback`)도 배포다. 같은 방식으로 묻고 한다.
 
 ## 절차

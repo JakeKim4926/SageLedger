@@ -1,6 +1,6 @@
 {
   // SageLedger 웹 (docs/spec.md 7장). 비밀값은 `wrangler secret put` 으로 넣는다:
-  //   AUTH_SALT, ADMIN_HASH, SESSION_KEY, UPLOAD_TOKEN_HASH (모두 hex). 로컬은 .dev.vars (git 제외).
+  //   AUTH_SALT, ADMIN_HASH, SESSION_KEY, UPLOAD_TOKEN_HASH (모두 hex), GAME_SIGN_KEY (JWK). 로컬은 .dev.vars (git 제외).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sageledger",
   "main": "src/server/index.ts",

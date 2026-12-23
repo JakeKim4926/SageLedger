@@ -14,7 +14,7 @@
 | 그룹 여러 개 운영, 새 그룹 추가 | 그룹 총무가 웹에서 직접 업로드 |
 | 회원 추가·탈퇴·상태 변경 (변경 시점 포함) | 카카오뱅크 외 다른 은행 |
 | 장부 반영, 잔액 검증, 되돌리기 | 일회성 정산 (여행비 별도 갹출 등) |
-| 웹 열람, 통계, 엑셀 내려받기, 카톡 공유 | 회원 개인 계정, 회원별 비밀번호 |
+| 웹 열람, 통계, 엑셀 내려받기, 카톡 공유 | 장부의 회원 개인 계정, 회원별 비밀번호 (게임은 예외, 3.5) |
 | 아바타, 회칙 페이지, 관리자 대시보드 | 웹에서 회원·장부 수정, DB(D1 등), 별도 서버 |
 
 ---
@@ -171,6 +171,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | KV | `group:<그룹ID>:prev`, `group:<그룹ID>:prev:capture` — 직전 달 요약(달·문구·내보내기 시각·완료 시각)과 캡처 (4.4) | 관리자 |
 | KV | `group:<그룹ID>:share` — 공유 완료 표시 (대상 월, 완료 시각). 기록은 하나. 옮겨 둔 직전 달의 완료는 `prev` 에 있다 | 관리자 |
 | KV | `auth:groups` — 그룹별 비밀번호 해시 | Worker 내부 |
+| KV | `auth:game:hash:<해시>` → 게임 회원 ID, `auth:game:player:<회원ID>` → 해시 (3.5) | Worker 내부 |
 | Durable Object (SQLite) | 로그인 실패 횟수·차단 (IP별) | Worker 내부 |
 
 - 관리자 대시보드는 그룹별 묶음을 읽어 만든다 (그룹 수가 적으므로 별도 요약 키를 두지 않는다).
@@ -182,8 +183,10 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | 값 | 위치 |
 |---|---|
 | 그룹 보기용 비밀번호 | KV `auth:groups` (PBKDF2 해시만) |
-| 관리자 비밀번호 | Cloudflare Secret (해시만). 최소 6자로 그룹 비밀번호와 같다 (사용자 결정, 2026-11-28). 모든 그룹을 볼 수 있는 비밀번호라 짧은 만큼 위험이 크다는 점은 감수. 최소 길이는 그룹 쪽(`MIN_GROUP_PASSWORD_LENGTH`)과 같이 바꾼다. 어떤 그룹 비밀번호와도 달라야 한다 (같으면 그 그룹 회원이 관리자로 들어간다. `make-secrets.mjs` 는 KV 를 볼 수 없어 확인하지 못함) |
+| 관리자 비밀번호 | Cloudflare Secret (해시만). 최소 6자로 그룹 비밀번호와 같다 (사용자 결정, 2026-11-28). 모든 그룹을 볼 수 있는 비밀번호라 짧은 만큼 위험이 크다는 점은 감수. 최소 길이는 그룹 쪽(`MIN_GROUP_PASSWORD_LENGTH`)과 같이 바꾼다. 어떤 그룹 비밀번호, 게임 회원 비밀번호와도 달라야 한다 (같으면 그 사람이 관리자로 들어간다. `make-secrets.mjs` 는 KV 를 볼 수 없어 확인하지 못함) |
+| 게임 회원의 개인 비밀번호 | PC `data/game_players.json` 에 원문(관리자가 다시 볼 수 있게), KV 에는 PBKDF2 해시만 (3.5) |
 | 세션 서명 키 | Cloudflare Secret |
+| 게임 출입증 서명 키 (P-256) | 개인키는 이 Worker 의 Cloudflare Secret `GAME_SIGN_KEY`, 공개키는 게임 Worker 의 `AUTH_PUBLIC_KEY`. `web/scripts/make-game-key.mjs` 로 만든다 |
 | 업로드 토큰 | PC `.env` 원문, Cloudflare Secret에는 해시만 |
 | 거래내역 파일 비밀번호 (그룹별) | PC `.env` |
 
@@ -251,6 +254,20 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 - 별칭은 지원하지 않는다.
 - 같은 그룹 안에서 이름이 같은 회원은 추가할 수 없다 (매칭이 모호해짐).
 
+### 3.5 게임 회원 (2026-12-23)
+
+모임 사람들이 하는 웹 게임에 들어갈 때 쓰는 개인 비밀번호를 관리한다. 게임이 늘어도 회원은 여기 한 곳에서만 관리한다. 장부 회원(`members`)과 연결하지 않는다.
+
+| 기능 | 동작 |
+|---|---|
+| 추가 `game add` | 이름마다 회원 ID(`m01`…, 한 번 쓴 번호는 다시 쓰지 않음)와 무작위 개인 비밀번호(8자)를 만들어 등록하고 보여 준다. 이름은 2~20자이고 겹칠 수 없다 |
+| 보기 `game list` | 회원과 지금 비밀번호 |
+| 비밀번호 바꾸기 `game password` | 직접 정하거나(6자 이상) 비워 두면 새로 만들어 보여 준다. 이미 게임에 들어가 있는 기기는 끊지 않는다 (출입증 기한까지) |
+| 빼기 `game remove` | 더는 로그인할 수 없다. 이미 받은 출입증은 기한까지 통한다 |
+
+- 이름과 비밀번호 원문은 PC 에만 두고, 웹에는 회원 ID 와 비밀번호 해시만 올린다.
+- 웹 관리자 화면의 회원 관리(시안 38~39번)는 나중에 만든다.
+
 ---
 
 ## 4. 웹 기능
@@ -259,7 +276,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 
 | 기능 | 동작 |
 |---|---|
-| 비밀번호 입력 | 아이디 없이 비밀번호 하나. 그룹 비밀번호면 그 그룹 장부로, 관리자 비밀번호면 관리자 대시보드로 이동 |
+| 비밀번호 입력 | 아이디 없이 비밀번호 하나. 그룹 비밀번호면 그 그룹 장부로, 관리자 비밀번호면 관리자 대시보드로, 게임 회원의 개인 비밀번호(3.5)면 게임(`/game`)으로 이동. 화면은 바뀌지 않는다 |
+| 게임 출입증 | 개인 비밀번호로 로그인하면 쿠키 `sage_pass` 를 남긴다 (ES256 JWT, `sub` = 게임 회원 ID, 7일, HttpOnly, Secure, SameSite=Strict, `Path=/game`). 게임은 공개키로 확인만 한다. 장부 세션과는 따로라서 이 출입증으로 장부를 볼 수 없고, 같은 기기의 장부 로그인도 그대로 남는다 |
 | 세션 | 서명된 쿠키 (HttpOnly, Secure, SameSite=Strict), 7일 유지. 쿠키에 그 그룹 비밀번호 해시의 지문을 넣어, 비밀번호를 바꾸면 기존 쿠키가 자동으로 무효가 된다 |
 | 무차별 대입 차단 | 같은 IP(IPv6 는 /64 대역)에서 15분 안에 5회 틀리면 15분 차단 (Durable Object). 로그인 요청은 JSON·같은 출처·1KB 이하만 받는다 (다른 사이트가 방문자 IP 를 차단시키지 못하게) |
 | 로그아웃 | 쿠키 삭제 |
@@ -450,7 +468,9 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | `/g/:id` | S2. 탭은 `/g/:id/deposits`(S3), `/g/:id/ledger`(S4), `/g/:id/stats`(S5), `/g/:id/rules`(S6) |
 | `/admin` | S7. 공유 미리보기는 `/admin/share/:id`(S8) |
 | `/capture` | S9 (7.2) |
+| `/game`, `/game/…` | 게임. 이 저장소가 아닌 다른 Worker 가 받는다 (7.1) |
 
+- 게임이 로그인하라고 보낸 주소(`/?next=game`)면 마지막으로 간 장부로 보내지 않고 S1 에 머문다. 게임은 "마지막으로 간 곳" 에 넣지 않는다.
 - "마지막으로 간 곳" 은 그룹 ID 또는 `admin` 만 localStorage 에 둔다 (그룹 ID 는 주소에도 보이는 값). 로그인 상태를 묻는 API 는 만들지 않는다.
 - 로그아웃하면 "마지막으로 간 곳" 을 지운다 (지우지 않으면 S1 → 그룹 화면 → 401 → "다시 로그인해 주세요" 로 잘못 안내된다).
 - 화면이 401 을 받으면 S1 로 `replace` 이동한다 (뒤로 가기로 401 화면을 오가지 않게). "다시 로그인해 주세요" 는 "마지막으로 간 곳" 이 있을 때만 띄운다 — 이 기기에서 처음 링크를 연 사람은 만료가 아니므로 기본 S1 을 본다.
@@ -488,7 +508,8 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 배포: 서비스 주소는 **`ledger.sageastro.co.kr`** (Worker 사용자 지정 도메인, `*.workers.dev` 주소는 끔).
 - 브랜치 흐름: 작업 브랜치 → `develop` → `main`. **`main` 에 push 하면** GitHub Actions(`.github/workflows/deploy-web.yml`)가 `web/` 검사(tsc·ESLint·Vitest)를 통과한 경우에만 `npm run deploy`(vite build → wrangler deploy) 한다. `web/`·`contracts/` 가 바뀐 push 에서만 돈다. Actions 가 돌지 않을 때(2026-11 현재 GitHub 결제 문제로 막힘)는 `deploy` 스킬로 같은 `main` 커밋을 로컬에서 배포한다.
 - GitHub 저장소 Secrets: `CLOUDFLARE_API_TOKEN`(Workers 편집 권한), `CLOUDFLARE_ACCOUNT_ID`.
-- Worker 비밀값(`AUTH_SALT`, `ADMIN_HASH`, `SESSION_KEY`, `UPLOAD_TOKEN_HASH`)은 CI 에 두지 않고 Cloudflare 에 `wrangler secret put` 으로 한 번 넣는다.
+- 게임은 같은 주소의 `/game` 에 경로(route)로 붙는 별도 Worker 다. 코드는 비공개 저장소에 따로 있고 따로 배포한다. 장부 Worker 는 로그인과 출입증만 맡는다. 장부와 같은 출처라서 게임 화면에 스크립트가 끼어들면 그 기기의 장부 로그인으로 장부를 읽을 수 있다. 그래서 게임도 장부와 같은 수준의 CSP 를 쓴다.
+- Worker 비밀값(`AUTH_SALT`, `ADMIN_HASH`, `SESSION_KEY`, `UPLOAD_TOKEN_HASH`, `GAME_SIGN_KEY`)은 CI 에 두지 않고 Cloudflare 에 `wrangler secret put` 으로 한 번 넣는다.
 - 실제 데이터 회귀는 CI 에서 돌리지 않는다 (로컬 전용).
 
 쓰지 않는 것: D1 (웹에서 데이터를 바꾸지 않으므로 불필요), Pages Functions (Durable Object 정의가 안 됨), 카카오 공유 SDK (자동 전송이 안 됨, 4.4), xlwings (Q4). PC 카톡 자동 전송에는 기존 `kakao_sender` 의 pywin32·pywinauto 를 계속 쓴다.
@@ -518,6 +539,7 @@ PC 전용 값(`kakao_pw_env`, `category_overrides`, `imports` 의 파일명, `re
 | `PUT /api/pc/groups/:id/capture` | 업로드 토큰 | 캡처 업로드 (묶음보다 먼저) |
 | `PUT /api/pc/groups/:id` | 업로드 토큰 | 그룹 묶음 업로드 (`schema_version`·크기 확인) |
 | `PUT /api/pc/groups/:id/password` | 업로드 토큰 | 그룹 추가·비밀번호 변경 |
+| `PUT`, `DELETE /api/pc/game/players/:playerId` | 업로드 토큰 | 게임 회원의 개인 비밀번호 등록·변경, 빼기 (3.5) |
 | `GET /api/pc/groups/:id/share`, `GET …/share/capture`, `POST …/share/done` | 업로드 토큰 | PC 카톡 자동 전송 (4.4). 관리자용 공유 주소와 같은 규칙·응답, `?month=<직전 달>` |
 | `PUT /api/pc/groups/:id/avatars/:memberId` | 업로드 토큰 | 아바타 업로드 |
 

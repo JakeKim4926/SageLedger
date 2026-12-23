@@ -17,6 +17,10 @@
   uv run python sage.py member leave fit 홍길동 --month 2027-06
   uv run python sage.py member rename fit 홍길동 홍길순
   uv run python sage.py member avatar fit 홍길동 photo.jpg
+  uv run python sage.py game add 홍길동 홍길순          게임 회원 추가 (개인 비밀번호를 만들어 보여줌)
+  uv run python sage.py game list                      게임 회원과 개인 비밀번호 보기
+  uv run python sage.py game password 홍길동           개인 비밀번호 바꾸기 (비워 두면 새로 만듦)
+  uv run python sage.py game remove 홍길동             게임 회원 빼기
 
 모든 명령에 --no-upload 를 붙이면 웹 업로드를 건너뛴다.
 """
@@ -34,6 +38,7 @@ from typing import Optional
 from dotenv import dotenv_values
 
 from SageLedger import pc_commands as cmd
+from SageLedger import pc_game as game
 from SageLedger.ledger import ym_of
 from SageLedger.pc_api import UploadError, client_from_env
 
@@ -131,6 +136,12 @@ def build_parser() -> argparse.ArgumentParser:
     mv.add_argument("group")
     mv.add_argument("who")
     mv.add_argument("image", type=Path)
+
+    gm = sub.add_parser("game", help="게임 회원 관리").add_subparsers(dest="action", required=True)
+    gm.add_parser("add", help="게임 회원 추가").add_argument("names", nargs="+")
+    gm.add_parser("list", help="회원과 개인 비밀번호 보기")
+    for name, help_ in (("password", "개인 비밀번호 바꾸기"), ("remove", "게임 회원 빼기")):
+        gm.add_parser(name, help=help_).add_argument("name")
     return p
 
 
@@ -143,6 +154,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     os.environ.update({k: v for k, v in env.items() if v is not None})
     try:
         client = None if args.no_upload or args.command == "group" and args.action == "import" \
+            or args.command == "game" and args.action == "list" \
             else client_from_env()
         ctx = cmd.Context(root=root, console=TerminalConsole(), client=client, env=env)
         c = args.command
@@ -171,6 +183,11 @@ def main(argv: Optional[list[str]] = None) -> int:
              "leave": lambda: cmd.member_leave(ctx, args.group, args.who, args.month),
              "rename": lambda: cmd.member_rename(ctx, args.group, args.who, args.new_name),
              "avatar": lambda: cmd.member_avatar(ctx, args.group, args.who, args.image)}[args.action]()
+        elif c == "game":
+            {"add": lambda: game.add(ctx, args.names),
+             "list": lambda: game.show(ctx),
+             "password": lambda: game.password(ctx, args.name),
+             "remove": lambda: game.remove(ctx, args.name)}[args.action]()
     except (cmd.CommandError, UploadError, FileNotFoundError, ValueError) as e:
         print(f"오류: {e}", file=sys.stderr)
         return 1
