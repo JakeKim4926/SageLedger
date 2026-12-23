@@ -22,6 +22,9 @@ BLOCKED_PATHS = [
     (re.compile(r"^config/(groups\.yml|members[^/]*)$"), "실제 회원 설정"),
 ]
 MIN_SECRET_LEN = 4
+# 개인정보가 아닌데 로컬 파일에 있어 걸리는 값
+NOT_NAMES = {"상황판"}  # 게임 상황판용 계정. 화면 이름이라 문서에 그대로 나온다
+NOT_SECRETS = {"SAGELEDGER_API_BASE"}  # .env 의 공개 서비스 주소
 
 
 def git(*args: str) -> bytes:
@@ -62,7 +65,7 @@ def load_names(roots: list[Path]) -> set[str]:
                 if member.get("name"):
                     names.add(str(member["name"]).strip())
         names.update(p["name"] for p in game_players(root))
-    return {n for n in names if len(n) >= 2}
+    return {n for n in names if len(n) >= 2} - NOT_NAMES
 
 
 def load_secrets(roots: list[Path]) -> set[str]:
@@ -76,8 +79,9 @@ def load_secrets(roots: list[Path]) -> set[str]:
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
-            value = line.split("=", 1)[1].strip().strip("\"'")
-            if len(value) >= MIN_SECRET_LEN:
+            key, value = line.split("=", 1)
+            value = value.strip().strip("\"'")
+            if len(value) >= MIN_SECRET_LEN and key.strip() not in NOT_SECRETS:
                 secrets.add(value)
     return secrets
 
